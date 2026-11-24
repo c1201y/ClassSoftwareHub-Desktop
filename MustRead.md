@@ -5,7 +5,7 @@
 > 更细的踩坑史（每条后面挂文件与日期）见 `.workbuddy/memory/PITFALLS.md`；
 > 改到具体模块时，仍要读那个文件头部的原文注释 —— 这里只是索引。
 >
-> 最近一次校订：2026-11-11（并入 11-08 至 11-10 的侧边栏返工、文档库格式、发版与脚本要素）。
+> 最近一次校订：2026-11-24（订正侧边栏 revision、规模数字、更新文档范本 tag，并入 11-22 的侧边栏分栏与 .NET 环境）。
 
 ---
 
@@ -15,7 +15,7 @@
 | ---- | ------------------------------------------------------------- |
 | 类型   | WinUI 3 桌面应用（单 exe，无后端）                                       |
 | 目标框架 | `net10.0-windows10.0.26100.0`，**最低支持 10.0.17763**（Win10 1809） |
-| 规模   | 303 个 `.cs` + 92 个 `.xaml`，约 120,600 行                         |
+| 规模   | 约 340 个 `.cs` + 106 个 `.xaml`，约 13 万行（2026-11-24 实测，不含 obj/dist）     |
 | 定位   | 教室 / 机房场景：软件下载、课堂工具、系统维护、AI 只读顾问                              |
 
 **两条会决定架构的前提：**
@@ -157,7 +157,8 @@
 ### 1.6 侧边栏模块（`Data/SidebarModule.cs` 是唯一清单，2026-11-08 定稿）
 
 - **加模块只改一处**：往 `SidebarModules.All` 加一条，导航与「侧边布局」页自动跟着变。
-  老用户的存档由 `SettingsStore.EnsureNewSidebarModules` 的 revision 补入，当前是 **rev13**。
+  老用户的存档由 `SettingsStore.EnsureNewSidebarModules` 的 revision 补入，当前是 **rev16**
+  （`tool-markdown` 15、`tool-qrcode` 16）。
 - **Kind 只有五种**：`Palette`（置顶小浮窗）、`Page`（拉出主界面并跳到那一页）、`Window`（单开一扇轻量窗）、
   `Action`（按一下就干活）、`Panel`（贴边弹一栏，音量与亮度）。
   ⛔ **没有「开关型模块」这一类**：同日试过 `Toggle` 型按钮、隔天就撤掉了。要给开关就做一个 `Action` 按钮，
@@ -173,6 +174,16 @@
   只改 rev12 那批用户救不回来，于是另加 rev13 做幂等兜底。⛔ 迁移逻辑一次改不到位就补一个号，别指望重跑。
 - **弹菜单期间必须压住自动收起**：`SuppressAutoCollapse = true`，菜单 `Closed` 里恢复并补收一次
   （`CollapseAfterPopupsClosed`）。漏了就是「菜单关掉之后边条赖着不收」。
+- **快捷应用独立成栏（2026-11-22 定）**：软件栏与工具栏平级，位置由 `AppSettings.SidebarPinnedPosition`
+  决定 —— `left` 为左列整列贯穿，`top` 为工具上方一整行（最多两行、栏内滚动）；贴上下边时不看这个设置，
+  固定按「工具 / 快捷应用 / 操作按钮」三段排列。
+  - 四种形态共用一块 `BodyArea` Grid，行列归属全部在 `ApplyBodyLayout()` 里切换，⛔ 不要在形态之间搬控件
+    （会丢滚动位置与焦点）。
+  - 只有「软件栏在左」时才给面板加宽（`SoftwareBarWidth = CellWidth + 1`）；摆上方与横条都不加宽。
+  - 横条厚度不再写死：`FlatPlannedHeight()` 先量 `ExpandedView`，量不到才用行高兜底。
+    ⛔ 别改回固定常量 —— 软件栏独立成行后那个数必然不准（2026-11-22 返工过一次）。
+  - 快捷应用图标走 `Services/AppIconService.Get()`（shell 取图标，带缓存），
+    ⛔ 别用 `StorageFile.GetThumbnailAsync`：开始菜单的 `.lnk` 基本取不到，只剩通用字形。
 
 ---
 
@@ -502,9 +513,11 @@ MSBUILDDISABLENODEREUSE=1 dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
 **书面、正式、只写用户看得到的变化。** 2026-11-06 原话：
 「我要的是书面正式化同时不要讲述项目细节，没必要讲述项目细节。不是叫你给我改那么口语化，你只有口语化吗？」
 
-⛔ **先调上一版范本**：写新文档前把 `dv1.2.0-insider1.10` 的 Release body 拉下来当参照
-（`GET /repos/c1201y/ClassSoftwareHub-Desktop/releases/tags/<tag>`）。那份是他认可的书面化样本，照着它的句式写，
-比凭记忆写稳。下面这些是他的写法，不是我的：
+⛔ **先调上一版范本**：写新文档前把 `dv1.2.0-insider1.11` 的 Release body 拉下来当参照
+（`GET /repos/c1201y/ClassSoftwareHub-Desktop/releases/tags/<tag>`）。那份是他 2026-11-24 指定的书面化样本，
+每条写成「`- 【新增】 **四字小标题**：一句用户能看懂的好处。`」，⛔ 不写实现与取舍，照着它的句式写比凭记忆写稳。
+
+下面这些是他的写法，不是我的：
 
 - **价值主张可以写一句，但必须是书面语**。他自己的原句：「此功能希望可以收集更多的电脑优化教程文档，帮助用户更好地优化文档」、
   「旨在让用户在 PowerPoint 上拥有 WPS 翻页体验」。这是**价值**，不是"解释内部为什么这么改"。
