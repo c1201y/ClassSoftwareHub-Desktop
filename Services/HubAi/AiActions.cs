@@ -53,7 +53,7 @@ public static class AiActionCatalog
         
         new("open-ppttouch", "打开 PowerPoint 触控优化", "\uE786", AiActionKind.Navigate, AppUri.ForPage("ppttouch")),
         new("open-dictionary", "打开查阅单词", "\uE8D2", AiActionKind.Navigate, AppUri.ForPage("dictionary")),
-        new("open-doclib", "打开文档库", "\uE8A5", AiActionKind.Navigate, AppUri.ForPage("docs")),
+        new("open-doclib", "打开电教指南库", "\uE8A5", AiActionKind.Navigate, AppUri.ForPage("docs")),
         new("open-hubai-settings", "打开模型配置", "\uE713", AiActionKind.Navigate, AppUri.ForPage("hubai-settings")),
     };
 

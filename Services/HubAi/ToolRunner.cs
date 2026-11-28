@@ -294,8 +294,8 @@ public static class ToolRunner
         var articles = DocLibrary.Articles.ToList();
         if (articles.Count == 0)
         {
-            return "本机还没有文档库清单（可能没有网络）。请如实告知用户暂时读不到文档库，" +
-                   "可以建议打开导航里的「文档库」页面重试。";
+            return "本机还没有电教指南库清单（可能没有网络）。请如实告知用户暂时读不到电教指南库，" +
+                   "可以建议打开导航里的「电教指南库」页面重试。";
         }
 
         var matched = query.Length == 0
@@ -303,10 +303,10 @@ public static class ToolRunner
             : articles.Where(a => SearchText(a).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
 
         if (matched.Count == 0)
-            return $"文档库里没有匹配「{query}」的文章。可以换个说法，或先列出全部文章看看。";
+            return $"电教指南库里没有匹配「{query}」的文章。可以换个说法，或先列出全部文章看看。";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"文档库共 {articles.Count} 篇，匹配「{query}」的有 {matched.Count} 篇：");
+        sb.AppendLine($"电教指南库共 {articles.Count} 篇，匹配「{query}」的有 {matched.Count} 篇：");
         foreach (var article in matched.Take(20))
         {
             sb.Append($"- {article.Title}（id: {article.Id}");
@@ -343,8 +343,12 @@ public static class ToolRunner
             article = DocLibrary.Find(id);
         }
 
+        // 可能是 CNEL 的文章（不在 GitHub 清单里）：按 id 单独补一次
         if (article is null)
-            return $"文档库里没有 id 为「{id}」的文章。请用 list_documents 查真实的 id，不要编造。";
+            article = await DocLibrary.EnsureCnelArticleAsync(id, ct);
+
+        if (article is null)
+            return $"电教指南库里没有 id 为「{id}」的文章。请用 list_documents 查真实的 id，不要编造。";
 
         try
         {

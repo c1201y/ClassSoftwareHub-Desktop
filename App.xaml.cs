@@ -719,8 +719,12 @@ public partial class App : Application
             Core.AppLog.Info("shell", "转交右键目标失败: " + ex.Message);
         }
 
-        if (WakeUpExistingInstance())
+        if (WakeUpExistingInstance(out var knocked))
         {
+            // 只有「叫不醒对方」时才提示一次（2026-11-27）：
+            // 正常双击图标时窗口已经被叫出来了，再弹一个模态框只会挡住刚亮起来的主界面。
+            if (!knocked) NotifyAlreadyRunning();
+
             Environment.Exit(0);
             return;
         }
@@ -776,13 +780,17 @@ public partial class App : Application
                 "--color" => "color",
                 "--qr" => "qr",
                 "--hash" => "hash",
+                "--ghost" => "ghost",
                 _ => null,
             };
 
             if (kind is null) continue;
 
             var path = (argv[i + 1] ?? "").Trim().Trim('"');
-            if (path.Length == 0 || !System.IO.File.Exists(path)) continue;
+
+            // 幽灵文件清理针对的是**文件夹**，其余几项针对文件 —— 两种都要认
+            if (path.Length == 0
+                || (!System.IO.File.Exists(path) && !System.IO.Directory.Exists(path))) continue;
 
             _shellTarget = (kind, path);
             Core.AppLog.Info("shell", $"右键菜单打开：{kind} {path}");
@@ -827,12 +835,26 @@ public partial class App : Application
     
     
     
-    private static bool WakeUpExistingInstance()
+    /// <summary>
+    /// 上一个实例还在跑时，把它的窗口叫出来。
+    /// <para>
+    /// <paramref name="knocked"/> = 叫醒事件是否真的发出去了。<c>false</c> 表示没叫到人，
+    /// 调用方据此决定要不要给用户一句提示（见 <see cref="NotifyAlreadyRunning"/>）。
+    /// </para>
+    /// <para>
+    /// ⚠️ 2026-11-27 修：原来 30 次都打不开事件就直接 <c>return true</c>（当成"对方还活着"），
+    /// 上层据此静默 <c>Environment.Exit(0)</c> —— 用户点桌面图标没任何反应，只当软件坏了，
+    /// 而且会永久如此（下一次点击还是这条路）。现在分两种情况：
+    /// · 互斥体还被人占着 → 对方确实在跑，本实例该退，但**要给用户一句提示**；
+    /// · 互斥体空着 → 对方其实已经退出了（只是事件没建起来），本实例应该接管。
+    /// </para>
+    /// </summary>
+    private static bool WakeUpExistingInstance(out bool knocked)
     {
-        var name = Core.ShellConfig.ActivateEventName;
-        var knocked = false;
+        knocked = false;
 
-        
+        var name = Core.ShellConfig.ActivateEventName;
+
         for (var attempt = 0; attempt < 30 && !knocked; attempt++)
         {
             try
@@ -847,13 +869,31 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                
                 Core.AppLog.Info("single", "叫醒事件打不开: " + ex.Message);
                 return true;
             }
         }
 
-        if (!knocked) return true;
+        if (!knocked)
+        {
+            // 事件建不起来时，互斥体是唯一可靠的"对方还在不在"信号
+            try
+            {
+                using var probe = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName);
+                if (probe.WaitOne(0))
+                {
+                    Core.AppLog.Info("single", "叫醒事件打不开，但互斥体已空 → 对方已退出，本实例接管");
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                Core.AppLog.Info("single", "探测互斥体失败: " + ex.Message);
+            }
+
+            Core.AppLog.Warn("single", "叫醒事件 30 次都打不开，对方可能正在运行但无法被唤醒");
+            return true;
+        }
 
         
         Thread.Sleep(1200);
@@ -868,6 +908,38 @@ public partial class App : Application
             return true;
         }
     }
+
+    /// <summary>
+    /// 「程序已经在运行」的提示（第二个实例退出前弹一次）。
+    /// <para>
+    /// 为什么用原生 MessageBox 而不是 WinUI 的对话框：这里还在 <c>App</c> 构造阶段，
+    /// 没有任何窗口也没有 XamlRoot —— <c>ContentDialog</c> / <c>MessageDialog</c> 这时候都用不了。
+    /// 而且紧接着就要 <c>Environment.Exit(0)</c>，异步弹窗会被这一句直接杀掉。
+    /// </para>
+    /// </summary>
+    private static void NotifyAlreadyRunning()
+    {
+        try
+        {
+            const uint mbIconInformation = 0x40;
+            const uint mbOk = 0x0;
+
+            MessageBoxW(
+                IntPtr.Zero,
+                "程序已经在运行了。\n如果窗口没有出现，请从任务栏右下角的托盘图标里打开。",
+                "ClassSoftwareHub",
+                mbOk | mbIconInformation);
+        }
+        catch (Exception ex)
+        {
+            // 提示弹不出来也不能影响退出
+            Core.AppLog.Info("single", "提示「已在运行」失败: " + ex.Message);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport(
+        "user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -967,9 +1039,16 @@ public partial class App : Application
             Core.AppLog.Info("startup", "主窗口构造失败: " + ex);
         }
 
+        // 必须先解析再取走：原先 TakeShellTarget 排在 CaptureShellTarget 前面，
+        // 冷启动带 --md 时目标为空，文件被静默丢掉、只亮主窗口。
+        CaptureShellTarget();
+
         // 右键菜单要打开的东西与主窗口无关，直接开独立窗口，别等主界面首帧。
+        // TakeShellTarget 会清空字段，先留一份标志：下面是就地开窗，不能靠 _shellTarget 判断从何而来。
+        var fromShellMenu = false;
         if (TakeShellTarget() is { } shellTarget)
         {
+            fromShellMenu = true;
             var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             if (dispatcher is null)
             {
@@ -983,7 +1062,7 @@ public partial class App : Application
             }
         }
 
-        if (!deferForOobe && _shellTarget is null)
+        if (!deferForOobe && !fromShellMenu)
         {
             try
             {
@@ -994,7 +1073,7 @@ public partial class App : Application
                 Core.AppLog.Info("startup", "主窗口 Activate 失败: " + ex);
             }
         }
-        else if (_shellTarget is not null)
+        else if (fromShellMenu)
         {
             // 右键菜单进来的这一趟：主界面不显示，只把对应的小窗口开出来。
             Core.AppLog.Info("startup", "本次由右键菜单启动，主窗口保持隐藏");
@@ -1013,8 +1092,6 @@ public partial class App : Application
             Services.AppLinks.RegisterProtocol();
             _startupLink = Services.AppLinks.ExtractFromCommandLine();
             if (_startupLink is { Length: > 0 }) Core.AppLog.Info("links", "启动参数里带着链接：" + _startupLink);
-
-            CaptureShellTarget();
         }
         catch (Exception ex)
         {
@@ -1115,6 +1192,16 @@ public partial class App : Application
         
         
         Services.CacheHome.Start();
+
+        // 文件快搜的索引晚几秒再碰磁盘：启动那几秒要抢首帧、读内容包
+        try
+        {
+            Services.FileSearchService.Current.EnsureStarted(5000);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("file-search", ex, "启动文件索引");
+        }
 
         
         

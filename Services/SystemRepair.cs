@@ -57,7 +57,37 @@ public sealed record RepairTask(
 
 /// <summary>一次运行的结局。</summary>
 /// <param name="Cancelled">是我们主动中止的（而不是命令自己结束）。</param>
-public sealed record RepairOutcome(bool Cancelled, int ExitCode, string Note);
+/// <param name="ExitCode">命令退出码。<b>只当兜底用</b>，别拿它当结论（见 <paramref name="Verdict"/>）。</param>
+/// <param name="Note">给日志看的一句话。</param>
+/// <param name="Verdict">这次到底修好了没有。</param>
+/// <param name="VerdictText">给界面看的一句话（用户能看懂，讲结果不讲机制）。</param>
+/// <remarks>
+/// ⚠️ 退出码不能当结论（2026-11-27 修）：<c>sfc /scannow</c> 在「发现损坏但无法修复」时同样返回 0，
+/// <c>dism /RestoreHealth</c> 带未修复警告也返回 0。原来只看 <c>ExitCode == 0</c> →
+/// 界面显示绿色「命令正常结束」，用户以为修好了，其实没有。
+/// </remarks>
+public sealed record RepairOutcome(
+    bool Cancelled,
+    int ExitCode,
+    string Note,
+    RepairVerdict Verdict = RepairVerdict.Unknown,
+    string VerdictText = "");
+
+/// <summary>一次修复的结论。</summary>
+public enum RepairVerdict
+{
+    /// <summary>判不出来（没有对应的状态复查，或命令没跑完）。</summary>
+    Unknown,
+
+    /// <summary>确实达成了目标（重读状态 / 命中结论行确认）。</summary>
+    Succeeded,
+
+    /// <summary>发现了问题，但没能修掉。</summary>
+    FoundButUnrepaired,
+
+    /// <summary>没成功，而且原因明确。</summary>
+    Failed,
+}
 
 /// <summary>
 /// 系统修复指令（1.2.0 第二批第二条）。
@@ -345,17 +375,23 @@ public static class SystemRepair
 
         // ── 起子进程 ──
         // ⚠️ 统一走 cmd.exe /c：卡里的命令要么是单条，要么用 & 串了几条，交给 cmd 解释最省事。
-        //    末尾补 `2>&1` 把 stderr 并进 stdout —— 两条流分开读的话日志顺序会错乱，
-        //    而这些命令的报错恰恰是最该看到的。
+        //
+        // ⛔⛔ 2026-11-27 修：这里原来写的是 `ArgumentList.Add(task.Command + " 2>&1")`，
+        //    而 ArgumentList 按 MSVCRT 规则把命令里的内嵌引号转义成 \"（反斜杠 + 引号），
+        //    cmd.exe 不认反斜杠转义 → `ren "%windir%\SoftwareDistribution" …` 实际收到的是
+        //    \C:\Windows\SoftwareDistribution\ → 「文件名、目录名或卷标语法不正确」。
+        //    而且 `2>&1` 只作用于 & 串的**最后一条**，前面的报错既进不了 stdout 也进不了界面。
+        //    现在把整条命令原样交给 cmd（不经过 .NET 的参数转义），并单独重定向 stderr。
         var psi = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
         psi.ArgumentList.Add("/c");
-        psi.ArgumentList.Add(task.Command + " 2>&1");
+        psi.ArgumentList.Add(task.Command);
 
         using var process = Process.Start(psi);
         if (process is null)
@@ -372,6 +408,9 @@ public static class SystemRepair
         {
             AutoFlush = true,
         };
+
+        // stdout 与 stderr 各有一条线程在写，StreamWriter 不是线程安全的
+        var writeGate = new object();
 
         try
         {
@@ -391,7 +430,10 @@ public static class SystemRepair
 
                         // CRLF 的 \n 会切出一个空段，丢掉它（那是换行符自己，不是内容）
                         if (!(text.Length == 0 && b == (byte)'\n' && lastWasCr))
-                            HandleLine(text, writer, ref percent, ref lastPct, pctPath);
+                        {
+                            lock (writeGate)
+                                HandleLine(text, writer, ref percent, ref lastPct, pctPath);
+                        }
 
                         lastWasCr = b == (byte)'\r';
                     }
@@ -429,6 +471,38 @@ public static class SystemRepair
                 Name = "repair-pump",
             };
             reader.Start();
+
+            // ⚠️ stderr 单独抽（2026-11-27 修）：原来靠命令末尾的 `2>&1` 把 stderr 并进 stdout，
+            //    但那只对 & 串的**最后一条**生效 —— 「更新组件重置」里 `ren` 的报错（正是关键错误）
+            //    压根没被并进来，用户在界面上只能看到「命令正常结束」。
+            //    现在 stderr 单独读、加「错误：」前缀写进同一个输出文件，错误就看得见了。
+            var errStream = process.StandardError.BaseStream;
+            var errReader = new Thread(() =>
+            {
+                try
+                {
+                    using var sr = new StreamReader(errStream, Encoding.UTF8);
+                    string? line;
+                    while ((line = sr.ReadLine()) is not null)
+                    {
+                        if (line.Trim().Length == 0) continue;
+
+                        lock (writeGate)
+                        {
+                            try { writer.WriteLine("错误：" + line); } catch { }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Info("repair", $"读命令错误输出中断：{ex.GetType().Name}");
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "repair-pump-err",
+            };
+            errReader.Start();
 
             while (true)
             {
@@ -471,7 +545,11 @@ public static class SystemRepair
             // 收尾：把还没成行的尾巴写出去（等一小会儿让抽数线程把最后一段送进队列）
             Thread.Sleep(150);
             while (queue.TryDequeue(out var tail)) Feed(tail);
-            if (pending.Count > 0) HandleLine(Decode(pending), writer, ref percent, ref lastPct, pctPath);
+            if (pending.Count > 0)
+            {
+                lock (writeGate)
+                    HandleLine(Decode(pending), writer, ref percent, ref lastPct, pctPath);
+            }
 
             process.WaitForExit(5000);
         }
@@ -488,9 +566,135 @@ public static class SystemRepair
         try { File.WriteAllText(beatPath, DateTime.UtcNow.Ticks.ToString()); } catch { }
 
         var note = cancelled ? "已中止" : (exitCode == 0 ? "" : $"命令返回代码 {exitCode}");
-        AppLog.Info("repair", $"「{task.Name}」结束：{(cancelled ? "已中止" : $"退出码 {exitCode}")}");
 
-        return new RepairOutcome(cancelled, exitCode, note);
+        // 按本项目自己的规矩（AGENTS.md §7「系统操作成败一律重读状态判定」）复查一遍，
+        // 别只拿退出码当结论 —— sfc / dism 在「发现了问题但修不好」时同样返回 0。
+        var (verdict, verdictText) = cancelled
+            ? (RepairVerdict.Unknown, "")
+            : AssessVerdict(task, exitCode, outPath);
+
+        AppLog.Info("repair",
+            $"「{task.Name}」结束：{(cancelled ? "已中止" : $"退出码 {exitCode}")} · 结论={verdict}" +
+            (verdictText.Length > 0 ? $"（{verdictText}）" : ""));
+
+        return new RepairOutcome(cancelled, exitCode, note, verdict, verdictText);
+    }
+
+    /// <summary>
+    /// 复查这次到底修好没有。<b>不靠退出码单独下结论</b>。
+    /// <para>
+    /// 手段按可靠性排：
+    /// ① 重读系统状态（最可靠）：更新组件重置看 <c>SoftwareDistribution.bak</c> 在不在；
+    /// ② 读命令输出里的结论行（次之）：中英文都匹配 —— 文案随系统语言变，两套都覆盖就够用；
+    /// ③ 退出码只当兜底。
+    /// </para>
+    /// </summary>
+    private static (RepairVerdict Verdict, string Text) AssessVerdict(
+        RepairTask task, int exitCode, string outPath)
+    {
+        var output = ReadOutput(outPath);
+
+        try
+        {
+            switch (task.Id)
+            {
+                case "wu-reset":
+                {
+                    // 重读状态：改名成功 ⇒ .bak 目录在
+                    var bak = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                        "SoftwareDistribution.bak");
+                    if (Directory.Exists(bak))
+                        return (RepairVerdict.Succeeded, "更新缓存已改名，三个更新服务已重新启动。重启后再检查更新。");
+
+                    if (exitCode != 0)
+                        return (RepairVerdict.Failed, "改名或服务重启没成功，具体原因见上面的输出。");
+
+                    return (RepairVerdict.Unknown, "命令正常结束，但没有看到改名后的目录，建议重启后再看一次。");
+                }
+
+                case "chkdsk-scan":
+                    if (Has(output, "未发现任何问题", "没有发现任何问题", "no problems", "found no problems"))
+                        return (RepairVerdict.Succeeded, "扫描完成，文件系统没有发现问题。");
+
+                    if (Has(output, "已发现问题", "发现错误", "errors found", "found problems"))
+                        return (RepairVerdict.FoundButUnrepaired, "扫描发现了文件系统错误，需要安排一次修复。");
+
+                    break;
+
+                case "dism-scan":
+                    if (Has(output, "未检测到组件存储损坏", "no component store corruption"))
+                        return (RepairVerdict.Succeeded, "组件存储完好，没有检测到损坏。");
+
+                    if (Has(output, "组件存储可修复", "component store is repairable", "是可以修复的"))
+                        return (RepairVerdict.FoundButUnrepaired, "组件存储有损坏，但可以修复，执行「组件存储修复」即可。");
+
+                    break;
+
+                case "sfc":
+                    if (Has(output, "未发现完整性冲突", "did not find any integrity violations", "没有发现完整性冲突"))
+                        return (RepairVerdict.Succeeded, "系统文件完好，没有发现损坏。");
+
+                    if (Has(output, "已成功修复", "successfully repaired"))
+                        return (RepairVerdict.Succeeded, "发现并修复了损坏的系统文件。");
+
+                    if (Has(output, "无法修复", "unable to fix", "could not perform the requested operation"))
+                        return (RepairVerdict.FoundButUnrepaired,
+                            "发现了损坏的文件，但这次没能修好。可以再执行一次「组件存储修复」后重试。");
+
+                    break;
+
+                case "dism-restore":
+                    if (Has(output, "操作成功完成", "operation completed successfully", "还原操作已成功完成"))
+                        return (RepairVerdict.Succeeded, "组件存储已修复完成。");
+
+                    if (Has(output, "0x800f081f", "找不到源文件", "source files could not be found"))
+                        return (RepairVerdict.Failed, "找不到修复用的源文件，需要插入系统安装介质或联机修复。");
+
+                    break;
+
+                case "dism-cleanup":
+                    if (Has(output, "操作成功完成", "operation completed successfully"))
+                        return (RepairVerdict.Succeeded, "组件存储清理完成。");
+
+                    break;
+
+                case "net-reset":
+                    if (exitCode == 0)
+                        return (RepairVerdict.Succeeded, "网络栈已重置，需要重启电脑后生效。");
+
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Info("repair", $"判定结论失败：{ex.Message}");
+        }
+
+        if (exitCode == 0) return (RepairVerdict.Unknown, "命令正常结束，具体结论见上面的输出。");
+        return (RepairVerdict.Failed, $"命令返回代码 {exitCode}，具体错误见上面的输出。");
+    }
+
+    /// <summary>输出里是否出现任一个关键词（忽略大小写）。</summary>
+    private static bool Has(string text, params string[] needles)
+    {
+        foreach (var needle in needles)
+            if (text.Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
+
+        return false;
+    }
+
+    /// <summary>把输出文件读成字符串（读不到就当空，不影响判定兜底）。</summary>
+    private static string ReadOutput(string outPath)
+    {
+        try
+        {
+            return File.Exists(outPath) ? File.ReadAllText(outPath) : string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
     }
 
     /// <summary>处理一行输出。返回 true = 这行是进度条（已单独记进 .pct，不用写日志）。</summary>

@@ -20,6 +20,7 @@ public enum HotkeyAction
     Announce = 1,
     Timer = 2,
     PptTouch = 3,
+    FileSearch = 4,
 }
 
 
@@ -228,26 +229,21 @@ public sealed class HotkeyService : IDisposable
 {
     private const uint WmHotkey = 0x0312;
     private const int IdBase = 0x4C00;
-    private const int TargetIdBase = 0x5100;
     private const int ErrorHotkeyAlreadyRegistered = 1409;
     private const uint SubclassId = 1;
 
     private readonly IntPtr _hwnd;
     private readonly Action<HotkeyAction> _handler;
-    private readonly Action<string>? _targetHandler;
     private readonly DispatcherQueue? _queue;
     private readonly Dictionary<int, HotkeyAction> _bound = new();
-    private readonly Dictionary<int, string> _targetBound = new();
-    private readonly Dictionary<string, string> _targetErrors = new();
     private readonly List<string> _conflicts = new();
 
     private IntPtr _refData;
     private bool _subclassed;
     private bool _disposed;
 
-    public HotkeyService(Window window, Action<HotkeyAction> handler, Action<string>? targetHandler = null)
+    public HotkeyService(Window window, Action<HotkeyAction> handler)
     {
-        _targetHandler = targetHandler;
         _hwnd = WindowNative.GetWindowHandle(window);
         _handler = handler;
         _queue = window.DispatcherQueue;
@@ -267,9 +263,6 @@ public sealed class HotkeyService : IDisposable
     
     public IReadOnlyList<string> Conflicts => _conflicts;
 
-    public string? TargetError(string appId) =>
-        _targetErrors.TryGetValue(appId, out var value) ? value : null;
-
     
     public void Apply(AppSettings settings)
     {
@@ -277,7 +270,6 @@ public sealed class HotkeyService : IDisposable
 
         UnregisterAll();
         _conflicts.Clear();
-        _targetErrors.Clear();
 
         if (!settings.HotkeysEnabled)
         {
@@ -289,14 +281,7 @@ public sealed class HotkeyService : IDisposable
         Bind(HotkeyAction.Announce, settings.HotkeyAnnounce);
         Bind(HotkeyAction.Timer, settings.HotkeyTimer);
         Bind(HotkeyAction.PptTouch, settings.HotkeyPptTouch);
-
-        var next = 0;
-        foreach (var pair in settings.SidebarAppHotkeys ?? new Dictionary<string, string>())
-        {
-            if (string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value)) continue;
-            BindTarget(pair.Key, pair.Value, TargetIdBase + next);
-            next++;
-        }
+        Bind(HotkeyAction.FileSearch, settings.HotkeyFileSearch);
     }
 
     private void Bind(HotkeyAction action, string? text)
@@ -321,46 +306,11 @@ public sealed class HotkeyService : IDisposable
         AppLog.Info("hotkey", $"{ActionName(action)} → {HotkeyCombo.ToText(combo.Modifiers, combo.VirtualKey)} 已注册");
     }
 
-    private void BindTarget(string appId, string? text, int id)
-    {
-        var app = App.Settings.Current.PinnedApps?.FirstOrDefault(a => a.Id == appId);
-        var name = app is null ? "快捷应用" : PinnedAppLauncher.DisplayName(app);
-
-        if (!HotkeyCombo.TryParse(text, out var combo, out var error))
-        {
-            _conflicts.Add($"{name}：{error}");
-            _targetErrors[appId] = error ?? "组合键格式不正确";
-            return;
-        }
-
-        if (!RegisterHotKey(_hwnd, id, combo.Modifiers | HotkeyCombo.ModNoRepeat, combo.VirtualKey))
-        {
-            var code = Marshal.GetLastWin32Error();
-            var reason = code == ErrorHotkeyAlreadyRegistered ? "已被其他程序占用" : $"系统拒绝注册（错误码 {code}）";
-            _conflicts.Add($"{HotkeyCombo.ToText(combo.Modifiers, combo.VirtualKey)}（{name}）{reason}");
-            _targetErrors[appId] = reason;
-            AppLog.Warn("hotkey", $"{name} 注册失败：{reason}");
-            return;
-        }
-
-        _targetErrors.Remove(appId);
-        _targetBound[id] = appId;
-        AppLog.Info("hotkey", $"{name} → {HotkeyCombo.ToText(combo.Modifiers, combo.VirtualKey)} 已注册");
-    }
-
-    
-    
-    
-    
-    
-    
-    
     public void Suspend()
     {
         if (_disposed) return;
         UnregisterAll();
         _conflicts.Clear();
-        _targetErrors.Clear();
         AppLog.Info("hotkey", "录制中：已临时注销全部组合键");
     }
 
@@ -373,7 +323,6 @@ public sealed class HotkeyService : IDisposable
         }
 
         _bound.Clear();
-        _targetBound.Clear();
     }
 
     internal static string ActionName(HotkeyAction action) => action switch
@@ -382,6 +331,7 @@ public sealed class HotkeyService : IDisposable
         HotkeyAction.Announce => "教室喊话",
         HotkeyAction.Timer => "课堂计时器",
         HotkeyAction.PptTouch => "PPT 触控",
+        HotkeyAction.FileSearch => "文件快搜",
         _ => action.ToString(),
     };
 
@@ -432,17 +382,6 @@ public sealed class HotkeyService : IDisposable
                 return IntPtr.Zero;
             }
 
-            if (service is not null && service._targetBound.TryGetValue(wParam.ToInt32(), out var target)
-                && service._targetHandler is { } targetHandler)
-            {
-                var handler = targetHandler;
-                if (service._queue is { } queue)
-                    queue.TryEnqueue(() => handler(target));
-                else
-                    handler(target);
-
-                return IntPtr.Zero;
-            }
         }
 
         return DefSubclassProc(hWnd, msg, wParam, lParam);

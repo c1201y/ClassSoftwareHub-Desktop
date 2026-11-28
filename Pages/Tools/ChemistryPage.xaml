@@ -14,11 +14,11 @@
         <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="1008" />
+            <ColumnDefinition Width="998*" MaxWidth="960" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
 
-        <Grid Grid.Column="1" Margin="24,14,24,20" RowSpacing="12">
+        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -33,9 +33,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Spacing="2">
+                <StackPanel Spacing="4">
                     <TextBlock Text="化学方程式配平" FontSize="28" FontWeight="Bold" />
-                    <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                    <TextBlock FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
                                Text="左边反应物、右边生成物，系数自动配平。" />
                 </StackPanel>
 
@@ -54,9 +54,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Border CornerRadius="8" Padding="16,14"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource CshCardStyle}">
                     <StackPanel Spacing="10">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -84,9 +82,7 @@
                     <TextBlock Text="→" FontSize="30" HorizontalAlignment="Center" Opacity="0.5" />
                 </StackPanel>
 
-                <Border Grid.Column="2" CornerRadius="8" Padding="16,14"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Grid.Column="2" Style="{StaticResource CshCardStyle}">
                     <StackPanel Spacing="10">
                         <Grid>
                             <Grid.ColumnDefinitions>

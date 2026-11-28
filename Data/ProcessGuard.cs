@@ -314,27 +314,38 @@ public static class ProcessGuard
             if (!cfg.Enabled || cfg.Rules.Count == 0) return;
 
             var now = DateTime.Now;
-            var hhmm = now.ToString("HH:mm");
-            var day = now.ToString("yyyy-MM-dd");
 
             // 每天清一次记账，免得集合无限长
             if (_fired.Count > 512) _fired.Clear();
 
-            // 每轮**按规则**执行：只有"这条规则的时间点命中"的规则才动手
-            var due = cfg.Rules
-                .Where(r => r.Enabled && r.Times.Contains(hhmm))
-                .ToList();
-            if (due.Count == 0) return;
-
-            var pending = due.Where(r =>
+            // ⚠️ 2026-11-27 改：不再只认「当前这一分钟」，改成「目标时刻 + 3 分钟容忍窗口」。
+            //    机器睡一觉跨过那一刻、或者巡检线程被卡住错过那一刻 —— 这一天原来就再也不动手。
+            var dueRules = new List<(ProcessGuardRule Rule, DateTime Target)>();
+            foreach (var rule in cfg.Rules)
             {
-                var key = $"{day} {hhmm} {ProcessGuardConfig.NormalizeName(r.ProcessName)}";
-                return _fired.Add(key);        // false = 这一分钟已经跑过
-            }).ToList();
+                if (!rule.Enabled) continue;
+
+                var hits = TimePointMatcher.DueToday(now, rule.Times);
+                if (hits.Count == 0) continue;
+
+                dueRules.Add((rule, hits[0]));
+            }
+
+            if (dueRules.Count == 0) return;
+
+            // 每轮**按规则**执行：只有"这条规则自己的时刻到点"的规则才动手，记账按目标时刻
+            var pending = new List<ProcessGuardRule>();
+            foreach (var (rule, target) in dueRules)
+            {
+                var key = $"{target:yyyy-MM-dd HH:mm} {ProcessGuardConfig.NormalizeName(rule.ProcessName)}";
+                if (_fired.Add(key)) pending.Add(rule);      // false = 这个点当天已经跑过
+            }
+
             if (pending.Count == 0) return;
 
+            var stamp = now.ToString("HH:mm");
             var r2 = RunOnce(new ProcessGuardConfig { Enabled = true, Rules = pending }, dryRun: false);
-            Log($"[{hhmm}] 到点查杀：{r2.Summary}"
+            Log($"[{stamp}] 到点查杀：{r2.Summary}"
                 + (r2.KilledNames.Count > 0 ? " 结束=" + string.Join("、", r2.KilledNames) : "")
                 + (r2.SkippedNames.Count > 0 ? " 跳过=" + string.Join("、", r2.SkippedNames) : "")
                 + (r2.Errors.Count > 0 ? " 失败=" + string.Join("；", r2.Errors) : ""));

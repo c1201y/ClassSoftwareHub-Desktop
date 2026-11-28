@@ -7,15 +7,27 @@ using Microsoft.UI.Xaml;
 
 namespace ClassSoftwareHub.Desktop.Services.Docs;
 
-/// <summary>文档库里的一篇文章（来自桌面端仓库「文档库/&lt;id&gt;/meta.json」）。</summary>
+/// <summary>文档库里的一篇文章（来自桌面端仓库「文档库/&lt;id&gt;/meta.json」或 CNEL 文档站）。</summary>
 public sealed class DocArticle
 {
+    public const string SourceOfficial = "csh";
+    public const string SourceCnel = "cnel";
+
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Author { get; set; } = "";
     public string Contact { get; set; } = "";
     public string Summary { get; set; } = "";
     public string Date { get; set; } = "";
+
+    /// <summary>来源（<see cref="SourceOfficial"/> / <see cref="SourceCnel"/>）。老存档没有这个字段，按官方文档算。</summary>
+    public string Source { get; set; } = SourceOfficial;
+
+    /// <summary>CNEL 的所属章节（如「第三章：将大屏幕交接给他人」）；官方文档为空。</summary>
+    public string Chapter { get; set; } = "";
+
+    /// <summary>CNEL 的更新时间（ISO 8601）：同步时对得上就跳过这篇的正文请求；官方文档为空。</summary>
+    public string UpdatedAt { get; set; } = "";
 
     /// <summary>markdown / txt / docx / pdf。</summary>
     public string Type { get; set; } = "";
@@ -35,6 +47,16 @@ public sealed class DocArticle
     /// <summary>meta.json 的 blob sha：没变就不必重新下载元信息。</summary>
     public string MetaSha { get; set; } = "";
 
+    [JsonIgnore]
+    public bool IsCnel => string.Equals(Source, SourceCnel, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>CNEL 站上的 slug（本机 id 去掉 <c>cnel-</c> 前缀）；官方文档没有。</summary>
+    [JsonIgnore]
+    public string Slug => CnelDocs.SlugOf(Id);
+
+    [JsonIgnore]
+    public string SourceLabel => IsCnel ? "CNEL 电教委员指南" : "ClassSoftwareHub 官方文档";
+
     /// <summary>供界面直接显示的格式名。</summary>
     [JsonIgnore]
     public string TypeLabel => Type switch
@@ -46,7 +68,7 @@ public sealed class DocArticle
         _ => "文档",
     };
 
-    /// <summary>卡片副标题下面那行：作者 · 日期 · 标签。</summary>
+    /// <summary>卡片副标题下面那行：作者 · 章节 · 日期 · 标签。</summary>
     [JsonIgnore]
     public string ByLine
     {
@@ -54,6 +76,7 @@ public sealed class DocArticle
         {
             var parts = new List<string>();
             if (Author.Length > 0) parts.Add(Author);
+            if (Chapter.Length > 0) parts.Add(Chapter);
             if (DisplayDate.Length > 0) parts.Add(DisplayDate);
             if (Tags.Count > 0) parts.Add(string.Join(" / ", Tags));
             return string.Join(" · ", parts);

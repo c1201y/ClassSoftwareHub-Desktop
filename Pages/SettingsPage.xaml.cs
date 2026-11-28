@@ -1173,7 +1173,7 @@ public sealed partial class SettingsPage : Page
         body.Children.Add(new TextBlock
         {
             Text = "勾选的页面单独放在导航栏上，取消勾选的收进所属分组。首页、软件下载、Hub AI、"
-                 + "侧边布局、函数图像固定显示；实验性功能的页面始终留在分组内。",
+                 + "侧边布局、函数图像、电教指南库固定显示；实验性功能的页面始终留在分组内。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Opacity = 0.7,
@@ -1182,7 +1182,9 @@ public sealed partial class SettingsPage : Page
         // 2026-11-21：分组要与导航栏一一对应，实用工具此前漏了，用户看不到那一组。
         foreach (var group in new[] { ToolGroup.Classroom, ToolGroup.Utility, ToolGroup.System })
         {
-            var entries = NavLayout.All.Where(x => x.Group == group).ToList();
+            var entries = NavLayout.All
+                .Where(x => x.Group == group && !NavLayout.IsFixedTopLevel(x.Tag))
+                .ToList();
             if (entries.Count == 0) continue;
 
             body.Children.Add(new TextBlock
@@ -1413,6 +1415,8 @@ public sealed partial class SettingsPage : Page
 
     private void HotkeyPpt_Click(object sender, RoutedEventArgs e) => BeginHotkeyRecord(HotkeyAction.PptTouch, HotkeyPptButton);
 
+    private void HotkeyFileSearch_Click(object sender, RoutedEventArgs e) => BeginHotkeyRecord(HotkeyAction.FileSearch, HotkeyFileSearchButton);
+
     private void HotkeyReset_Click(object sender, RoutedEventArgs e)
     {
         var s = App.Settings.Current;
@@ -1420,6 +1424,7 @@ public sealed partial class SettingsPage : Page
         s.HotkeyAnnounce = AppSettings.DefaultHotkeyAnnounce;
         s.HotkeyTimer = AppSettings.DefaultHotkeyTimer;
         s.HotkeyPptTouch = AppSettings.DefaultHotkeyPptTouch;
+        s.HotkeyFileSearch = AppSettings.DefaultHotkeyFileSearch;
         App.Settings.Save();
         App.MainWindow?.RefreshHotkeys();
         UpdateHotkeyButtons();
@@ -1559,13 +1564,15 @@ public sealed partial class SettingsPage : Page
         HotkeyAnnounceButton.Content = ComboOf(s, HotkeyAction.Announce);
         HotkeyTimerButton.Content = ComboOf(s, HotkeyAction.Timer);
         HotkeyPptButton.Content = ComboOf(s, HotkeyAction.PptTouch);
+        HotkeyFileSearchButton.Content = ComboOf(s, HotkeyAction.FileSearch);
 
-        
+        // 开关关掉时整组一起灰掉
         var enabled = s.HotkeysEnabled;
         HotkeyShowButton.IsEnabled = enabled;
         HotkeyAnnounceButton.IsEnabled = enabled;
         HotkeyTimerButton.IsEnabled = enabled;
         HotkeyPptButton.IsEnabled = enabled;
+        HotkeyFileSearchButton.IsEnabled = enabled;
     }
 
     
@@ -1592,6 +1599,7 @@ public sealed partial class SettingsPage : Page
         HotkeyAction.ShowMain => s.HotkeyShow,
         HotkeyAction.Announce => s.HotkeyAnnounce,
         HotkeyAction.Timer => s.HotkeyTimer,
+        HotkeyAction.FileSearch => s.HotkeyFileSearch,
         _ => s.HotkeyPptTouch,
     };
 
@@ -1602,6 +1610,7 @@ public sealed partial class SettingsPage : Page
             case HotkeyAction.ShowMain: s.HotkeyShow = text; break;
             case HotkeyAction.Announce: s.HotkeyAnnounce = text; break;
             case HotkeyAction.Timer: s.HotkeyTimer = text; break;
+            case HotkeyAction.FileSearch: s.HotkeyFileSearch = text; break;
             default: s.HotkeyPptTouch = text; break;
         }
     }

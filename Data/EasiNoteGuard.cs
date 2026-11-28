@@ -213,12 +213,18 @@ public static class EasiNoteGuard
             if (!cfg.Enabled || cfg.Times.Count == 0) return;
 
             var now = DateTime.Now;
-            var hhmm = now.ToString("HH:mm");
-            if (!cfg.Times.Contains(hhmm)) return;
 
-            var key = now.ToString("yyyy-MM-dd ") + hhmm;
+            // ⚠️ 2026-11-27 改：从「只认当前这一分钟」改成「目标时刻 + 3 分钟容忍窗口」，
+            //    睡眠跨过那一刻、巡检被卡住错过那一刻，醒来后仍能补上（与自动关机同口径）。
+            var due = TimePointMatcher.DueToday(now, cfg.Times);
+            if (due.Count == 0) return;
+
+            var target = due[0];
+            var key = $"{target:yyyy-MM-dd HH:mm}";
             if (_lastFiredKey == key) return;
             _lastFiredKey = key;
+
+            var hhmm = target.ToString("HH:mm");
 
             var r = RunOnce(dryRun: false);
             Log($"[{hhmm}] 到点查杀：{r.Summary}"

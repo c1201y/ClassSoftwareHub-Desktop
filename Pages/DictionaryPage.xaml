@@ -10,14 +10,14 @@
       查阅单词（需求清单第 17 条，2026-11-01）。
 
       版式照母版 Pages/AutoShutdownPage.xaml：三列 Grid 把内容钉在中间 960 宽。
-      ⚠️ 别用 Stretch + MaxWidth —— 触发上限时 WinUI 会把整列右甩（MustRead §1.1）。
+      ⚠️ 别用 Stretch + MaxWidth —— 触发上限时 WinUI 会把整列右甩（AGENTS.md §1.1）。
 
       **查单词与翻译句子是两张独立的卡，各用各的输入框**（2026-11-01 Nick 定：
       不要一个框又查词又翻句）。理由：查词是敲几个字母看候选，翻译是粘一整段句子；
       挤在一个框里，补全列表在翻译时纯属碍事。
 
       每张卡自己成一体：标题 → 输入 → 结果，结果与输入之间用一条淡分隔线断开。
-      结果一律在代码里逐条构造，⛔ 不用 ItemTemplate + x:Bind（MustRead §3）。
+      结果一律在代码里逐条构造，⛔ 不用 ItemTemplate + x:Bind（AGENTS.md §3）。
     -->
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -60,7 +60,7 @@
                             <!--
                               原生 AutoSuggestBox：边打字边给候选词，下拉列表、键盘上下选择、
                               回车提交、右侧查询图标全是控件自带的（⛔ 别自己拼 TextBox + ListView 下拉）。
-                              ⚠️ 建议项只塞纯字符串，不设 ItemTemplate —— 见 MustRead §3。
+                              ⚠️ 建议项只塞纯字符串，不设 ItemTemplate —— 见 AGENTS.md §3。
                             -->
                             <AutoSuggestBox x:Name="WordBox" FontSize="14"
                                             PlaceholderText="输入英文单词，边打边选"

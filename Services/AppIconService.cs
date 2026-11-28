@@ -95,6 +95,11 @@ public static class AppIconService
 
     private static Pixels? ExtractPixels(string exePath)
     {
+        // 先问 shell 要一张 96×96 的图。SHGetFileInfo 只给 32×32，放到 40 像素宽的格子里，
+        // 在 150% 缩放下就是一团糊（2026-11-28）。
+        var big = FromShellImage(exePath, ShellImageSize);
+        if (big is not null) return big;
+
         var hIcon = IntPtr.Zero;
         try
         {
@@ -157,11 +162,144 @@ public static class AppIconService
         }
     }
 
+    // ── 高清图标：IShellItemImageFactory ──────────────────────────────────
+
+    /// <summary>取图尺寸。界面上按 40 显示，96 在 200% 缩放下也不糊，一张 36 KB。</summary>
+    private const int ShellImageSize = 96;
+
+    [ThreadStatic] private static bool _comReady;
+
+    /// <summary>
+    /// shell 的 COM 接口要先初始化套间。线程池线程默认没人替我们做，
+    /// 失败（已经初始化成 STA 之类）也无所谓，接着用就行。
+    /// </summary>
+    private static void EnsureCom()
+    {
+        if (_comReady) return;
+        _comReady = true;
+        try { CoInitializeEx(IntPtr.Zero, 0x2 /* COINIT_MULTITHREADED */); } catch { }
+    }
+
+    /// <summary>
+    /// 用 <c>IShellItemImageFactory</c> 取指定尺寸的图标（Vista 起就有，资源管理器与「安装的应用」同一个来源）。
+    /// 对 <c>.lnk</c> 同样有效 —— 它会顺着快捷方式去问目标程序要图标。
+    /// </summary>
+    private static Pixels? FromShellImage(string path, int size)
+    {
+        IShellItemImageFactory? factory = null;
+        var hbmp = IntPtr.Zero;
+
+        try
+        {
+            EnsureCom();
+
+            // ⚠️ 混合分隔符（C:/a\b）会让 SHCreateItemFromParsingName 直接失败，先统一成反斜杠。
+            //    ⛔ shell: / ::{ 这类虚拟路径不能被 GetFullPath 处理，会把它们拼成盘符路径。
+            if (!path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                && !path.StartsWith("::{", StringComparison.Ordinal))
+            {
+                path = Path.GetFullPath(path);
+            }
+
+            var iid = typeof(IShellItemImageFactory).GUID;
+            if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var obj) != 0) return null;
+
+            factory = obj as IShellItemImageFactory;
+            if (factory is null) return null;
+
+            var hr = factory.GetImage(new SIZE { cx = size, cy = size },
+                                      SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out hbmp);
+            if (hr != 0 || hbmp == IntPtr.Zero) return null;
+
+            return FromHBitmap(hbmp);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
+            if (factory is not null) Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    /// <summary>HBITMAP → 32bpp BGRA。GetImage 给的图通常带 alpha，个别程序给的全是 0，那就当不透明。</summary>
+    private static Pixels? FromHBitmap(IntPtr hbmp)
+    {
+        if (GetObject(hbmp, Marshal.SizeOf<BITMAP>(), out var bmp) == 0) return null;
+
+        int w = bmp.bmWidth, h = bmp.bmHeight;
+        if (w <= 0 || h <= 0) return null;
+
+        var pixels = new byte[w * h * 4];
+        var bih = new BITMAPINFOHEADER
+        {
+            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+            biWidth = w,
+            biHeight = -h,
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = 0,
+        };
+
+        var hdc = GetDC(IntPtr.Zero);
+        if (hdc == IntPtr.Zero) return null;
+        try
+        {
+            if (GetDIBits(hdc, hbmp, 0, (uint)h, pixels, ref bih, DIB_RGB_COLORS) == 0) return null;
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, hdc);
+        }
+
+        var hasAlpha = false;
+        for (var i = 3; i < pixels.Length; i += 4)
+        {
+            if (pixels[i] == 0) continue;
+            hasAlpha = true;
+            break;
+        }
+        if (!hasAlpha)
+        {
+            for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        }
+
+        return new Pixels(w, h, pixels);
+    }
+
     // ── P/Invoke ──────────────────────────────────────────────────────────
 
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_LARGEICON = 0x000000000;
     private const uint DIB_RGB_COLORS = 0;
+    private const uint SIIGBF_BIGGERSIZEOK = 0x00000001;
+    private const uint SIIGBF_ICONONLY = 0x00000004;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE
+    {
+        public int cx;
+        public int cy;
+    }
+
+    [ComImport]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, uint flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(
+        string pszPath, IntPtr pbc, ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object ppv);
+
+    [DllImport("ole32.dll")]
+    private static extern int CoInitializeEx(IntPtr pvReserved, uint dwCoInit);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct SHFILEINFO

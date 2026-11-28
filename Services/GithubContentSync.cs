@@ -163,7 +163,20 @@ public static class GithubContentSync
 
                 done++;
                 progress?.Report($"正在读取软件数据 {done}/{paths.Count}");
-                var text = await GetRawAsync(head, path, ct).ConfigureAwait(false);
+
+                // ⚠️ 单个文件 404 不该拖垮整轮同步（2026-11-27）：提交了清单但文件还没推上来、
+                //    或者中途被人改名，都是常态。原来这里一抛，整包同步失败、界面报"更新失败"。
+                string text;
+                try
+                {
+                    text = await GetRawAsync(head, path, ct).ConfigureAwait(false);
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    Core.AppLog.Warn("content", $"仓库里没有这个文件，跳过（不影响其余文件）：{path}");
+                    continue;
+                }
+
                 if (text.Length == 0) continue;
 
                 var dirOfFile = Path.GetDirectoryName(target);
@@ -172,7 +185,11 @@ public static class GithubContentSync
                 if (!File.Exists(target)
                     || !string.Equals(await File.ReadAllTextAsync(target, ct).ConfigureAwait(false), text, StringComparison.Ordinal))
                 {
-                    await File.WriteAllTextAsync(target, text, Utf8NoBom, ct).ConfigureAwait(false);
+                    // 先写 .part 再整体换过去：直接写原文件时中途断网会留下半截 JSON，
+                    // 下一轮解析失败，界面就显示"清单读不出来"（同设置文件的原子替换思路）
+                    var part = target + ".part";
+                    await File.WriteAllTextAsync(part, text, Utf8NoBom, ct).ConfigureAwait(false);
+                    File.Move(part, target, overwrite: true);
                     downloaded++;
                 }
             }

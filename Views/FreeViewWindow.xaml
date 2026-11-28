@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.FreeViewWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      自由视角（2026-11-28）。
+
+      整屏黑底，正中间一块"抓下来的屏幕"，可缩放、可拖动 ——
+      讲台桌挡住屏幕下半截时，前排学生用它临时放大局部内容。
+
+      形态与套路照截屏框选层（SnipOverlayWindow）：先把整屏抓成一张图、再把窗口铺上去，
+      所以窗口刚打开的那一帧和之前看到的画面逐像素一致，接着内容缩小、露出黑底，
+      视觉上就是"屏幕自己缩了一下"，没有闪白或重新渲染的痕迹。
+
+      开场 0.9 秒：内容 1 → 0.88 缩小（450ms 缓出）、四边流光跑一圈、提示与关闭键淡入。
+      之后进入交互态：滚轮 / 双指缩放（以指针为中心）、拖动平移、双击复位、Esc 退出。
+    -->
+    <Grid x:Name="Root" Background="Black">
+
+        <!-- 视口：所有缩放平移都作用在 Stage 上，Stage 中心与视口中心重合 -->
+        <Grid x:Name="Viewport" Background="Black"
+              PointerPressed="Viewport_PointerPressed"
+              PointerMoved="Viewport_PointerMoved"
+              PointerReleased="Viewport_PointerReleased"
+              PointerCaptureLost="Viewport_PointerCaptureLost"
+              PointerWheelChanged="Viewport_PointerWheelChanged">
+
+            <Grid x:Name="Stage" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <CompositeTransform x:Name="StageTransform" />
+                </Grid.RenderTransform>
+
+                <!-- 抓下来的整屏图，尺寸在代码里按物理像素 / 缩放比换算 -->
+                <Image x:Name="Shot" Stretch="Fill" />
+            </Grid>
+        </Grid>
+
+        <!-- 流光边框：四条主线各带一条移动的高光，每边再垫一条宽柔光带；开场跑一圈后整体淡出 -->
+        <Grid x:Name="Glow" IsHitTestVisible="False" Opacity="0">
+            <Rectangle x:Name="GlowTopSoft" Height="28" VerticalAlignment="Top" Opacity="0.32" />
+            <Rectangle x:Name="GlowBottomSoft" Height="28" VerticalAlignment="Bottom" Opacity="0.32" />
+            <Rectangle x:Name="GlowLeftSoft" Width="28" HorizontalAlignment="Left" Opacity="0.32" />
+            <Rectangle x:Name="GlowRightSoft" Width="28" HorizontalAlignment="Right" Opacity="0.32" />
+
+            <Rectangle x:Name="GlowTop" Height="7" VerticalAlignment="Top" />
+            <Rectangle x:Name="GlowBottom" Height="7" VerticalAlignment="Bottom" />
+            <Rectangle x:Name="GlowLeft" Width="7" HorizontalAlignment="Left" />
+            <Rectangle x:Name="GlowRight" Width="7" HorizontalAlignment="Right" />
+        </Grid>
+
+        <!-- 关闭键：右上角，与系统窗口按钮同一位置。图标按钮例外情形见 AGENTS §1.2.1 -->
+        <Button x:Name="CloseButton" Width="36" Height="36" Padding="0" MinWidth="0"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0"
+                Background="Transparent" BorderThickness="0" Foreground="White" Opacity="0"
+                Click="Close_Click"
+                ToolTipService.ToolTip="退出自由视角"
+                AutomationProperties.Name="退出自由视角">
+            <FontIcon Glyph="&#xE711;" FontSize="13" />
+        </Button>
+
+        <!-- 底部提示：开场淡入，几秒后自己收掉，不挡内容 -->
+        <Border x:Name="HintBar" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Margin="0,0,0,22" Background="#E6101010" CornerRadius="16" Padding="18,9"
+                IsHitTestVisible="False" Opacity="0">
+            <TextBlock Text="滚轮缩放　·　拖动移动　·　双击复位　·　Esc 退出"
+                       Foreground="White" FontSize="14" />
+        </Border>
+
+        <!-- 隐形按钮：只为了让键盘事件有地方落（Esc 退出） -->
+        <Button x:Name="KeyCatcher" Width="0" Height="0" Opacity="0" IsTabStop="True" />
+    </Grid>
+</Window>

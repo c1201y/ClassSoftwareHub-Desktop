@@ -7,12 +7,13 @@
     <!-- 独立写作窗口：侧边栏与右键菜单都从这里进，不必先开主界面。 -->
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="20,0,150,0" Background="Transparent">
-            <TextBlock Text="Markdown 工具" FontSize="12" Opacity="0.65" VerticalAlignment="Center" />
+            <TextBlock x:Name="TitleText" Text="Markdown 工具" FontSize="12" Opacity="0.65"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </Grid>
 
         <Grid x:Name="HostRoot" Grid.Row="1" />

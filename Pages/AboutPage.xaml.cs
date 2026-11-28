@@ -397,9 +397,50 @@ public sealed partial class AboutPage : Page
     {
         try
         {
-            var ticket = LicenseStore.Current;
+            var state = LicenseStore.State;
 
-            if (ticket is null && BuildIdentity.IsOfficial)
+            // ⚠️ 按状态分开写（2026-11-27）：原来只看「有没有能用的令牌」，
+            //    于是官方包**过期之后**仍然显示「在线服务可直接使用」，还藏掉激活按钮，
+            //    用户既看不到到期、也找不到续期入口。
+            switch (state.Kind)
+            {
+                case LicenseStateKind.Active:
+                {
+                    LicenseActionButton.Visibility = Visibility.Visible;
+                    LicenseActionButton.Content = "更换激活码";
+
+                    var activated = state.ActivatedAt;
+                    LicenseStatus.Text = activated is null
+                        ? "已激活。"
+                        : $"已激活，激活时间 {activated:yyyy-MM-dd}。";
+
+                    if (state.ExpiringSoon && state.ExpiresAt is { } soon)
+                        LicenseStatus.Text += $"授权将在 {soon:yyyy-MM-dd} 到期。";
+
+                    return;
+                }
+
+                case LicenseStateKind.Expired:
+                {
+                    LicenseActionButton.Visibility = Visibility.Visible;
+                    LicenseActionButton.Content = "输入激活码";
+                    LicenseStatus.Text = state.ExpiresAt is { } expired
+                        ? $"授权已于 {expired:yyyy-MM-dd} 到期，在线服务需要重新激活。"
+                        : "授权已到期，在线服务需要重新激活。";
+                    return;
+                }
+
+                case LicenseStateKind.DeviceMismatch:
+                {
+                    LicenseActionButton.Visibility = Visibility.Visible;
+                    LicenseActionButton.Content = "输入激活码";
+                    LicenseStatus.Text = "本机保存的激活码是另一台设备签发的，需要重新激活。";
+                    return;
+                }
+            }
+
+            // 从没激活过：官方包本来就能直接用，社区构建要输激活码
+            if (BuildIdentity.IsOfficial)
             {
                 LicenseStatus.Text = "官方版本，在线服务可直接使用。";
                 LicenseActionButton.Visibility = Visibility.Collapsed;
@@ -407,17 +448,6 @@ public sealed partial class AboutPage : Page
             }
 
             LicenseActionButton.Visibility = Visibility.Visible;
-
-            if (ticket is not null)
-            {
-                var activated = ticket.ActivatedAtLocal;
-                LicenseStatus.Text = activated is null
-                    ? "已激活。"
-                    : $"已激活，激活时间 {activated:yyyy-MM-dd}。";
-                LicenseActionButton.Content = "更换激活码";
-                return;
-            }
-
             LicenseStatus.Text = "未激活。输入激活码后可使用投稿、反馈、喊话等在线服务。";
             LicenseActionButton.Content = "输入激活码";
         }

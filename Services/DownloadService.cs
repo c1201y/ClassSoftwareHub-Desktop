@@ -180,6 +180,9 @@ public static class DownloadService
     /// <summary>单个分片最多试几次（含首次）。</summary>
     private const int SegmentAttempts = 3;
 
+    /// <summary>多久收不到一个字节就判这条线路死了（见 DownloadSingleAsync 的看门狗）。</summary>
+    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
+
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
@@ -216,6 +219,18 @@ public static class DownloadService
         if (string.IsNullOrWhiteSpace(url))
             throw new ArgumentException("下载地址为空。", nameof(url));
 
+        // ⚠️ 本站对象（oss://）必须先换票据（2026-11-27）：桶是私有的，直链一律 403；
+        //    而且换完之后地址是 /api/dl?k=…，从它身上取不到文件名与扩展名，
+        //    所以文件名要在换票**之前**用对象键定好。走这条链路时也不再让路由层碰它
+        //    —— 票据地址只对签发它的入口有效，套上加速镜像只会白试一遍。
+        IReadOnlyList<string>? directCandidates = null;
+        if (OssDownloadRef.IsOssRef(url))
+        {
+            suggestedName ??= OssDownloadRef.FileNameOf(url);
+            url = await OssDownloadRef.ResolveAsync(url, ct).ConfigureAwait(false);
+            directCandidates = new[] { url };
+        }
+
         var dir = string.IsNullOrWhiteSpace(directory) ? SaveDir : directory!;
         Directory.CreateDirectory(dir);
 
@@ -229,7 +244,7 @@ public static class DownloadService
         Core.AppLog.Step("download", $"原始链接 {url}");
 
         // 将原始链接翻译为候选链接，按序尝试，一条失败切换下一条（路由语义见 DownloadRoute）。
-        IReadOnlyList<string> candidates = route switch
+        IReadOnlyList<string> candidates = directCandidates ?? route switch
         {
             DownloadRoute.Official => new[] { url },
             DownloadRoute.Accelerated => await GithubRoute.ResolveAcceleratedAsync(url, ct).ConfigureAwait(false),
@@ -409,13 +424,30 @@ public static class DownloadService
             StreamBufferBytes, true);
 
         var buffer = new byte[StreamBufferBytes];
+
+        // ⚠️ 空闲看门狗（2026-11-27）：服务器挂住但不断开连接时，ReadAsync 会一直等，
+        //    界面停在「下载中」永远不动，用户只能强杀。45 秒一个字节都没到就判这条线路死了，
+        //    抛出去让上层换下一条候选（或多入口换票重来）。收到数据就重新计时。
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        idle.CancelAfter(IdleTimeout);
+
         while (true)
         {
-            var read = await source.ReadAsync(buffer, ct).ConfigureAwait(false);
+            int read;
+            try
+            {
+                read = await source.ReadAsync(buffer, idle.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new IOException($"连接 {IdleTimeout.TotalSeconds:0} 秒没有收到数据，已停止这条线路。");
+            }
+
             if (read <= 0) break;
 
             await sink.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             pump.Add(read);
+            idle.CancelAfter(IdleTimeout);
         }
 
         pump.Complete();
@@ -481,9 +513,24 @@ public static class DownloadService
 
                 var buffer = new byte[StreamBufferBytes];
                 long got = 0;
+
+                // 分片同样装空闲看门狗，否则一片挂住整条并行链都等它（见 DownloadSingleAsync 注释）
+                using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                idle.CancelAfter(IdleTimeout);
+
                 while (got < want)
                 {
-                    var read = await source.ReadAsync(buffer, ct).ConfigureAwait(false);
+                    int read;
+                    try
+                    {
+                        read = await source.ReadAsync(buffer, idle.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        throw new IOException(
+                            $"区间 {start}-{end} 连接 {IdleTimeout.TotalSeconds:0} 秒没有收到数据。");
+                    }
+
                     if (read <= 0) break;
                     if (read > want - got) read = (int)(want - got);
 
@@ -491,6 +538,7 @@ public static class DownloadService
                     pump.Add(read);
                     billed += read;
                     got += read;
+                    idle.CancelAfter(IdleTimeout);
                 }
 
                 if (got != want)

@@ -300,18 +300,40 @@ public sealed partial class SystemRepairPage : Page
             ResultBar.Message = "命令在中途被结束，系统可能停在一个中间状态。"
                                 + "如果不确定，把同一个任务重新执行一次即可。";
         }
-        else if (outcome.ExitCode == 0)
-        {
-            ResultBar.Severity = InfoBarSeverity.Success;
-            ResultBar.Title = "命令正常结束";
-            ResultBar.Message = "返回代码 0，过程中没有报错。具体结论见上面的输出。";
-        }
         else
         {
-            ResultBar.Severity = InfoBarSeverity.Error;
-            ResultBar.Title = $"命令返回代码 {outcome.ExitCode}";
-            ResultBar.Message = "过程中出现了错误，具体信息见上面的输出。"
-                                + "反复失败可在「反馈中心」提交，把上面的输出一并附上。";
+            // ⚠️ 结论按 Verdict 写，不再拿退出码当结论（2026-11-27）：
+            //    sfc / dism 在「发现了损坏但修不好」时同样返回 0，原来那种写法会显示绿色「已完成」。
+            var detail = outcome.VerdictText.Length > 0
+                ? outcome.VerdictText
+                : "具体结论见上面的输出。";
+
+            switch (outcome.Verdict)
+            {
+                case RepairVerdict.Succeeded:
+                    ResultBar.Severity = InfoBarSeverity.Success;
+                    ResultBar.Title = "已完成";
+                    ResultBar.Message = detail;
+                    break;
+
+                case RepairVerdict.FoundButUnrepaired:
+                    ResultBar.Severity = InfoBarSeverity.Warning;
+                    ResultBar.Title = "发现了问题，但这次没有修好";
+                    ResultBar.Message = detail;
+                    break;
+
+                case RepairVerdict.Failed:
+                    ResultBar.Severity = InfoBarSeverity.Error;
+                    ResultBar.Title = "没有成功";
+                    ResultBar.Message = detail + "反复失败可在「反馈中心」提交，把上面的输出一并附上。";
+                    break;
+
+                default:
+                    ResultBar.Severity = outcome.ExitCode == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Error;
+                    ResultBar.Title = outcome.ExitCode == 0 ? "命令正常结束" : $"命令返回代码 {outcome.ExitCode}";
+                    ResultBar.Message = detail;
+                    break;
+            }
         }
 
         ResultBar.IsOpen = true;

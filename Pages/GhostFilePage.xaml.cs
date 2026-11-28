@@ -74,8 +74,22 @@ public sealed partial class GhostFilePage : Page
         };
     }
 
-    private async void Browse_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// 右键文件夹「清理幽灵文件」带进来的目录：直接填好并开始扫描，
+    /// 省得用户再手动粘贴一遍路径（2026-11-27 加）。
+    /// </summary>
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
+        base.OnNavigatedTo(e);
+
+        if (e.Parameter is not string folder || folder.Length == 0) return;
+        if (!Directory.Exists(folder)) return;
+
+        PathBox.Text = folder;
+        Scan_Click(this, new RoutedEventArgs());
+    }
+
+    private async void Browse_Click(object sender, RoutedEventArgs e)    {
         try
         {
             var picker = new Windows.Storage.Pickers.FolderPicker

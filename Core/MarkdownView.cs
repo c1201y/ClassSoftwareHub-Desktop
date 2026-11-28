@@ -21,7 +21,9 @@ public static class MarkdownView
     private const double BodySize = 16;
     private const double BodyLine = 28;
 
-    public static void Render(StackPanel host, string markdown, Brush? foreground = null, double scale = 1)
+    public static void Render(
+        StackPanel host, string markdown,
+        Brush? foreground = null, double scale = 1, string? baseDirectory = null)
     {
         host.Children.Clear();
         if (string.IsNullOrWhiteSpace(markdown)) return;
@@ -30,16 +32,21 @@ public static class MarkdownView
 
         // WinUI 的 TextBox 交出的是纯 \r 换行，只换 \r\n 会把整篇当成一行。
         var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        RenderLines(host, lines, foreground, 0, scale);
+        RenderLines(host, lines, foreground, 0, scale, baseDirectory);
     }
 
-    private static void RenderLines(StackPanel host, string[] lines, Brush? foreground, double indent, double scale)
+    private static void RenderLines(
+        StackPanel host, string[] lines, Brush? foreground,
+        double indent, double scale, string? baseDirectory)
     {
         var i = 0;
 
         while (i < lines.Length)
         {
-            var text = lines[i].Trim();
+            var raw = lines[i];
+            var text = raw.Trim();
+            // 列表缩进在被 Trim 之前取，嵌套层级靠它还原（2026-11-28）。
+            var lead = IndentOf(raw);
 
             if (text.Length == 0)
             {
@@ -93,7 +100,7 @@ public static class MarkdownView
                     i++;
                 }
 
-                host.Children.Add(QuoteBlock(inner.ToArray(), foreground, indent, scale));
+                host.Children.Add(QuoteBlock(inner.ToArray(), foreground, indent, scale, baseDirectory));
                 continue;
             }
 
@@ -101,21 +108,25 @@ public static class MarkdownView
                  || text.StartsWith("<img", StringComparison.OrdinalIgnoreCase))
                 && MarkdownText.TryImage(text, out var alt, out var source))
             {
-                host.Children.Add(ImageBlock(alt, source, indent, scale));
+                host.Children.Add(ImageBlock(alt, source, indent, scale, baseDirectory));
                 i++;
                 continue;
             }
 
             if (TryBullet(text, out var bulletText))
             {
-                host.Children.Add(ListItem(BulletMark(bulletText), TrimTask(bulletText), indent, foreground, scale));
+                host.Children.Add(ListItem(
+                    BulletMark(bulletText), TrimTask(bulletText),
+                    indent + NestedIndent(lead, scale), foreground, scale));
                 i++;
                 continue;
             }
 
             if (TryOrdered(text, out var number, out var orderedText))
             {
-                host.Children.Add(ListItem(number, orderedText, indent, foreground, scale));
+                host.Children.Add(ListItem(
+                    number, orderedText,
+                    indent + NestedIndent(lead, scale), foreground, scale));
                 i++;
                 continue;
             }
@@ -220,19 +231,45 @@ public static class MarkdownView
         return row;
     }
 
-    private static Border QuoteBlock(string[] inner, Brush? foreground, double indent, double scale)
+    private static Border QuoteBlock(
+        string[] inner, Brush? foreground, double indent, double scale, string? baseDirectory)
     {
         var panel = new StackPanel();
-        RenderLines(panel, inner, Res("TextFillColorSecondaryBrush") ?? foreground, 0, scale);
+        RenderLines(panel, inner, Res("TextFillColorSecondaryBrush") ?? foreground, 0, scale, baseDirectory);
+
+        // 段落的底边距会算进这个 Grid 的高度，竖线跟着往下多伸一截，
+        // 看起来就像没和文字对齐。末块的底边距在这里没有意义，去掉。
+        if (panel.Children.Count > 0 && panel.Children[^1] is FrameworkElement last)
+        {
+            var margin = last.Margin;
+            last.Margin = new Thickness(margin.Left, margin.Top, margin.Right, 0);
+        }
+
+        // 竖线单独成条、随文本高度拉伸：挂在 Border 左边框上时它上下各多出内边距，
+        // 和文字的首末行对不齐，看上去像斜了。宽度取整避免分数像素发虚。
+        var bar = new Border
+        {
+            Width = Math.Round(3.2 * scale),
+            CornerRadius = new CornerRadius(2),
+            Background = Res("AccentFillColorDefaultBrush"),
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+
+        var body = new StackPanel { Margin = new Thickness(16 * scale, 0, 0, 0) };
+        body.Children.Add(panel);
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(bar);
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(body);
 
         return new Border
         {
-            BorderBrush = Res("AccentFillColorDefaultBrush"),
-            BorderThickness = new Thickness(3, 0, 0, 0),
-            Padding = new Thickness(16 * scale, 2, 0, 2),
-            Margin = new Thickness(indent, 2, 0, 10 * scale),
+            Margin = new Thickness(indent, 4 * scale, 0, 12 * scale),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Child = panel,
+            Child = grid,
         };
     }
 
@@ -266,14 +303,25 @@ public static class MarkdownView
         };
     }
 
-    private static FrameworkElement ImageBlock(string alt, string source, double indent, double scale)
+    private static FrameworkElement ImageBlock(
+        string alt, string source, double indent, double scale, string? baseDirectory)
     {
         try
         {
-            var uri = source.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                      || source.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
-                ? new Uri(source)
-                : new Uri(System.IO.Path.GetFullPath(source));
+            Uri uri;
+            if (source.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                || source.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            {
+                uri = new Uri(source);
+            }
+            else
+            {
+                // 相对路径按文档所在目录解析：从别的文件夹打开的文章也能找到自己的插图。
+                var full = System.IO.Path.IsPathRooted(source)
+                    ? source
+                    : System.IO.Path.GetFullPath(source, baseDirectory ?? Environment.CurrentDirectory);
+                uri = new Uri(full);
+            }
 
             var image = new Image
             {
@@ -281,6 +329,19 @@ public static class MarkdownView
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 MaxWidth = 700 * scale,
+            };
+
+            // 只给 MaxWidth 的话，Image 的高度仍是解码尺寸，Uniform 会把画面垂直居中，
+            // 图片上方空出一大块（2026-11-28 实测）。加载完按真实比例落定宽高。
+            image.ImageOpened += (_, _) =>
+            {
+                if (image.Source is not BitmapImage bitmap || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+                    return;
+
+                var max = 700 * scale;
+                var fit = Math.Min(max / bitmap.PixelWidth, max / bitmap.PixelHeight);
+                image.Width = bitmap.PixelWidth * fit;
+                image.Height = bitmap.PixelHeight * fit;
             };
 
             return new Border
@@ -309,9 +370,14 @@ public static class MarkdownView
         StackPanel host, string[] lines, int start, Brush? foreground, double indent, double scale)
     {
         var rows = new List<List<string>> { SplitRow(lines[start]) };
+        var aligns = new List<TextAlignment>();
 
         var i = start + 1;
-        if (i < lines.Length && IsDividerRow(lines[i])) i++;
+        if (i < lines.Length && IsDividerRow(lines[i]))
+        {
+            aligns = ParseAlignments(lines[i]);
+            i++;
+        }
 
         while (i < lines.Length)
         {
@@ -357,6 +423,22 @@ public static class MarkdownView
             {
                 var text = c < rows[r].Count ? rows[r][c] : "";
 
+                // 单元格保留行内格式：粗体、链接与代码不再被抹成纯文字。
+                var cellBlock = new RichTextBlock
+                {
+                    FontSize = 14 * scale,
+                    LineHeight = 21 * scale,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontWeight = r == 0 ? FontWeights.SemiBold : FontWeights.Normal,
+                    TextAlignment = c < aligns.Count ? aligns[c] : TextAlignment.Left,
+                };
+
+                if (foreground is not null) cellBlock.Foreground = foreground;
+
+                var cellParagraph = new Paragraph();
+                MarkdownText.AppendInline(cellParagraph, text);
+                cellBlock.Blocks.Add(cellParagraph);
+
                 var cell = new Border
                 {
                     Padding = new Thickness(12 * scale, 8 * scale, 12 * scale, 8 * scale),
@@ -367,15 +449,7 @@ public static class MarkdownView
                         r == rows.Count - 1 ? 0 : 0.5,
                         c == columns - 1 ? 0 : 0.5,
                         0),
-                    Child = new TextBlock
-                    {
-                        Text = PlainText(text),
-                        FontSize = 14 * scale,
-                        LineHeight = 21 * scale,
-                        TextWrapping = TextWrapping.Wrap,
-                        FontWeight = r == 0 ? FontWeights.SemiBold : FontWeights.Normal,
-                        Foreground = foreground,
-                    },
+                    Child = cellBlock,
                 };
 
                 Grid.SetRow(cell, r);
@@ -513,6 +587,42 @@ public static class MarkdownView
         var cells = new List<string>();
         foreach (var part in text.Split('|')) cells.Add(part.Trim());
         return cells;
+    }
+
+    private static int IndentOf(string raw)
+    {
+        var count = 0;
+        foreach (var ch in raw)
+        {
+            if (ch == ' ') count++;
+            else if (ch == '\t') count += 4;
+            else break;
+        }
+
+        return count;
+    }
+
+    /// <summary>两个空格算一层，最多认六层，避免误缩进把内容推得太远。</summary>
+    private static double NestedIndent(int leadingSpaces, double scale)
+        => Math.Min(leadingSpaces / 2, 6) * 14 * scale;
+
+    /// <summary>分隔行里的对齐记号：:--- 左、:---: 居中、---: 右。</summary>
+    private static List<TextAlignment> ParseAlignments(string line)
+    {
+        var result = new List<TextAlignment>();
+
+        foreach (var cell in SplitRow(line))
+        {
+            var text = cell.Trim();
+            var center = text.StartsWith(':') && text.EndsWith(':');
+            var right = !center && text.EndsWith(':');
+
+            result.Add(center ? TextAlignment.Center
+                        : right ? TextAlignment.Right
+                        : TextAlignment.Left);
+        }
+
+        return result;
     }
 
     private static string PlainText(string text)

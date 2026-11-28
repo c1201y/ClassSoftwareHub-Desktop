@@ -300,7 +300,14 @@
                                         ToolTipService.ToolTip="点一下，然后直接按新的组合键" />
                             </controls:SettingsCard>
 
-                            <controls:SettingsCard Header="恢复默认组合" Description="改乱了可以一键回到 Ctrl+Alt+0 ~ 3。">
+                            <controls:SettingsCard Header="文件快搜" Description="唤出文件快搜窗口，不叫主界面。">
+                                <Button x:Name="HotkeyFileSearchButton" Click="HotkeyFileSearch_Click" KeyDown="HotkeyButton_KeyDown" LostFocus="HotkeyButton_LostFocus"
+                                        MinWidth="132" HorizontalContentAlignment="Center" FontFamily="Consolas"
+                                        Content="Ctrl+Alt+4"
+                                        ToolTipService.ToolTip="点一下，然后直接按新的组合键" />
+                            </controls:SettingsCard>
+
+                            <controls:SettingsCard Header="恢复默认组合" Description="改乱了可以一键回到 Ctrl+Alt+0 ~ 4。">
                                 <Button Content="恢复默认" Click="HotkeyReset_Click" />
                             </controls:SettingsCard>
 

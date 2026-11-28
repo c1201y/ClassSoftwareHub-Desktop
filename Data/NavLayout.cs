@@ -93,9 +93,9 @@ public static class NavLayout
         },
         new()
         {
-            Tag = "docs", Name = "文档库", Group = ToolGroup.System,
+            Tag = "docs", Name = "电教指南库", Group = ToolGroup.System,
             Glyph = "\uE8A5",
-            Desc = "电脑优化与使用技巧的图文教程，支持按标题、简介与标签检索。",
+            Desc = "电教委员的图文教程，含大屏与电脑维护经验，支持按标题、简介与标签检索。",
             DefaultTopLevel = true,
         },
         new()
@@ -143,9 +143,15 @@ public static class NavLayout
             : All.FirstOrDefault(p => string.Equals(p.Tag, tag, StringComparison.OrdinalIgnoreCase));
 
     
+    /// <summary>
+    /// 固定在一级的页面，不随「自定义导航栏」收进分组（Nick 2026-11-28：电教指南库默认一级、不折叠）。
+    /// </summary>
+    public static bool IsFixedTopLevel(string? tag) => Same(tag, "docs");
+
     public static bool IsTopLevel(string? tag)
     {
         if (Find(tag) is not { } placeable) return true;   
+        if (IsFixedTopLevel(tag)) return true;
 
         var s = App.Settings.Current;
 
@@ -163,6 +169,7 @@ public static class NavLayout
     public static void SetTopLevel(string tag, bool topLevel)
     {
         if (Find(tag) is not { } placeable) return;
+        if (IsFixedTopLevel(tag)) return;
         if (IsTopLevel(tag) == topLevel) return;
 
         var s = App.Settings.Current;

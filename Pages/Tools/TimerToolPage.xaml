@@ -15,10 +15,10 @@
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="1008" />
+            <ColumnDefinition Width="998*" MaxWidth="960" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Column="1" Margin="24,14,24,20" RowSpacing="12">
+        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -31,43 +31,48 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock Text="课堂计时器" FontSize="28" FontWeight="Bold" />
-                    <TextBlock Text="倒计时 / 秒表，大字号便于投影，到达设定时间响铃。" FontSize="12" Opacity="0.6" />
+                    <TextBlock Text="倒计时 / 秒表，大字号便于投影，到达设定时间响铃。" FontSize="12.5" Opacity="0.65" />
                 </StackPanel>
                 <Button Grid.Column="1" Content="在工具窗口打开" VerticalAlignment="Center"
                         Click="OpenPalette_Click" ToolTipService.ToolTip="打开置顶小窗口，便于随时计时" />
             </Grid>
 
-            <!-- 模式选择：⚠️ MinWidth 必须清零（RadioButton 默认 120），IsChecked 一律在代码里赋初值。
-                 2026-10-04（Nick）：这一行右边再加「自定义铃声」按钮 + 「使用全屏时钟背景设置」开关。
-                 改成三列 —— 说明文字落中间那一列（* 宽），窗口窄的时候由它自己省略，
-                 不会把右边两个控件挤出去。 -->
-            <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+            <!-- 模式切换：2026-11-28 改用原生 SelectorBar（与随机抽号同一写法）。
+                 铃声与全屏时钟背景仍留在同一行的右端，不单独占行 —— 这一页的主角是计时盘，
+                 底部每多一行设置，计时盘就矮一截。
+                 ⚠️ 行内控件一律 VerticalAlignment="Center"，基线才不会一个高一个低。 -->
+            <Grid Grid.Row="1" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="模式" FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,2,0" />
-                    <RadioButton x:Name="BtnCountdown" GroupName="TimerMode" Content="倒计时" MinWidth="0"
-                                 Checked="Mode_Changed" />
-                    <RadioButton x:Name="BtnStopwatch" GroupName="TimerMode" Content="秒表" MinWidth="0"
-                                 Checked="Mode_Changed" />
-                </StackPanel>
-
-                <TextBlock Grid.Column="1" FontSize="12" Opacity="0.55" VerticalAlignment="Center" Margin="10,0,0,0"
-                           TextTrimming="CharacterEllipsis"
-                           Text="倒计时设定时长后倒数，到点响铃；秒表从 0 开始正向计时。" />
+                <SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged">
+                    <SelectorBarItem x:Name="CountdownItem" Text="倒计时" Tag="countdown" IsSelected="True" />
+                    <SelectorBarItem x:Name="StopwatchItem" Text="秒表" Tag="stopwatch" />
+                </SelectorBar>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Button x:Name="AlarmButton" Content="自定义铃声" Click="Alarm_Click" MinWidth="0" />
-                    <TextBlock Text="使用全屏时钟背景设置" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
-                    <!-- ⚠️ MinWidth 必须清零；On/Off 文案留空 —— 标签已经在左边了，再来个「开/关」就重复 -->
+                    <!-- 铃声有三个动作（试听 / 换一个 / 恢复默认）：用原生 DropDownButton 自带下拉箭头，
+                         比一颗普通 Button 更方便看出"点开是个菜单" -->
+                    <DropDownButton x:Name="AlarmButton" Content="自定义铃声" MinWidth="0" VerticalAlignment="Center">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem Text="试听当前铃声" Click="AlarmTest_Click" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="选择自定义铃声…" Click="AlarmPick_Click" />
+                                <MenuFlyoutItem x:Name="AlarmResetItem" Text="恢复默认铃声"
+                                                Click="AlarmReset_Click" />
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <TextBlock Text="全屏时钟背景" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+                    <!-- ⚠️ MinWidth 必须清零；On/Off 文案留空 —— 标签已经在左边了 -->
                     <ToggleSwitch x:Name="ClockBgSwitch" MinWidth="0" OffContent="" OnContent=""
-                                  Toggled="ClockBg_Toggled" />
+                                  Toggled="ClockBg_Toggled" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
 
@@ -141,6 +146,7 @@
                            HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                            Text="秒表无需设定时长，开始、暂停、重置。" />
             </StackPanel>
-        </Grid>
+
+            </Grid>
     </Grid>
 </Page>

@@ -138,6 +138,12 @@ public static class SidebarModules
         
         
         new() { Id = "encoding", Name = "编码 / 哈希转换", ShortName = "编码", LongName = "编码校验", Glyph = "\uE943", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.HashCheckWindow), Note = "弹出小浮窗做哈希校验：拖入文件即出 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方校验值自动比对" },
+
+        // 2026-11-28：文件快搜进侧边栏，独立窗口按聚焦式形态唤出。
+        new() { Id = "file-search", Name = "文件快搜", ShortName = "快搜", LongName = "文件快搜", Glyph = "\uE721", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FileSearchWindow), Note = "弹出独立窗口按文件名搜索本机文件，输入即出结果（空格分隔多个关键词）" },
+
+        // 2026-11-28：自由视角，整屏抓图后可缩放拖动，给前排学生临时放大局部内容。
+        new() { Id = "free-view", Name = "自由视角", ShortName = "视角", LongName = "自由视角", Glyph = "\uE7C2", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FreeViewWindow), Note = "把当前画面抓成全屏可缩放视图：滚轮或双指缩放、拖动移动，Esc 退出" },
         
         
         
@@ -185,7 +191,8 @@ public static class SidebarModules
         new() { Id = "security", Name = "安全选项", ShortName = "安全项", LongName = "安全选项", Glyph = "\uEA18", Kind = SidebarModuleKinds.Action, Note = "等同 Ctrl+Alt+Del 那个界面上能做的事：锁定电脑 / 切换用户 / 注销（该界面的本体属系统安全桌面，普通程序无法直接调起，这里给的是其中的各个操作）" },
         new() { Id = "clipboard", Name = "剪贴板历史", ShortName = "剪贴板", LongName = "剪贴板", Glyph = "\uE8C8", Kind = SidebarModuleKinds.Action, Note = "等同 Win+V：打开剪贴板历史，挑一条粘到刚才那个窗口里（需先在系统「设置 → 系统 → 剪贴板」里打开剪贴板历史）" },
 
-        new() { Id = "mag", Name = "放大镜", ShortName = "放大", LongName = "放大镜", Glyph = "\uE71E", Kind = SidebarModuleKinds.Action, Note = "调用系统放大镜（跟随鼠标区域）；再次单击关闭" },
+        // 字形与文件快搜的纯放大镜撞脸（E71E / E721 渲染出来几乎一样），放大镜改用「放大镜 +」E8A3（2026-11-28）。
+        new() { Id = "mag", Name = "放大镜", ShortName = "放大", LongName = "放大镜", Glyph = "\uE8A3", Kind = SidebarModuleKinds.Action, Note = "调用系统放大镜（跟随鼠标区域）；再次单击关闭" },
         
         
         new() { Id = "screenshot", Name = "截屏贴图", ShortName = "截屏", LongName = "截屏贴图", Glyph = "\uE722", Kind = SidebarModuleKinds.Action, Note = "框选区域后在编辑窗中标注：画笔 / 荧光笔 / 箭头 / 矩形 / 椭圆 / 文字 / 马赛克，并支持撤销与重做；随后可复制到剪贴板 / 保存到本地 / 钉图（钉图按 1:1 显示，拖动边框可缩放，双击或右键关闭）" },

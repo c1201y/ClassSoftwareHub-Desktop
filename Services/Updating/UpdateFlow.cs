@@ -348,7 +348,12 @@ public static class UpdateFlow
 
         // 空闲超时（不是总时长）：连续这么久没有任何进度就认定卡死。
         // 慢速下载不会被误杀 —— 每来一次进度就续期一次。
-        cts.CancelAfter(TimeSpan.FromSeconds(IdleSeconds));
+        //
+        // ⚠️ 但「还没收到第一个字节」这一段要单独放宽（2026-11-27）：国内直连 GitHub 的
+        //    发布资产时，DNS + TLS + 排队动辄超过 45 秒，原来按 45 秒算会把一次正常下载判成卡死。
+        //    准备阶段给 PrepareSeconds，收到第一个进度之后才切回 IdleSeconds。
+        cts.CancelAfter(TimeSpan.FromSeconds(PrepareSeconds));
+        var downloadStarted = 0;
 
         try
         {
@@ -358,6 +363,11 @@ public static class UpdateFlow
                 status.Text = $"正在下载 {release.Tag}　{p.Percent:0}%"
                     + (p.SizeText.Length > 0 ? "　·　" + p.SizeText : "")
                     + (p.SpeedText.Length > 0 ? "　·　" + p.SpeedText : "");
+
+                // 第一个字节到了：看门狗从「准备」切成「空闲」
+                if (Interlocked.Exchange(ref downloadStarted, 1) == 0)
+                    AppLog.Step("update", $"开始收到下载进度，空闲看门狗按 {IdleSeconds} 秒计");
+
                 try { cts.CancelAfter(TimeSpan.FromSeconds(IdleSeconds)); } catch { /* 已取消/已释放 */ }
 
                 // 用户中途点了「后台下载」：从这一刻起进度同时写进「任务进行」页那张卡片
@@ -486,6 +496,12 @@ public static class UpdateFlow
     /// </summary>
     private const int IdleSeconds = 45;
 
+    /// <summary>
+    /// 「还没收到第一个字节」那一段的宽容时间。国内直连 GitHub 时 DNS + TLS + 排队可能很久，
+    /// 用 <see cref="IdleSeconds"/> 会把一次正常下载判成卡死。
+    /// </summary>
+    private const int PrepareSeconds = 300;
+
     private static int _bgBusy;      // 0 = 空闲，1 = 后台下载进行中（同一时间只允许一个）
 
     /// <summary>
@@ -519,11 +535,18 @@ public static class UpdateFlow
         // 把"用户在卡片上点取消"接进下载循环：链接到任务自己的令牌上。
         // 空闲超时打在这个 linked 上，用户取消打在那个上面 —— 两者事后能分开（见 CanceledByUser）。
         var cts = CancellationTokenSource.CreateLinkedTokenSource(task.Cancellation.Token);
-        cts.CancelAfter(TimeSpan.FromSeconds(IdleSeconds));
+
+        // 同弹窗式下载：准备阶段放宽，收到第一个字节后再按空闲算
+        cts.CancelAfter(TimeSpan.FromSeconds(PrepareSeconds));
+        var bgStarted = 0;
 
         var progress = new Progress<DownloadProgress>(p =>
         {
             DownloadManager.Current.ReportProgress(task, p);
+
+            if (Interlocked.Exchange(ref bgStarted, 1) == 0)
+                AppLog.Step("update", $"后台下载开始收到进度，空闲看门狗按 {IdleSeconds} 秒计");
+
             try { cts.CancelAfter(TimeSpan.FromSeconds(IdleSeconds)); } catch { /* 已取消 */ }
         });
 

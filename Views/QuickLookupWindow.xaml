@@ -12,7 +12,7 @@
 
       · 跟主页面一样**分成两块**：上面查单词、下面翻译句子，各用各的输入框（Nick 定：不共用一个框）。
       · 窗口是**系统标题栏 + 自绘 32px 条**，跟哈希校验窗、学科工具窗同一套（ModernWindow.ApplyTitleBar）。
-      · 结果只在代码里构造，⛔ 不用 ItemTemplate + x:Bind（MustRead §3）。
+      · 结果只在代码里构造，⛔ 不用 ItemTemplate + x:Bind（AGENTS.md §3）。
     -->
 
     <Grid x:Name="Root">

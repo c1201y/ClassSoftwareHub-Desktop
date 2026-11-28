@@ -6,19 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tools="using:ClassSoftwareHub.Desktop.Pages.Tools">
 
-    
-
-
-
-
-
-
-
-
-
-
     <Page.Resources>
-        
         <DataTemplate x:Key="HashRowTemplate" x:DataType="tools:HashRow">
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
@@ -37,16 +25,13 @@
         </DataTemplate>
     </Page.Resources>
 
-    
-
-
     <Grid Background="Transparent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="1008" />
+            <ColumnDefinition Width="998*" MaxWidth="960" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Column="1" Margin="24,14,24,20" RowSpacing="10">
+        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -54,13 +39,11 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Spacing="2">
+            <StackPanel Spacing="4">
                 <TextBlock Text="编码 / 哈希工具" FontSize="28" FontWeight="Bold" />
-                <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                <TextBlock FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
                            Text="校验文件哈希，也可对文本做 Base64 / URL 编解码。" />
             </StackPanel>
-
-            
 
             <SelectorBar x:Name="ModeBar" Grid.Row="1" SelectionChanged="ModeBar_SelectionChanged">
                 <SelectorBarItem Text="校验文件" Tag="file" IsSelected="True" />
@@ -68,17 +51,11 @@
             </SelectorBar>
 
             <Grid Grid.Row="2">
-                
+                <!-- ══════════ 校验文件 ══════════ -->
                 <ScrollViewer x:Name="FileView" VerticalScrollBarVisibility="Auto">
-                    
-
                     <StackPanel Spacing="10" Margin="0,0,0,20">
-
-                        
                         <TextBlock x:Name="FromAppHint" Visibility="Collapsed" FontSize="12"
                                    TextWrapping="Wrap" Opacity="0.85" />
-
-                        
 
                         <Border x:Name="DropZone" Padding="14,12,14,12" CornerRadius="4" BorderThickness="0"
                                 Background="{ThemeResource ControlFillColorDefaultBrush}"
@@ -113,22 +90,15 @@
 
                         <ProgressBar x:Name="HashProgress" IsIndeterminate="True" Visibility="Collapsed" />
 
-                        
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <!-- 比对结果贴输入框正下方：原来与输入框底部对齐、靠 Margin 补，
+                             标题或字号一变就错位。 -->
+                        <StackPanel Spacing="6">
                             <TextBox x:Name="ExpectedBox" Header="核对官方哈希值"
                                      PlaceholderText="粘贴 MD5 / SHA-1 / SHA-256 / SHA-512 值，忽略空格与大小写"
                                      FontFamily="Consolas" FontSize="12" TextChanged="Expected_TextChanged" />
-                            
-                            <TextBlock x:Name="MatchText" Grid.Column="1" FontSize="14" FontWeight="Bold"
-                                       VerticalAlignment="Bottom" Margin="0,0,0,8"
-                                       MaxWidth="300" TextWrapping="Wrap" />
-                        </Grid>
+                            <TextBlock x:Name="MatchText" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
+                        </StackPanel>
 
-                        
                         <TextBlock Text="文件哈希值" FontSize="14" FontWeight="Bold" Margin="0,4,0,2" />
                         <ListView x:Name="HashPanel"
                                   SelectionMode="None" IsItemClickEnabled="False"
@@ -138,10 +108,8 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                
+                <!-- ══════════ 文本编解码 ══════════ -->
                 <ScrollViewer x:Name="TextView" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                    
-
                     <StackPanel Spacing="10" Margin="0,0,0,20">
                         <Grid ColumnSpacing="14">
                             <Grid.ColumnDefinitions>
@@ -149,9 +117,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border CornerRadius="4" Padding="16" BorderThickness="1"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                            <Border Style="{StaticResource CshCardStyle}">
                                 <StackPanel Spacing="10">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -160,15 +126,12 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="输入文本" FontSize="14" FontWeight="Bold"
                                                    VerticalAlignment="Center" />
-                                        
                                         <Button Grid.Column="1" Content="清空" Click="ClearInput_Click"
                                                 Padding="10,2,10,2" FontSize="12" />
                                     </Grid>
                                     <TextBox x:Name="InputBox" AcceptsReturn="True" TextWrapping="Wrap" Height="168"
                                              PlaceholderText="输入文本（支持中文）" FontFamily="Consolas" FontSize="12"
                                              TextChanged="Input_TextChanged" />
-
-                                    
 
                                     <Grid ColumnSpacing="8" RowSpacing="8">
                                         <Grid.RowDefinitions>
@@ -197,9 +160,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="1" CornerRadius="4" Padding="16" BorderThickness="1"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                            <Border Grid.Column="1" Style="{StaticResource CshCardStyle}">
                                 <StackPanel Spacing="10">
                                     <TextBlock Text="输出结果" FontSize="14" FontWeight="Bold" />
                                     <TextBox x:Name="OutputBox" AcceptsReturn="True" TextWrapping="Wrap" Height="168"
@@ -216,7 +177,6 @@
                             </Border>
                         </Grid>
 
-                        
                         <TextBlock Text="这段文本的哈希值" FontSize="14" FontWeight="Bold" Margin="0,4,0,0" />
                         <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
                                    Text="随上方输入框的内容实时计算，无需单击任何按钮。" />

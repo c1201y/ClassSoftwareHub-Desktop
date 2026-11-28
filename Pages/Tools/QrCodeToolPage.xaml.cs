@@ -33,6 +33,16 @@ public sealed partial class QrCodeToolPage : Page
         UpdateDetect();
     }
 
+    /// <summary>
+    /// 放进独立小窗时用紧凑版式：窗口标题栏已经写着「二维码分享」，页面里就不再重复一遍大标题，
+    /// 上下留白也收掉，让 620 高的小窗一屏能放下（2026-11-27）。
+    /// </summary>
+    public void UseCompactLayout()
+    {
+        TitleBlock.Visibility = Visibility.Collapsed;
+        PageRoot.Margin = new Thickness(20, 12, 20, 16);
+    }
+
     /// <summary>把输入归成「文件 / 链接 / 无法识别」三类，不区分模式。</summary>
     private (bool IsFile, string? Path, string? Link) Classify()
     {
@@ -279,9 +289,6 @@ public sealed partial class QrCodeToolPage : Page
         UpdateDetect();
         StatusText.Text = "";
     }
-
-    /// <summary>整块文件区都可以点，触屏不必瞄准按钮。</summary>
-    private void PickFile_Tapped(object sender, TappedRoutedEventArgs e) => PickFile_Click(sender, e);
 
     private static string DescribeFile(string path)
     {

@@ -627,7 +627,7 @@ public static class MarkdownText
         if (text.Length == 0) return;
 
         var pattern = new System.Text.RegularExpressions.Regex(
-            @"\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*|`(?<code>[^`]+)`|\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\)");
+            @"\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*|~~(?<strike>[^~]+)~~|`(?<code>[^`]+)`|\[(?<lt>[^\]]+)\]\((?<lu>[^)]+)\)");
 
         var last = 0;
         foreach (System.Text.RegularExpressions.Match m in pattern.Matches(text))
@@ -656,6 +656,14 @@ public static class MarkdownText
                 {
                     Text = m.Groups["code"].Value,
                     FontFamily = new FontFamily("Consolas"),
+                });
+            }
+            else if (m.Groups["strike"].Success)
+            {
+                paragraph.Inlines.Add(new Run
+                {
+                    Text = m.Groups["strike"].Value,
+                    TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough,
                 });
             }
             else if (m.Groups["lt"].Success)

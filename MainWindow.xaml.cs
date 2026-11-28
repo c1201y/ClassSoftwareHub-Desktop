@@ -1680,13 +1680,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>打开某个工具页并把数据交给它（右键菜单「清理幽灵文件」要带目录进来）。</summary>
+    public void OpenToolPage(Type pageType, object? parameter)
+    {
+        try
+        {
+            ShowFromTray();
+            Shell.NavigateToTool(pageType, parameter);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("shell", ex, "打开工具页并传参");
+        }
+    }
+
     /// <summary>右键菜单与第二实例唤醒统一由 Services.ShellLauncher 处理，主窗口不再参与。</summary>
     private void InitHotkeys()
     {
         try
         {
             PinnedAppLauncher.EnsureIds();
-            _hotkeys = new HotkeyService(this, OnGlobalHotkey, OnSidebarAppHotkey);
+            _hotkeys = new HotkeyService(this, OnGlobalHotkey);
             _hotkeys.Apply(_settings.Current);
         }
         catch (Exception ex)
@@ -1714,8 +1728,6 @@ public sealed partial class MainWindow : Window
 
     
     public IReadOnlyList<string> HotkeyConflicts => _hotkeys?.Conflicts ?? Array.Empty<string>();
-
-    public string? HotkeyTargetError(string appId) => _hotkeys?.TargetError(appId);
 
     
     
@@ -1753,27 +1765,15 @@ public sealed partial class MainWindow : Window
                 case HotkeyAction.Timer:
                     Views.ToolPaletteWindow.ShowTool("timer");
                     break;
+
+                case HotkeyAction.FileSearch:
+                    Views.FileSearchWindow.Show();
+                    break;
             }
         }
         catch (Exception ex)
         {
             Core.AppLog.Exception("hotkey", ex, $"处理快捷键 {action}");
-        }
-    }
-
-    private void OnSidebarAppHotkey(string appId)
-    {
-        try
-        {
-            var app = PinnedAppLauncher.FindById(appId);
-            if (app is null) return;
-            Core.AppLog.Info("hotkey", $"触发快捷应用：{PinnedAppLauncher.DisplayName(app)}");
-            if (PinnedAppLauncher.Launch(app) is { } error)
-                Core.AppLog.Warn("hotkey", error);
-        }
-        catch (Exception ex)
-        {
-            Core.AppLog.Exception("hotkey", ex, "处理快捷应用组合键");
         }
     }
 
@@ -2610,6 +2610,8 @@ public sealed partial class MainWindow : Window
         try { Views.HashCheckWindow.CloseForExit(); } catch { }
         try { Views.ImageColorWindow.CloseForExit(); } catch { }
         try { Views.QuickLookupWindow.CloseForExit(); } catch { }
+        try { Views.FileSearchWindow.CloseForExit(); } catch { }
+        try { Views.FreeViewWindow.CloseForExit(); } catch { }
         try { Close(); } catch { }
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 

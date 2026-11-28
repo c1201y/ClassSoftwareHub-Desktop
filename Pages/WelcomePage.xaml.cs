@@ -1089,25 +1089,23 @@ public sealed partial class WelcomePage : Page
             case "tools-system":
                 App.MainWindow?.Shell.NavigateToSystemTools();
                 break;
+            case "tools-utility":
+                App.MainWindow?.Shell.NavigateToUtilityTools();
+                break;
+            case "docs":
+                App.MainWindow?.Shell.NavigateTo("docs");
+                break;
             case "hubai":
                 App.MainWindow?.Shell.NavigateTo("hubai");
                 break;
             case "sidebar":
                 App.MainWindow?.Shell.NavigateTo("sidebar");
                 break;
-            case "announce":
-                
-                App.MainWindow?.Shell.NavigateTo("announce");
-                break;
             case "function-plot":
                 
                 
                 
                 App.MainWindow?.Shell.NavigateTo("function-plot");
-                break;
-            case "experimental":
-                
-                App.MainWindow?.Shell.NavigateToExperimental();
                 break;
             case "submit":
                 

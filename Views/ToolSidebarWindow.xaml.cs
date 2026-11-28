@@ -249,6 +249,12 @@ public sealed partial class ToolSidebarWindow : Window
     
     private readonly List<Button> _toolButtons = new();
 
+    /// <summary>「应用在工具上方」时一行实际多高，建栏时量出（2026-11-28）。</summary>
+    private double _topBarRowH;
+
+    /// <summary>同上，应用共占几行，用来判断有没有超过行数上限。</summary>
+    private int _topBarRows;
+
     
     private Flyout? _confirmFlyout;
 
@@ -715,6 +721,9 @@ public sealed partial class ToolSidebarWindow : Window
 
     /// <summary>横条模式的高度上限。实际高度由内容量出来，这个只是封顶。</summary>
     private const int FlatMaxThicknessDip = 240;
+
+    /// <summary>「应用在工具上方」最多占三行，再多在栏内滚动。</summary>
+    private const int TopSoftwareMaxRows = 3;
 
     
     private static bool IsFreeMode => App.Settings.Current.SidebarMode == "free";
@@ -1325,7 +1334,11 @@ public sealed partial class ToolSidebarWindow : Window
         BuildSideSoftwareBar(pinnedApps);
     }
 
-    /// <summary>贴左右边·软件栏在左：一列，与工具列同宽，高度跟着工具列走。</summary>
+    /// <summary>
+    /// 贴左右边·软件栏在左：一列，与工具列同宽，高度撑满整列（工具 + 分隔线 + 操作按钮）。
+    /// 面板高度只由工具决定，应用多了在栏内滚动 —— 从前按工具列高度封顶，
+    /// 少算了下方操作按钮那一截，3 列工具时尤其明显（2026-11-28）。
+    /// </summary>
     private void BuildSideSoftwareBar(List<PinnedApp> apps)
     {
         SoftwarePane.Width = CellWidth + 1;
@@ -1335,7 +1348,7 @@ public sealed partial class ToolSidebarWindow : Window
         SoftwareScroll.VerticalScrollMode = ScrollMode.Auto;
         SoftwareScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         SoftwareScroll.MaxWidth = double.PositiveInfinity;
-        SoftwareScroll.MaxHeight = MeasureToolColumnHeight();
+        SoftwareScroll.MaxHeight = double.PositiveInfinity;
         SoftwareStack.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         SoftwareStack.ColumnDefinitions.Add(new ColumnDefinition
@@ -1356,7 +1369,8 @@ public sealed partial class ToolSidebarWindow : Window
     }
 
     /// <summary>
-    /// 贴左右边·软件栏在上：按面板列数横排，最多两行，再多在栏内纵向滚动。
+    /// 贴左右边·软件栏在上：按面板列数横排，需要几行排几行、最多三行，再多在栏内纵向滚动。
+    /// 行高靠量：一格应用带图标与名称，比工具格高，写死行数或工具格高度都会裁掉小半行（2026-11-28）。
     /// </summary>
     private void BuildTopSoftwareBar(List<PinnedApp> apps)
     {
@@ -1369,7 +1383,7 @@ public sealed partial class ToolSidebarWindow : Window
         SoftwareScroll.VerticalScrollMode = ScrollMode.Auto;
         SoftwareScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         SoftwareScroll.MaxWidth = double.PositiveInfinity;
-        SoftwareScroll.MaxHeight = 2 * (ToolButtonH + ToolGap);
+        SoftwareScroll.MaxHeight = double.PositiveInfinity;
         SoftwareStack.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         for (var c = 0; c < cols; c++)
@@ -1387,32 +1401,35 @@ public sealed partial class ToolSidebarWindow : Window
             Grid.SetColumn(button, i % cols);
             SoftwareStack.Children.Add(button);
         }
+
+        // 量一行真实高度。按钮这时还没进可视树、模板没套上，DesiredSize 只停在 MinHeight、
+        // 不含上下内边距，所以取内容面板的高度再加内边距（与 BuildSoftwareTile 的 Padding 同口径）。
+        SoftwareStack.Measure(new Windows.Foundation.Size(cols * (CellWidth + ToolGap), double.PositiveInfinity));
+        var contentH = SoftwareStack.DesiredSize.Height;
+        var padV = CompactBody ? 4 : 8;
+        var rowFromContent = SoftwareStack.Children[0] is Button probe && probe.Content is StackPanel probeStack
+            ? probeStack.DesiredSize.Height + padV * 2
+            : 0;
+        _topBarRowH = rowFromContent > 1
+            ? Math.Ceiling(Math.Max(ToolButtonH, rowFromContent))
+            : (contentH > 1 ? Math.Ceiling(contentH / rows) : ToolButtonH);
+        _topBarRows = rows;
+
+        SoftwareScroll.MaxHeight = rows <= TopSoftwareMaxRows
+            ? double.PositiveInfinity
+            : _topBarRowH * TopSoftwareMaxRows;
     }
 
     /// <summary>
-    /// 量一下工具列当前有多高。软件栏拿它当最大高度 ——
-    /// 面板高度只由工具决定，软件再多也只是栏内滚动，不会在右侧留出空白（2026-11-22）。
+    /// 「应用在工具上方」那一栏实际占的高度，含它与工具之间那 3 DIP 间距。
+    /// 从前面板限高里按 2 × (ToolButtonH + ToolGap) 预留，比真实格子矮，第二行总被裁（2026-11-28）。
     /// </summary>
-    private double MeasureToolColumnHeight()
+    private double TopSoftwareBarHeight()
     {
-        try
-        {
-            var cols = Math.Max(1, Columns);
-            var width = Math.Max(CellWidth, cols * CellWidth + (cols - 1) * ToolGap);
-
-            ToolStack.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-
-            var height = ToolStack.DesiredSize.Height;
-            if (height > 20) return height;
-        }
-        catch (Exception ex)
-        {
-            Log("量工具列高度失败: " + ex.Message);
-        }
-
-        var fallbackCols = Math.Max(1, Columns);
-        var rows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _toolButtons.Count) / (double)fallbackCols));
-        return rows * (ToolButtonH + ToolGap);
+        if (IsFlat || !PinnedAbove || !HasPinnedApps || _topBarRows <= 0) return 0;
+        var rows = Math.Min(_topBarRows, TopSoftwareMaxRows);
+        var rowH = _topBarRowH > 1 ? _topBarRowH : ToolButtonH + ToolGap;
+        return rows * rowH + 3;
     }
 
     /// <summary>横条模式：软件栏独占一行，夹在工具与操作按钮之间，横向铺满。</summary>
@@ -3301,8 +3318,7 @@ public sealed partial class ToolSidebarWindow : Window
 
         try
         {
-            ExpandedView.Measure(new Windows.Foundation.Size(dipW, double.PositiveInfinity));
-            var want = ExpandedView.DesiredSize.Height;
+            var want = MeasurePanelHeight(dipW);
             if (want > 1) return (int)Math.Min(Math.Ceiling(want) + 2, limitH);   
         }
         catch (Exception ex)
@@ -3317,9 +3333,29 @@ public sealed partial class ToolSidebarWindow : Window
         
         var fcols = Math.Max(1, Math.Min(cols, fn));
         var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
-        var above = !IsFlat && PinnedAbove && HasPinnedApps ? 2 * (ToolButtonH + ToolGap) + 3 : 0;
+        var above = TopSoftwareBarHeight();
         var body = 34 + above + rows * (ToolButtonH + ToolGap) + (frows > 0 ? 10 + frows * (FooterButtonH + 2) : 0) + 14;
         return (int)Math.Min(body, limitH);
+    }
+
+    /// <summary>
+    /// 量展开面板的期望高度。软件栏在左时它占满整列、不参与定高，
+    /// 量之前先把高度压到 0；否则应用一多面板就跟着长高（2026-11-28）。
+    /// </summary>
+    private double MeasurePanelHeight(int dipW)
+    {
+        var pinInColumn = !IsFlat && !(PinnedAbove && HasPinnedApps);
+        var cap = SoftwarePane.MaxHeight;
+        if (pinInColumn) SoftwarePane.MaxHeight = 0;
+        try
+        {
+            ExpandedView.Measure(new Windows.Foundation.Size(dipW, double.PositiveInfinity));
+            return ExpandedView.DesiredSize.Height;
+        }
+        finally
+        {
+            if (pinInColumn) SoftwarePane.MaxHeight = cap;
+        }
     }
 
     
@@ -3374,10 +3410,8 @@ public sealed partial class ToolSidebarWindow : Window
                 var frows = fn > 0 ? (int)Math.Ceiling(fn / (double)fcols) : 0;
                 var footer = frows > 0 ? frows * FooterButtonH + (frows - 1) * 2 : 0;
 
-                // 快捷应用摆在工具上方时，上面那条要单独留出高度（最多两行）。
-                var above = !IsFlat && PinnedAbove && HasPinnedApps
-                    ? 2 * (ToolButtonH + ToolGap) + 3
-                    : 0;
+                // 快捷应用摆在工具上方时，上面那条要单独留出高度（按实际行数，最多三行）。
+                var above = TopSoftwareBarHeight();
 
                 var chrome = title + 7 + footer + 17 + 9 + above;
                 var max = Math.Max(120, ExpandedLimits().H - chrome);

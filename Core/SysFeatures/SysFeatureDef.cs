@@ -48,7 +48,7 @@ public sealed class SysFeatureDef
     /// <summary>卡片标题。</summary>
     public required string Header { get; init; }
 
-    /// <summary>卡片说明，≤ 20 字，讲后果不讲原理（见 MustRead §2.2）。</summary>
+    /// <summary>卡片说明，≤ 20 字，讲后果不讲原理（见 AGENTS.md §2.2）。</summary>
     public string? Description { get; init; }
 
     /// <summary>卡片图标（Segoe Fluent Icons 字形）。</summary>

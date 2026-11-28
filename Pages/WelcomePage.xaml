@@ -299,12 +299,9 @@
             </Grid>
 
             <!--
-              教室喊话 / 函数图像（2026-10-29 补）：
-              这两项在导航栏里是**一级功能项**（喊话是从工具里提出来的，函数图像是 Standalone），
-              首页一直没给卡片，用户从首页根本看不到它们。放在第二排 —— 只排在「下载首页」之后，
-              其余卡片依次下移。
-              ⚠️ 标签就是导航用的那个 tag（announce / function-plot），别另起名字：
-                 function-plot 交给 NavigateTagCore 按 Id 反查工具表，才能走载体选择（Web 优先、原生兜底）。
+              第二排：侧边布局 / 电教指南库（2026-11-28 按 Nick 当日要求调整）。
+              教室喊话与实验性功能的首页入口撤下；电教指南库升为一级页面后补一张卡。
+              ⚠️ 标签就是导航用的那个 tag（sidebar / docs），别另起名字。
             -->
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -312,7 +309,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Tag="announce" CornerRadius="8" Padding="14,18"
+                <Border Grid.Column="0" Tag="sidebar" CornerRadius="8" Padding="14,18"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                         PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
@@ -323,16 +320,16 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE720;" Style="{StaticResource CardIcon}" />
+                        <FontIcon Glyph="&#xE8A0;" Style="{StaticResource CardIcon}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="教室喊话" Style="{StaticResource CardTitle}" />
-                            <TextBlock Text="全屏提醒，同网段与远程都能收到" Style="{StaticResource CardSubtitle}" />
+                            <TextBlock Text="侧边布局" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="调整侧边栏的位置与模式" Style="{StaticResource CardSubtitle}" />
                         </StackPanel>
                         <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
                     </Grid>
                 </Border>
 
-                <Border Grid.Column="1" Tag="function-plot" CornerRadius="8" Padding="14,18"
+                <Border Grid.Column="1" Tag="docs" CornerRadius="8" Padding="14,18"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                         PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
@@ -343,10 +340,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE9D2;" Style="{StaticResource CardIcon}" />
+                        <FontIcon Glyph="&#xE8A5;" Style="{StaticResource CardIcon}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="函数图像" Style="{StaticResource CardTitle}" />
-                            <TextBlock Text="函数曲线、圆锥曲线与几何作图" Style="{StaticResource CardSubtitle}" />
+                            <TextBlock Text="电教指南库" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="电脑维护与使用技巧的图文教程" Style="{StaticResource CardSubtitle}" />
                         </StackPanel>
                         <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
                     </Grid>
@@ -354,8 +351,60 @@
             </Grid>
 
             <!--
-              ⚠️ 2026-10-23：导航把「内置工具」拆成课堂 / 系统两组之后，首页还挂着一张「内置工具」指向总索引
-                  —— 点进去看到的是一个混在一起的列表，跟左侧导航对不上。这里跟着拆开，并补一张 Hub AI 卡。
+              Hub AI / 实用工具（2026-11-28 调）：实用工具升级为一级分组后补一张卡。
+              Hub AI 副标固定写「电脑顾问」，⛔ 别写 Agent（Nick 定的口径）。
+            -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Tag="hubai" CornerRadius="8" Padding="14,18"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                        Tapped="Card_Tapped">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8BD;" Style="{StaticResource CardIcon}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <TextBlock Text="Hub AI" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="查看本机状况并给出建议" Style="{StaticResource CardSubtitle}" />
+                        </StackPanel>
+                        <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="1" Tag="tools-utility" CornerRadius="8" Padding="14,18"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+                        Tapped="Card_Tapped">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8B7;" Style="{StaticResource CardIcon}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <TextBlock Text="实用工具" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="二维码、Markdown 与图片取色" Style="{StaticResource CardSubtitle}" />
+                        </StackPanel>
+                        <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!--
+              第三排：系统工具 / 函数图像（2026-11-28 调）。
+              ⚠️ 标签就是导航用的那个 tag（tools-system / function-plot），别另起名字：
+                 function-plot 交给 NavigateTagCore 按 Id 反查工具表，才能走载体选择（Web 优先、原生兜底）。
             -->
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -383,8 +432,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Hub AI：只读的电脑顾问。副标固定写「电脑顾问」，⛔ 别写 Agent（Nick 定的口径）。 -->
-                <Border Grid.Column="1" Tag="hubai" CornerRadius="8" Padding="14,18"
+                <Border Grid.Column="1" Tag="function-plot" CornerRadius="8" Padding="14,18"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                         PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
@@ -395,63 +443,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8BD;" Style="{StaticResource CardIcon}" />
+                        <FontIcon Glyph="&#xE9D2;" Style="{StaticResource CardIcon}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="Hub AI" Style="{StaticResource CardTitle}" />
-                            <TextBlock Text="查看本机状况并给出建议" Style="{StaticResource CardSubtitle}" />
-                        </StackPanel>
-                        <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
-                    </Grid>
-                </Border>
-            </Grid>
-
-            <!-- 第二行快速入口：侧边布局 / 实验性功能（跟上面一排同样的两张等大卡片、同样的图标口径） -->
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Tag="sidebar" CornerRadius="8" Padding="14,18"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-                        Tapped="Card_Tapped">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8A0;" Style="{StaticResource CardIcon}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="侧边布局" Style="{StaticResource CardTitle}" />
-                            <TextBlock Text="调整侧边栏的位置与模式" Style="{StaticResource CardSubtitle}" />
-                        </StackPanel>
-                        <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
-                    </Grid>
-                </Border>
-
-                <!--
-                  实验性功能：**故意不列它下面有什么**（Nick 2026-09-26）——
-                  首页卡片只说"这里有一组还没成熟的功能"，具体内容进去看。
-                  所以副标题也保持中性口径，不剧透任何条目名。
-                -->
-                <Border Grid.Column="1" Tag="experimental" CornerRadius="8" Padding="14,18"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-                        Tapped="Card_Tapped">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xEA80;" Style="{StaticResource CardIcon}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="实验性功能" Style="{StaticResource CardTitle}" />
-                            <TextBlock Text="尚未成熟的新功能" Style="{StaticResource CardSubtitle}" />
+                            <TextBlock Text="函数图像" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="函数曲线、圆锥曲线与几何作图" Style="{StaticResource CardSubtitle}" />
                         </StackPanel>
                         <FontIcon Grid.Column="2" Style="{StaticResource CardChevron}" />
                     </Grid>
@@ -459,10 +454,9 @@
             </Grid>
 
             <!--
-              第三行：提交软件 / 反馈中心 —— 这两个是一对（都是"往维护者那边送东西"），所以并排。
+              第四行：提交软件 / 反馈中心 —— 这两个是一对（都是"往维护者那边送东西"），所以并排。
               ⚠️ **设置永远排在最后一张**（Nick 2026-09-26 定），加新卡片就往它前面插。
-              ⚠️ 约定：导航栏上半区有什么，首页就得有对应的卡片（除非特别说明）；
-                 所以挨着「侧边布局」后面补的「实验性功能」，以及下半区的「提交软件」「反馈中心」。
+              ⚠️ 约定：导航栏上半区有什么，首页就得有对应的卡片（除非特别说明）。
             -->
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>

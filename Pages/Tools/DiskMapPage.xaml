@@ -12,11 +12,11 @@
     <Grid Background="Transparent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="1008" />
+            <ColumnDefinition Width="998*" MaxWidth="960" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
 
-        <Grid Grid.Column="1" Margin="24,14,24,20" RowSpacing="10">
+        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -32,9 +32,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Spacing="2">
+                <StackPanel Spacing="4">
                     <TextBlock Text="磁盘空间" FontSize="28" FontWeight="Bold" />
-                    <TextBlock x:Name="SubtitleText" FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                    <TextBlock x:Name="SubtitleText" FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
                                Text="单击方块进入下一层，单击路径返回。" />
                 </StackPanel>
 
@@ -66,7 +66,7 @@
             <StackPanel x:Name="CrumbBar" Grid.Row="2" Orientation="Horizontal" Spacing="2" />
 
             <!-- 树图 -->
-            <Border Grid.Row="3" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            <Border Grid.Row="3" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <Grid>
                     <Canvas x:Name="MapCanvas" SizeChanged="MapCanvas_SizeChanged"

@@ -13,11 +13,32 @@
     IsPrimaryButtonEnabled="False">
 
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">900</x:Double>
-        <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+        <x:Double x:Key="ContentDialogMaxHeight">720</x:Double>
+
+        <!--
+          弹窗底部三颗按钮的圆角（2026-11-28）。
+
+          ⚠️ 试过在 ContentDialog.Resources 里放一条隐式 Button 样式 —— **没用**：
+             ContentDialog 是在代码里造按钮并显式套 DefaultButtonStyle / AccentButtonStyle 的，
+             显式样式优先于隐式样式，所以那版改完截图里仍是直角。
+          正确入口是 ContentDialog 自己的 Primary/Secondary/CloseButtonStyle 三个属性，
+          样式本体仍 BasedOn 系统那两套，只补一个圆角。
+        -->
+        <Style x:Key="DialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="DialogButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
     </ContentDialog.Resources>
 
-    <Grid MinWidth="780" RowSpacing="12">
+    <!--
+        2026-11-28 重做：原来是一格一格的圆角方块（图标 + 两行小字 + 右上角小方框），
+        和系统「安装的应用」完全不是一个观感。现在改成单列列表：
+        32 像素图标 + 名称 + 行尾原生勾选框，行高、悬停、间距都由 ListView 自己负责。
+    -->
+    <Grid MinWidth="600" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -30,44 +51,44 @@
                         AutomationProperties.Name="搜索应用"
                         TextChanged="SearchBox_TextChanged" />
 
-        <GridView x:Name="AppGrid" Grid.Row="1"
-                  Height="470"
-                  SelectionMode="Multiple"
-                  IsItemClickEnabled="False"
-                  ContainerContentChanging="AppGrid_ContainerContentChanging"
-                  SelectionChanged="AppGrid_SelectionChanged">
-            <GridView.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <ItemsWrapGrid Orientation="Horizontal"
-                                   ItemWidth="116" ItemHeight="112" />
-                </ItemsPanelTemplate>
-            </GridView.ItemsPanel>
-            <GridView.ItemTemplate>
+        <!-- ⚠️ 用 MaxHeight 不用 Height：写死高度会把底部的按钮区挤出窗口（2026-11-28 实测过）。
+             具体给多少由代码按窗口高度算（窗口越高，一次看到的应用越多），这里只是下限与兜底。 -->
+        <ListView x:Name="AppList" Grid.Row="1"
+                  MinHeight="260" MaxHeight="480"
+                  SelectionMode="None"
+                  IsItemClickEnabled="True"
+                  ItemClick="AppList_ItemClick"
+                  ContainerContentChanging="AppList_ContainerContentChanging">
+            <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ScannedAppItem">
-                    <Grid Width="104" Height="104" Padding="6" RowSpacing="6"
-                          Background="Transparent">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="12" Padding="0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                        <Grid VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE71D;" FontSize="22" Opacity="0.45" />
+                        <Grid Width="32" Height="32" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE71D;" FontSize="16" Opacity="0.4" />
                             <Image Source="{x:Bind Icon, Mode=OneWay}"
-                                   Width="40" Height="40" Stretch="Uniform" />
+                                   Width="32" Height="32" Stretch="Uniform" />
                         </Grid>
 
-                        <TextBlock Grid.Row="1"
+                        <TextBlock Grid.Column="1"
                                    Text="{x:Bind Name}"
-                                   TextAlignment="Center"
-                                   TextWrapping="Wrap"
-                                   MaxLines="2"
+                                   VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis"
-                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                                   Style="{StaticResource BodyTextBlockStyle}" />
+
+                        <CheckBox Grid.Column="2"
+                                  MinWidth="0"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                  AutomationProperties.Name="{x:Bind Name}" />
                     </Grid>
                 </DataTemplate>
-            </GridView.ItemTemplate>
-        </GridView>
+            </ListView.ItemTemplate>
+        </ListView>
 
         <TextBlock x:Name="HintText" Grid.Row="2"
                    Style="{StaticResource CaptionTextBlockStyle}"

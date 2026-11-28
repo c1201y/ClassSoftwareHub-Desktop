@@ -32,6 +32,7 @@ public sealed class TrayIcon : IDisposable
     // ── Win32 常量 ─────────────────────────────────────────────
     private const uint WM_APP = 0x8000;
     private const uint WM_TRAY = WM_APP + 1;
+    private const uint WM_TIMER = 0x0113;
     private const uint WM_DESTROY = 0x0002;
     private const uint WM_NULL = 0x0000;
     private const uint WM_LBUTTONUP = 0x0202;
@@ -165,6 +166,19 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern uint RegisterWindowMessage(string lpString);
 
+    [DllImport("user32.dll")]
+    private static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
+
+    [DllImport("user32.dll")]
+    private static extern bool KillTimer(IntPtr hWnd, UIntPtr nIDEvent);
+
+    // 托盘自动重试：开机自启时 explorer 可能还没就绪，第一次 NIM_ADD 会失败。
+    // 原实现失败后整场会话都不会再挂图标，用户就只剩任务管理器一个入口（2026-11-27 加）。
+    private const uint RetryTimerId = 1;
+    private const uint RetryIntervalMs = 1000;
+    private const int MaxRetries = 15;
+    private int _retryCount;
+
     // ── 实例状态 ───────────────────────────────────────────────
     private readonly string _className = "CshTrayIconWnd_" + Guid.NewGuid().ToString("N")[..8];
     private readonly string _iconPath;
@@ -220,13 +234,46 @@ public sealed class TrayIcon : IDisposable
                 return false;
             }
 
-            return AddIcon();
+            var ok = AddIcon();
+            if (!ok) BeginRetry();
+            return ok;
         }
         catch (Exception ex)
         {
             Log("Setup 异常: " + ex);
             return false;
         }
+    }
+
+    /// <summary>首次挂载失败后每秒重试一次（最多 <see cref="MaxRetries"/> 次，共约 15 秒）。</summary>
+    private void BeginRetry()
+    {
+        try
+        {
+            if (_disposed || _hwnd == IntPtr.Zero) return;
+
+            _retryCount = 0;
+            if (SetTimer(_hwnd, (UIntPtr)RetryTimerId, RetryIntervalMs, IntPtr.Zero) == UIntPtr.Zero)
+            {
+                Log("托盘重试定时器启动失败");
+                return;
+            }
+
+            Log($"托盘暂不可用，已启动自动重试（每 {RetryIntervalMs}ms 一次，最多 {MaxRetries} 次）");
+        }
+        catch (Exception ex)
+        {
+            Log("启动托盘重试失败: " + ex.Message);
+        }
+    }
+
+    private void StopRetry()
+    {
+        try
+        {
+            if (_hwnd != IntPtr.Zero) KillTimer(_hwnd, (UIntPtr)RetryTimerId);
+        }
+        catch { }
     }
 
     private bool AddIcon()
@@ -347,11 +394,31 @@ public sealed class TrayIcon : IDisposable
             {
                 _added = false;
             }
+            else if (msg == WM_TIMER && (uint)wParam.ToInt64() == RetryTimerId)
+            {
+                // 开机自启时 explorer 还没起好，第一次 NIM_ADD 会失败；这里逐秒补挂
+                if (_added || _disposed)
+                {
+                    StopRetry();
+                }
+                else if (++_retryCount > MaxRetries)
+                {
+                    StopRetry();
+                    Log($"托盘重试 {MaxRetries} 次仍未成功，本次会话不再尝试");
+                }
+                else if (AddIcon())
+                {
+                    StopRetry();
+                    Log($"托盘图标在第 {_retryCount} 次重试后挂上");
+                }
+
+                return IntPtr.Zero;
+            }
             else if (_taskbarCreated != 0 && msg == _taskbarCreated)
             {
                 // 资源管理器重启 → 图标丢了，重新挂上
                 _added = false;
-                AddIcon();
+                if (!AddIcon()) BeginRetry();
             }
         }
         catch (Exception ex)
@@ -441,6 +508,7 @@ public sealed class TrayIcon : IDisposable
         _disposed = true;
         try
         {
+            StopRetry();
             if (_added)
             {
                 var data = new NOTIFYICONDATA

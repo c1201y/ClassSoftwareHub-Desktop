@@ -15,18 +15,15 @@ public sealed partial class TimerToolPage : Page
 
     private const double BarWidth = 520;
 
-    private readonly DispatcherQueueTimer _timer;
+    private readonly DispatcherQueueTimer _timer;     // 秒表用；倒计时的计时归 Services.ClassroomTimer
     private readonly DispatcherQueueTimer _blink;
     private readonly Stopwatch _sw = new();
 
     private Mode _mode = Mode.Countdown;
     private long _totalMs = 5 * 60 * 1000;
-    private long _remainMs = 5 * 60 * 1000;
-    private long _baseMs;
-    private long _endAtMs;
-    private bool _running;
-    private bool _finished;
-    private bool _syncingMode;      // SetMode 回写模式卡时挡一下 Checked 回调
+    private long _baseMs;                 // 秒表累计（暂停前）
+    private bool _swRunning;
+    private bool _syncingMode;            // SetMode 回写模式卡时挡一下 Checked 回调
 
     public TimerToolPage()
     {
@@ -50,7 +47,7 @@ public sealed partial class TimerToolPage : Page
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(100);
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => OnTick();
+        _timer.Tick += (_, _) => OnStopwatchTick();
 
         // 到点后大数字闪烁（网页版是 0.9s 一次，这里用 450ms 明暗交替）
         _blink = DispatcherQueue.CreateTimer();
@@ -58,17 +55,25 @@ public sealed partial class TimerToolPage : Page
         _blink.IsRepeating = true;
         _blink.Tick += (_, _) => Display.Opacity = Display.Opacity < 0.9 ? 1 : 0.35;
 
-        // 离开页面就停表（定时器的委托会把页面钉在内存里）
-        Unloaded += (_, _) =>
+        // ⚠️ 离开页面**只退订、不停表**（2026-11-27）：倒计时归 Services.ClassroomTimer，
+        //    页面销毁后它继续跑并负责到点响铃。原来这里 `_timer.Stop()` 会把整轮倒计时掐掉，
+        //    老师切去放 PPT 就再也听不到铃。
+        Loaded += (_, _) =>
         {
-            _timer.Stop();
-            _blink.Stop();
-            Services.TimerAlarm.Stop();
-            Display.Opacity = 1;
+            Services.ClassroomTimer.Tick += OnGlobalTick;
+            Services.ClassroomTimer.Reached += OnGlobalFinished;
+            RestoreRunningCountdown();
         };
 
-        ApplyTime();
-        UpdateDisplay();
+        Unloaded += (_, _) =>
+        {
+            Services.ClassroomTimer.Tick -= OnGlobalTick;
+            Services.ClassroomTimer.Reached -= OnGlobalFinished;
+
+            _timer.Stop();          // 秒表是本页的即时工具，切走就归零
+            _blink.Stop();
+            Display.Opacity = 1;
+        };
 
         // 初始时长 5 分 00 秒（初值一律在代码里赋，别写在 XAML 上）
         _syncingTime = true;
@@ -92,6 +97,12 @@ public sealed partial class TimerToolPage : Page
 
     private Microsoft.UI.Xaml.Media.Brush Res(string key, Windows.UI.Color fallback) => Services.ThemeBrush.Get(this, key);
 
+    /// <summary>倒计时是否在跑（跟随全局状态，页面重建后仍然准确）。</summary>
+    private bool IsRunning => _mode == Mode.Countdown ? Services.ClassroomTimer.Running : _swRunning;
+
+    /// <summary>倒计时是否已到点。</summary>
+    private bool IsFinished => _mode == Mode.Countdown && Services.ClassroomTimer.Finished;
+
     /// <summary>把计时器丢到工具浮窗里跑。</summary>
     private void OpenPalette_Click(object sender, RoutedEventArgs e)
         => Views.ToolPaletteWindow.ShowTool("timer");
@@ -102,30 +113,14 @@ public sealed partial class TimerToolPage : Page
     /// 「自定义铃声」：一律先弹一个小菜单 —— 试听当前铃声 / 换一个 / 恢复默认。
     /// 试听是必须留的：默认时长最短也是 1 分钟，不给试听就得干等一轮才知道响的是什么。
     /// </summary>
-    private void Alarm_Click(object sender, RoutedEventArgs e)
+    private void AlarmTest_Click(object sender, RoutedEventArgs e) => Services.TimerAlarm.Play();
+
+    private async void AlarmPick_Click(object sender, RoutedEventArgs e) => await PickAlarmAsync();
+
+    private void AlarmReset_Click(object sender, RoutedEventArgs e)
     {
-        var custom = !string.IsNullOrWhiteSpace(Services.TimerAlarm.CustomPath);
-        var flyout = new MenuFlyout();
-
-        var test = new MenuFlyoutItem { Text = "试听当前铃声" };
-        test.Click += (_, _) => Services.TimerAlarm.Play();
-        flyout.Items.Add(test);
-
-        flyout.Items.Add(new MenuFlyoutSeparator());
-
-        var pick = new MenuFlyoutItem { Text = "选择自定义铃声…" };
-        pick.Click += async (_, _) => await PickAlarmAsync();
-        flyout.Items.Add(pick);
-
-        var reset = new MenuFlyoutItem { Text = "恢复默认铃声", IsEnabled = custom };
-        reset.Click += (_, _) =>
-        {
-            Services.TimerAlarm.CustomPath = string.Empty;
-            SyncAlarmButton();
-        };
-        flyout.Items.Add(reset);
-
-        flyout.ShowAt(AlarmButton);
+        Services.TimerAlarm.CustomPath = string.Empty;
+        SyncAlarmButton();
     }
 
     private async Task PickAlarmAsync()
@@ -167,6 +162,8 @@ public sealed partial class TimerToolPage : Page
             ? "铃声：" + (name.Length > 12 ? string.Concat(name.AsSpan(0, 12), "…") : name)
             : "自定义铃声";
 
+        AlarmResetItem.IsEnabled = custom;
+
         ToolTipService.SetToolTip(AlarmButton, custom
             ? $"当前铃声：{name}\n单击可以换一个，或恢复默认。"
             : "换一个自己的到点铃声（默认用内置的那段）。");
@@ -179,28 +176,27 @@ public sealed partial class TimerToolPage : Page
         App.Settings.Save();
     }
 
-    /// <summary>两张模式卡谁被选中就切到哪个模式（事件挂在 XAML 的 Checked 上）。</summary>
-    private void Mode_Changed(object sender, RoutedEventArgs e)
+    /// <summary>模式切换（SelectorBar 选中项变化）。</summary>
+    private void ModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (_syncingMode) return;      // SetMode 自己在回写卡片状态，别绕回来
-        SetMode(BtnCountdown.IsChecked == true ? Mode.Countdown : Mode.Stopwatch);
+        if (_syncingMode) return;      // SetMode 自己在回写选中项，别绕回来
+        SetMode((ModeBar.SelectedItem?.Tag as string) == "stopwatch" ? Mode.Stopwatch : Mode.Countdown);
     }
 
     private void SetMode(Mode mode)
     {
+        // 换模式就把上一轮的计时与铃声清干净，别让上一轮的铃追着响
+        Services.ClassroomTimer.Stop();
+        Services.TimerAlarm.Stop();
         _timer.Stop();
-        Services.TimerAlarm.Stop();     // 换模式就别让上一轮的铃追着响
-        _running = false;
-        _finished = false;
+        _swRunning = false;
         _mode = mode;
-        _remainMs = _totalMs;
         _baseMs = 0;
         _sw.Reset();
 
-        // 卡片状态跟着走（从「预设分钟数」按钮进来时也可能要切回倒计时）
+        // 选中项跟着走（从「预设分钟数」按钮进来时也可能要切回倒计时）
         _syncingMode = true;
-        BtnCountdown.IsChecked = mode == Mode.Countdown;
-        BtnStopwatch.IsChecked = mode == Mode.Stopwatch;
+        ModeBar.SelectedItem = mode == Mode.Countdown ? CountdownItem : StopwatchItem;
         _syncingMode = false;
 
         // 设定时长那一栏：倒计时显示输入框，秒表显示说明 —— 两种模式共用同一个位置，
@@ -221,48 +217,69 @@ public sealed partial class TimerToolPage : Page
 
     private void StartPause_Click(object sender, RoutedEventArgs e)
     {
-        if (_running)
+        if (_mode == Mode.Stopwatch)
         {
-            if (_mode == Mode.Countdown) _remainMs = Math.Max(0, _endAtMs - _sw.ElapsedMilliseconds);
-            else _baseMs += _sw.ElapsedMilliseconds;
-            _sw.Reset();
-            _timer.Stop();
-            _running = false;
+            if (_swRunning)
+            {
+                _baseMs += _sw.ElapsedMilliseconds;
+                _sw.Reset();
+                _timer.Stop();
+                _swRunning = false;
+            }
+            else
+            {
+                _sw.Restart();
+                _timer.Start();
+                _swRunning = true;
+            }
+
             UpdateDisplay();
             SyncInputs();
             return;
         }
 
-        if (_finished)
+        // ── 倒计时：状态全在 Services.ClassroomTimer 里，页面只是它的显示器 ──
+        if (Services.ClassroomTimer.Running)
         {
-            _remainMs = _totalMs;
-            _baseMs = 0;
-            _finished = false;
+            Services.ClassroomTimer.Pause();
+            UpdateDisplay();
+            SyncInputs();
+            return;
         }
+
         // 0 分 0 秒：没得跑，直接不理（按钮本来就是灰的，这里兜一手键盘回车）
-        if (_mode == Mode.Countdown && _totalMs <= 0) return;
-        if (_mode == Mode.Countdown && _remainMs <= 0) _remainMs = _totalMs;
-        if (_mode == Mode.Countdown) _endAtMs = _remainMs;
+        if (_totalMs <= 0) return;
+
+        var remain = Services.ClassroomTimer.Finished || Services.ClassroomTimer.RemainingMs() <= 0
+            ? _totalMs
+            : Services.ClassroomTimer.RemainingMs();
 
         _blink.Stop();
         Services.TimerAlarm.Stop();      // 重新开始 / 继续：把还在响的铃掐掉
-        _sw.Restart();
-        _timer.Start();
-        _running = true;
+        Services.ClassroomTimer.Start(_totalMs, remain);
+        Display.Opacity = 1;
+
         UpdateDisplay();
         SyncInputs();
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
-        _timer.Stop();
+        if (_mode == Mode.Countdown)
+        {
+            Services.ClassroomTimer.Reset();
+        }
+        else
+        {
+            _timer.Stop();
+            _baseMs = 0;
+            _swRunning = false;
+            _sw.Reset();
+        }
+
         _blink.Stop();
         Services.TimerAlarm.Stop();
-        _running = false;
-        _finished = false;
-        _remainMs = _totalMs;
-        _baseMs = 0;
-        _sw.Reset();
+        Display.Opacity = 1;
         UpdateDisplay();
         SyncInputs();
     }
@@ -282,9 +299,12 @@ public sealed partial class TimerToolPage : Page
     private void Fullscreen_Click(object sender, RoutedEventArgs e)
     {
         if (_mode == Mode.Countdown)
-            Views.TimerFullscreenWindow.Show(() => _remainMs, () => _totalMs, () => _running);
+            Views.TimerFullscreenWindow.Show(
+                () => Services.ClassroomTimer.RemainingMs(),
+                () => Services.ClassroomTimer.TotalMs,
+                () => Services.ClassroomTimer.Running);
         else
-            Views.StopwatchFullscreenWindow.Show(() => StopwatchElapsedMs, () => _running);
+            Views.StopwatchFullscreenWindow.Show(() => StopwatchElapsedMs, () => _swRunning);
     }
 
     /// <summary>分 / 秒任一格被改动 → 重算总时长（两格共用一个处理函数）。</summary>
@@ -312,70 +332,98 @@ public sealed partial class TimerToolPage : Page
         var seconds = double.IsNaN(SecBox.Value) ? 0 : SecBox.Value;
 
         _totalMs = (long)Math.Max(0, (minutes * 60 + seconds) * 1000);
+
         // 0 分 0 秒 ⇒ 就显示 00:00（旧版硬抬成 1 秒，输入是 0 显示却是 00:01，看着像秒没生效）。
         // 这时「开始」会被 SyncInputs 置灰，不会真的跑一个 0 秒倒计时。
-        if (!_running)
+        if (!Services.ClassroomTimer.Running)
         {
-            _remainMs = _totalMs;
-            _finished = false;
+            Services.ClassroomTimer.Configure(_totalMs);
             UpdateDisplay();
             SyncInputs();       // 0 分 0 秒 ⇒ 顺手把「开始」置灰／恢复
         }
     }
 
     /// <summary>秒表已计毫秒（全屏窗口读的就是这个）。</summary>
-    private long StopwatchElapsedMs => _baseMs + (_running ? _sw.ElapsedMilliseconds : 0);
+    private long StopwatchElapsedMs => _baseMs + (_swRunning ? _sw.ElapsedMilliseconds : 0);
 
-    private void OnTick()
+    // ── 全局倒计时的两个回调（Loaded 订阅 / Unloaded 退订）──
+
+    private void OnGlobalTick()
     {
-        if (_mode == Mode.Countdown)
-        {
-            _remainMs = _endAtMs - _sw.ElapsedMilliseconds;
-            if (_remainMs <= 0)
-            {
-                _remainMs = 0;
-                Finish();
-                return;
-            }
-        }
+        if (_mode != Mode.Countdown) return;
         UpdateDisplay();
     }
 
-    private void Finish()
+    private void OnGlobalFinished()
     {
-        _timer.Stop();
-        _running = false;
-        _finished = true;
+        if (_mode != Mode.Countdown) return;
+
         UpdateDisplay();
         SyncInputs();
-        _blink.Start();
-        // 铃声：以前是 kernel32!Beep(880) 响三下（蜂鸣器音色，投影时后排听不见），
-        // 2026-10-04 换成真录音 —— 默认是内嵌那段，用户也能在页顶挑自己的文件。
-        // 细节见 Services/TimerAlarm.cs。
-        Services.TimerAlarm.Play();
+
+        // 页面已经不在可视树里（正被销毁）就别再点动画了
+        if (XamlRoot is not null) _blink.Start();
+    }
+
+    /// <summary>
+    /// 回到本页时把全局状态接回来：还在跑就继续显示、已到点就把结果摆出来。
+    /// 没有这一步，切走再回来会看到「00:00 + 开始」，像是倒计时被吃掉了。
+    /// </summary>
+    private void RestoreRunningCountdown()
+    {
+        if (Services.ClassroomTimer.TotalMs <= 0) return;
+
+        _syncingMode = true;
+        ModeBar.SelectedItem = CountdownItem;
+        _syncingMode = false;
+        _mode = Mode.Countdown;
+        SetupTitle.Text = "设定时长";
+        SetRow.Visibility = Visibility.Visible;
+        StopwatchHint.Visibility = Visibility.Collapsed;
+        FullscreenButton.Content = "全屏倒计时";
+
+        // 输入框回填成全局总时长（用户上次定的那一个）
+        _totalMs = Services.ClassroomTimer.TotalMs;
+        _syncingTime = true;
+        MinBox.Value = _totalMs / 60000;
+        SecBox.Value = _totalMs % 60000 / 1000;
+        _syncingTime = false;
+
+        if (Services.ClassroomTimer.Finished) _blink.Start();
+
+        UpdateDisplay();
+        SyncInputs();
+    }
+
+    private void OnStopwatchTick()
+    {
+        if (_mode == Mode.Stopwatch) UpdateDisplay();
     }
 
     /// <summary>运行时锁定时长设置与预设（对齐网页版），并同步"到点"的配色。</summary>
     private void SyncInputs()
     {
-        MinBox.IsEnabled = !_running;
-        SecBox.IsEnabled = !_running;
+        var running = IsRunning;
+        MinBox.IsEnabled = !running;
+        SecBox.IsEnabled = !running;
         foreach (var child in PresetRow.Children)
-            if (child is Button b) b.IsEnabled = !_running;
+            if (child is Button b) b.IsEnabled = !running;
 
         // 0 分 0 秒时没得跑：把「开始」置灰（跑起来之后要留着当「暂停」，所以只在未运行时判）
-        if (!_running) StartButton.IsEnabled = !(_mode == Mode.Countdown && _totalMs <= 0);
+        if (!running) StartButton.IsEnabled = !(_mode == Mode.Countdown && _totalMs <= 0);
 
         Display.Opacity = 1;
-        if (_finished) Display.Foreground = Services.ThemeBrush.AccentText(this);
+        if (IsFinished) Display.Foreground = Services.ThemeBrush.AccentText(this);
         else Display.ClearValue(TextBlock.ForegroundProperty);
     }
 
     private void UpdateDisplay()
     {
         long ms;
-        if (_mode == Mode.Countdown) ms = _running ? Math.Max(0, _remainMs) : _remainMs;
-        else ms = _baseMs + (_running ? _sw.ElapsedMilliseconds : 0);
+        if (_mode == Mode.Countdown)
+            ms = Services.ClassroomTimer.RemainingMs();
+        else
+            ms = _baseMs + (_swRunning ? _sw.ElapsedMilliseconds : 0);
 
         var total = Math.Max(0, (long)Math.Round(ms / 1000.0));
         var h = total / 3600;
@@ -383,10 +431,12 @@ public sealed partial class TimerToolPage : Page
         var s = total % 60;
         Display.Text = h > 0 ? $"{h}:{m:00}:{s:00}" : $"{m:00}:{s:00}";
 
-        StartButton.Content = _running ? "暂停" : (_finished ? "重新开始" : "开始");
+        var running = IsRunning;
+        StartButton.Content = running ? "暂停" : (IsFinished ? "重新开始" : "开始");
 
-        var pct = _mode == Mode.Countdown && _totalMs > 0
-            ? Math.Clamp((double)_remainMs / _totalMs, 0, 1)
+        var totalMs = _mode == Mode.Countdown ? Services.ClassroomTimer.TotalMs : 0;
+        var pct = _mode == Mode.Countdown && totalMs > 0
+            ? Math.Clamp((double)Services.ClassroomTimer.RemainingMs() / totalMs, 0, 1)
             : 0;
         ProgressFill.Width = BarWidth * pct;
     }

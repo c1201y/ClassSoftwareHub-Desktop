@@ -108,7 +108,7 @@
                     <!--
                       原生 ListView：选中态、键盘导航、焦点框都是控件自带的。
                       ⚠️ 行内容在代码里构造（BuildDriveRows），⛔ 不用 ItemTemplate + x:Bind ——
-                         这套组合在这份 XamlCompiler 上会崩（见 MustRead §3）。
+                         这套组合在这份 XamlCompiler 上会崩（见 AGENTS.md §3）。
                     -->
                     <ListView x:Name="DriveList" MaxHeight="260" SelectionMode="Single"
                               SelectionChanged="DriveList_SelectionChanged" />

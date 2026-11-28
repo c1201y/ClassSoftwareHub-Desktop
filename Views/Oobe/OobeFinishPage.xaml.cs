@@ -113,8 +113,8 @@ public sealed partial class OobeFinishPage : Page
         OobeSession.Current?.RefreshChrome();
     }
 
-    // ⚠️ 「软件下载」的导航 tag 是 apps，不是 downloads —— downloads 是下半区的「任务进行」
-    //    （DownloadsNav，Tag="downloads"）。写错会跳到任务页，而且不报错（2026-10-31 实拍发现）。
+    // ⚠️ 「软件下载」的导航 tag 是 apps，不是 downloads —— downloads 是「任务进行」页
+    //    （2026-11-28 起入口搬到标题栏搜索框右侧，tag 仍是 downloads）。写错会跳到任务页，不报错。
     private void GoDownloads_Click(object sender, RoutedEventArgs e) => Go("apps");
 
     private void GoTweaks_Click(object sender, RoutedEventArgs e) => Go("systemtweaks");

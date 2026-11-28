@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Text;
 using Windows.System;
 using Windows.Storage.Pickers;
 
@@ -29,7 +30,7 @@ namespace ClassSoftwareHub.Desktop.Pages;
 public sealed partial class ShellPage : UserControl
 {
     
-    public Grid TitleBarElement => TitleBarArea;
+    public TitleBar TitleBarElement => AppTitleBar;
 
     public ShellPage()
     {
@@ -54,27 +55,31 @@ public sealed partial class ShellPage : UserControl
         
         
         
-        Loaded += (_, _) => UpdateTitleBarPassthrough();
 
         
         Services.DownloadManager.Current.Changed += UpdateDownloadBadge;
         UpdateDownloadBadge();
 
         
-        Nav.DisplayModeChanged += (_, _) => ApplyPaneInset();
-        ApplyPaneInset();
 
         
         
         
         
         ContentFrame.Navigating += (_, e) => PerfLog.NavBegin(CurrentTag);
-        ContentFrame.Navigated += (_, _) =>
+        ContentFrame.Navigated += (_, e) =>
         {
             PerfLog.NavEnd(ContentFrame.Content);
             UpdateBackButton();
+            SyncSelectionFromFrame(e);
             Services.MemoryTrimmer.ScheduleAfterNavigate();
         };
+
+        // 原生 TitleBar 的标题走的是 Caption 字重；应用名一直是加粗的（2026-11-28 补回）。
+        // 模板里那个 TextBlock 不对外的名字，按文本找出来设字重，⛔ 不去碰控件模板。
+        AppTitleBar.Loaded += (_, _) =>
+            DispatcherQueue.TryEnqueue(
+                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RestoreBoldTitle);
     }
 
     
@@ -309,7 +314,8 @@ public sealed partial class ShellPage : UserControl
         try
         {
             var active = Services.DownloadManager.Current.ActiveCount;
-            DownloadsNav.InfoBadge = active > 0 ? new InfoBadge { Value = active } : null;
+            DownloadsBadge.Value = active;
+            DownloadsBadge.Visibility = active > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch
         {
@@ -317,27 +323,135 @@ public sealed partial class ShellPage : UserControl
         }
     }
 
+    private void DownloadsButton_Click(object sender, RoutedEventArgs e) => NavigateTo("downloads");
+
     
     private void UpdateBackButton()
     {
-        Nav.IsBackEnabled = ContentFrame.CanGoBack;
+        // 只在能后退时出现；首页/单次跳转后不该摆一颗点了没反应的灰箭头（2026-11-28）。
+        AppTitleBar.IsBackButtonVisible = ContentFrame.CanGoBack;
     }
 
-    
-    
-    
-    
-    
-    
-    
-    private void ApplyPaneInset()
+    /// <summary>
+    /// Frame.GoBack() 只换页面，不会碰 NavigationView 的选中项 —— 以前点返回后，
+    /// 左侧那条选中竖条还停在上一页，看着像没退回去（2026-11-28 修）。
+    /// 每次导航结束都按当前页面反查 tag，重新选一次；新导航时与 NavigateTo 里的 SelectTag 幂等。
+    /// </summary>
+    private void SyncSelectionFromFrame(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
-        var inset = Nav.DisplayMode == NavigationViewDisplayMode.Minimal ? 48d : 0d;
-        if (Math.Abs(ContentFrame.Margin.Top - inset) > 0.5)
-            ContentFrame.Margin = new Thickness(0, inset, 0, 0);
+        try
+        {
+            var tag = ResolvePageTag(ContentFrame.Content, e.Parameter);
+            if (tag.Length == 0) return;
+            CurrentTag = tag;
+            SelectTag(tag);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("shell", "同步导航选中态失败：" + ex.Message);
+        }
     }
 
-    private void Nav_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args)
+    private static string ResolvePageTag(object? content, object? parameter)
+    {
+        if (content is null) return "home";
+        var type = content.GetType();
+
+        if (type == typeof(ToolsPage))
+        {
+            return parameter as string switch
+            {
+                "utility" => "tools-utility",
+                "system" => "tools-system",
+                _ => "tools-classroom",
+            };
+        }
+
+        if (FixedPageTags.TryGetValue(type, out var tag)) return tag;
+
+        // 内置工具页：tag 就是工具 Id，从目录里按页面类型反查
+        var def = ToolCatalog.All.FirstOrDefault(t => t.Page == type);
+        return def?.Id ?? "home";
+    }
+
+    private static readonly Dictionary<Type, string> FixedPageTags = new()
+    {
+        [typeof(WelcomePage)] = "home",
+        [typeof(SoftwarePage)] = "apps",
+        [typeof(DetailPage)] = "apps",
+        [typeof(AboutPage)] = "about",
+        [typeof(FeedbackPage)] = "about",
+        [typeof(FeedbackFormPage)] = "about",
+        [typeof(ChangelogPage)] = "about",
+        [typeof(DownloadsPage)] = "downloads",
+        [typeof(MachineCheckPage)] = "machinecheck",
+        [typeof(ProcessGuardPage)] = "procguard",
+        [typeof(UninstallPage)] = "uninstaller",
+        [typeof(StartupPage)] = "startup",
+        [typeof(LogViewerPage)] = "logs",
+        [typeof(DictionaryPage)] = "dictionary",
+        [typeof(ExperimentalPage)] = "experimental",
+        [typeof(SettingsPage)] = "settings",
+        [typeof(SidebarLayoutPage)] = "sidebar",
+        [typeof(SidebarLibraryPage)] = "sidebar-library",
+        [typeof(SidebarAppsPage)] = "sidebar-apps",
+        [typeof(SidebarLookPage)] = "sidebar-look",
+        [typeof(SidebarToolsPage)] = "sidebar-tools",
+        [typeof(Tools.AnnouncePage)] = "announce",
+        [typeof(SubmitPage)] = "submit",
+        [typeof(DocLibraryPage)] = "docs",
+        [typeof(DocArticlePage)] = "docs",
+        [typeof(HubAiPage)] = "hubai",
+        [typeof(HubAiSettingsPage)] = "hubai-settings",
+        [typeof(ToolHostPage)] = "tools",
+    };
+
+    /// <summary>标题栏里显示应用名的那个 TextBlock（原生控件模板内部元素）。</summary>
+    private void RestoreBoldTitle()
+    {
+        var title = AppTitleBar.Title;
+        if (string.IsNullOrEmpty(title)) return;
+        if (FindTitleBlock(AppTitleBar, title) is { } block2)
+            block2.FontWeight = FontWeights.Bold;
+    }
+
+    private static TextBlock? FindTitleBlock(DependencyObject root, string title)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock tb && string.Equals(tb.Text, title, StringComparison.Ordinal))
+                return tb;
+            if (FindTitleBlock(child, title) is { } deep) return deep;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 展开 / 收起导航。宽屏（Expanded）时导航栏是常驻展开的，IsPaneOpen 在那里不起作用，
+    /// 所以先把它切成图标条（LeftCompact）再谈展开收起；窄屏照原生行为开关。
+    /// </summary>
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
+    {
+        if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
+        {
+            Nav.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
+            Nav.IsPaneOpen = false;
+            return;
+        }
+
+        if (Nav.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact && !Nav.IsPaneOpen)
+        {
+            Nav.PaneDisplayMode = NavigationViewPaneDisplayMode.Auto;
+            Nav.IsPaneOpen = true;
+            return;
+        }
+
+        Nav.IsPaneOpen = !Nav.IsPaneOpen;
+    }
+
+    private void AppTitleBar_BackRequested(TitleBar sender, object args)
     {
         if (ContentFrame.CanGoBack) ContentFrame.GoBack();
         UpdateBackButton();
@@ -350,12 +464,14 @@ public sealed partial class ShellPage : UserControl
     public static string CurrentTag { get; private set; } = "home";
 
     
-    public void SetIcon(Microsoft.UI.Xaml.Media.ImageSource? source) => TitleIcon.Source = source;
+    public void SetIcon(Microsoft.UI.Xaml.Media.ImageSource? source)
+        => AppTitleBar.IconSource = source is null ? null : new ImageIconSource { ImageSource = source };
 
     
     public void Init()
     {
-        TitleText.Text = ShellConfig.AppName;
+        AppTitleBar.Title = ShellConfig.AppName;
+        RestoreBoldTitle();
 
         var start = StartupPageTag();
         SelectTag(start);
@@ -653,6 +769,18 @@ public sealed partial class ShellPage : UserControl
             case "sidebar":
                 ContentFrame.Navigate(typeof(SidebarLayoutPage));
                 return;
+            case "sidebar-library":
+                ContentFrame.Navigate(typeof(SidebarLibraryPage));
+                return;
+            case "sidebar-apps":
+                ContentFrame.Navigate(typeof(SidebarAppsPage));
+                return;
+            case "sidebar-look":
+                ContentFrame.Navigate(typeof(SidebarLookPage));
+                return;
+            case "sidebar-tools":
+                ContentFrame.Navigate(typeof(SidebarToolsPage));
+                return;
             case "tools-classroom":
                 ContentFrame.Navigate(typeof(ToolsPage), "classroom");
                 return;
@@ -741,6 +869,11 @@ public sealed partial class ShellPage : UserControl
                 return;
             }
         }
+
+        // 这个页面没有对应导航项（「任务进行」已搬到标题栏、或外部直达页）：
+        // 清掉上一页留下的竖条，别让它停在错误的位置。
+        Nav.SelectedItem = null;
+        foreach (var item in AllNavigationItems()) item.IsSelected = false;
     }
 
     
@@ -765,9 +898,9 @@ public sealed partial class ShellPage : UserControl
         
         if (item.Tag is not string tag || tag.Length == 0) return;
 
-        
-        
-        
+        // 分组标题（侧边栏）点了只展开，不切页面；Tag 只用来在回退时同步选中竖条。
+        if (!item.SelectsOnInvoked && item.MenuItems.Count > 0) return;
+
         NavigateTo(tag);
     }
 
@@ -817,14 +950,10 @@ public sealed partial class ShellPage : UserControl
     
     
     
-    private void TitleBarArea_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var w = e.NewSize.Width;
-        SearchBox.Width = w >= 880 ? 360d : w >= 720 ? 250d : 170d;
-
-        
-        DispatcherQueue.TryEnqueue(
-            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarPassthrough);
+        SearchBox.Width = w >= 1100 ? 460d : w >= 880 ? 360d : w >= 720 ? 260d : 150d;
     }
 
     
@@ -847,38 +976,6 @@ public sealed partial class ShellPage : UserControl
     
     
     
-    private void UpdateTitleBarPassthrough()
-    {
-        try
-        {
-            if (App.MainWindow is not { } main) return;
-            if (XamlRoot is not { } root) return;
-            if (SearchBox.ActualWidth <= 0 || SearchBox.ActualHeight <= 0) return;
-
-            var bounds = SearchBox
-                .TransformToVisual(null)
-                .TransformBounds(new Windows.Foundation.Rect(
-                    0, 0, SearchBox.ActualWidth, SearchBox.ActualHeight));
-
-            var scale = root.RasterizationScale;
-            var rect = new Windows.Graphics.RectInt32(
-                (int)Math.Round(bounds.X * scale),
-                (int)Math.Round(bounds.Y * scale),
-                (int)Math.Round(bounds.Width * scale),
-                (int)Math.Round(bounds.Height * scale));
-
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(main);
-            var source = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(
-                Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd));
-
-            source.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, new[] { rect });
-        }
-        catch (Exception ex)
-        {
-            
-            AppLog.Warn("shell", "搜索框拖动区透传设置失败：" + ex.Message);
-        }
-    }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

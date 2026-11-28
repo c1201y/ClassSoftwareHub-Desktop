@@ -67,9 +67,11 @@ public sealed partial class QrShareWindow : Window
             BackdropHost.Apply(this, Root, App.Settings.Current.Backdrop);
 
             _page = new QrCodeToolPage();
+            _page.UseCompactLayout();       // 标题栏已有「二维码分享」，页面不再重复大标题
             HostRoot.Children.Add(_page);
 
-            _appWindow.Resize(new SizeInt32(1000, 760));
+            // 分享窗口是一次性工具，不需要写作窗那么大：一屏装得下二维码与三步操作即可（2026-11-27 收小）
+            _appWindow.Resize(new SizeInt32(860, 660));
             CenterOnScreen();
 
             // 分享窗口是一次性工具：不给最小化、最大化，尺寸也固定（2026-11-21 Nick 定）。

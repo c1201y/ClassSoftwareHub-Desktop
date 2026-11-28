@@ -5,6 +5,34 @@ using ClassSoftwareHub.Desktop.Core;
 
 namespace ClassSoftwareHub.Desktop.Services.License;
 
+/// <summary>本机授权处于什么状态。</summary>
+public enum LicenseStateKind
+{
+    /// <summary>本机从没激活过（没有 license.json）。</summary>
+    None,
+
+    /// <summary>令牌是别的设备签发的（换机器 / 指纹变了 / 换了激活码）。</summary>
+    DeviceMismatch,
+
+    /// <summary>激活过，但令牌已经到期。</summary>
+    Expired,
+
+    /// <summary>有一份能用的令牌。</summary>
+    Active,
+}
+
+/// <summary>授权状态快照（给界面用）。</summary>
+/// <param name="Kind">状态类别。</param>
+/// <param name="ExpiresAt">到期时间；长期有效则为 null。</param>
+/// <param name="ActivatedAt">本机激活时间；旧存档没有记录则为 null。</param>
+public sealed record LicenseState(LicenseStateKind Kind, DateTimeOffset? ExpiresAt, DateTimeOffset? ActivatedAt)
+{
+    /// <summary>距到期还有 7 天以内（界面据此提醒续期）。</summary>
+    public bool ExpiringSoon => Kind == LicenseStateKind.Active
+        && ExpiresAt is { } at
+        && (at - DateTimeOffset.Now).TotalDays <= 7;
+}
+
 /// <summary>本机的授权凭证。</summary>
 /// <param name="Token">服务端签发的授权令牌，原样带在 <c>X-CSH-Lic</c> 头里。</param>
 /// <param name="ExpiresAt">到期时间（Unix 秒，0 = 长期）。</param>
@@ -72,7 +100,9 @@ public static class LicenseStore
                 var ticket = ReadRaw();
                 if (ticket is null) return null;
 
-                if (!string.Equals(ticket.Device, DeviceFingerprint.Value, StringComparison.Ordinal))
+                // ⚠️ 设备码比对要**认旧指纹**（2026-11-27）：指纹公式换过一次（见 DeviceFingerprint），
+                //    本机已存的令牌绑的是旧值。不认旧值的话，一升级就把所有已激活的机器判成未激活。
+                if (!DeviceFingerprint.Matches(ticket.Device))
                 {
                     AppLog.Info("license", "本机保存的令牌是别的设备签发的，已忽略");
                     return null;
@@ -91,6 +121,36 @@ public static class LicenseStore
 
     /// <summary>有没有一份**能用的**令牌。</summary>
     public static bool HasValid => Current is not null;
+
+    /// <summary>
+    /// 本机授权的**状态**（不塌缩成"有 / 没有"）。
+    /// <para>
+    /// 为什么要单独一个：<see cref="Current"/> 把「没装过」「设备码对不上」「已过期」三种情况
+    /// 全返回 null，界面因此分不出来 —— 官方包过期后仍显示「在线服务可直接使用」，
+    /// 还藏掉「输入激活码」，用户既看不到到期也找不到续期的入口（2026-11-27 修）。
+    /// </para>
+    /// </summary>
+    public static LicenseState State
+    {
+        get
+        {
+            lock (Gate)
+            {
+                var ticket = ReadRaw();
+                if (ticket is null) return new LicenseState(LicenseStateKind.None, null, null);
+
+                if (!DeviceFingerprint.Matches(ticket.Device))
+                    return new LicenseState(LicenseStateKind.DeviceMismatch, null, null);
+
+                var activated = ticket.ActivatedAtLocal;
+
+                if (ticket.IsExpired)
+                    return new LicenseState(LicenseStateKind.Expired, ticket.ExpiresAtLocal, activated);
+
+                return new LicenseState(LicenseStateKind.Active, ticket.ExpiresAtLocal, activated);
+            }
+        }
+    }
 
     /// <summary>保存服务端下发的令牌。空值直接忽略（服务端没下发就别动已有的）。</summary>
     public static bool Save(string? token, long expiresAt, string? device = null)

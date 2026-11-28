@@ -170,6 +170,7 @@ public static class ConfigMigration
             "HotkeyAnnounce" => "公告快捷键",
             "HotkeyTimer" => "计时器快捷键",
             "HotkeyPptTouch" => "PPT 触控快捷键",
+            "HotkeyFileSearch" => "文件快搜快捷键",
             "PaletteOnTop" => "调色盘置顶",
             "SidebarLongLabels" => "侧边栏长标签",
             _ => key,

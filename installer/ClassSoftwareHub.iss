@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.3-insider1.1"
+   #define DesktopVersion "1.2.3-insider1.2"
 #endif
 
 #define AppName "ClassSoftwareHub"
@@ -56,6 +56,12 @@ OutputBaseFilename=ClassSoftwareHub-Setup-dv{#DesktopVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+
+; 默认不弹「选择安装语言」小窗：按系统界面语言自动选（中文系统→中文，英文系统→英文）。
+; ⚠️ 以前弹这个小窗，用户双击后先看到的是一个语言列表，容易以为安装包没反应（2026-11-27 定）。
+;     想换语言：安装向导里仍可在「查看 → 语言」里改，静默升级不受影响。
+ShowLanguageDialog=no
+LanguageDetectionMethod=uilanguage
 SetupIconFile=..\Assets\AppIcon.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName} dv{#DesktopVersion}

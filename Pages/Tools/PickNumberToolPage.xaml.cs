@@ -82,7 +82,7 @@ public sealed partial class PickNumberToolPage : Page
         RefreshHints();
 
         // 功能：抽号 / 随机分组 —— 一次只面对一件事（两件事共用上面的抽取对象设置）
-        TaskDrawRadio.IsChecked = true;
+        TaskBar.SelectedItem = TaskDrawItem;
         SyncTask();
 
         // 分组方式一换，「组数」这个标题就得跟着换（按人数时它其实叫「每组人数」）
@@ -119,12 +119,13 @@ public sealed partial class PickNumberToolPage : Page
         => Views.ToolPaletteWindow.ShowTool("pick-number");
 
     // ══════════ 功能切换：抽号 / 随机分组 ══════════
-    private void TaskMode_Changed(object sender, RoutedEventArgs e) => SyncTask();
+    private void TaskBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+        => SyncTask();
 
-    /// <summary>按「功能」卡片切左右两块视图。两块共用上面的「抽取对象」设置。</summary>
+    /// <summary>按「功能」切换左右两块视图。两块共用上面的「抽取对象」设置。</summary>
     private void SyncTask()
     {
-        var draw = TaskDrawRadio.IsChecked == true;
+        var draw = (TaskBar.SelectedItem?.Tag as string) != "group";
         DrawView.Visibility = draw ? Visibility.Visible : Visibility.Collapsed;
         GroupView.Visibility = draw ? Visibility.Collapsed : Visibility.Visible;
 
@@ -147,21 +148,12 @@ public sealed partial class PickNumberToolPage : Page
         RefreshHints();
     }
 
-    /// <summary>按当前模式收起 / 放出参数行里的那一组输入控件。</summary>
+    /// <summary>按当前模式收起 / 放出对应的设置卡。</summary>
     private void SyncPoolMode()
     {
         var roster = UseRoster;
-        RangePanel.Visibility = roster ? Visibility.Collapsed : Visibility.Visible;
-        RosterPanel.Visibility = roster ? Visibility.Visible : Visibility.Collapsed;
-
-        // 「抽取数量 / 不重复」两种模式共用（名单模式以前根本没有这个框 —— 它俩锁在 RangePanel 里，
-        // 名单模式一连带被收走了，2026-10-05 Nick 提）。两种模式的摆位不同：
-        //   · 号码模式：并到第一行右边 ⇒ 整条参数带还是一行，跟旧版一样；
-        //   · 名单模式：自己占第二行 ⇒ 名单那一排（标签 + 四个按钮）本来就长，
-        //     同一行再塞数量框，窗口一窄就被裁掉。见 ParamGrid 上的注释。
-        Grid.SetRow(BatchPanel, roster ? 1 : 0);
-        Grid.SetColumn(BatchPanel, roster ? 0 : 1);
-        BatchPanel.Margin = roster ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        RangeCard.Visibility = roster ? Visibility.Collapsed : Visibility.Visible;
+        RosterCard.Visibility = roster ? Visibility.Visible : Visibility.Collapsed;
 
         // 2026-09-29：勾选框挤在控制行里，文案只能短 —— "抽过的名字不再出现"这种补充说明挪到悬停提示
         ToolTipService.SetToolTip(NoRepeatBox, roster ? "抽过的名字不再出现" : "抽过的不再出现");

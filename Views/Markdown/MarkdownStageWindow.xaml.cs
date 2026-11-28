@@ -29,11 +29,11 @@ public sealed partial class MarkdownStageWindow : Window
         Configure();
     }
 
-    public static void Show(string markdown)
+    public static void Show(string markdown, string? baseDirectory = null)
     {
         if (_instance is not null)
         {
-            _instance.SetContent(markdown);
+            _instance.SetContent(markdown, baseDirectory);
             _instance.Activate();
             return;
         }
@@ -41,7 +41,7 @@ public sealed partial class MarkdownStageWindow : Window
         try
         {
             _instance = new MarkdownStageWindow();
-            _instance.SetContent(markdown);
+            _instance.SetContent(markdown, baseDirectory);
             _instance.Activate();
             AppLog.Info("markdown", "沉浸模式已打开");
         }
@@ -104,7 +104,7 @@ public sealed partial class MarkdownStageWindow : Window
         Scroller.ChangeView(null, target, null);
     }
 
-    private void SetContent(string markdown)
+    private void SetContent(string markdown, string? baseDirectory)
     {
         if (Stage is null) return;
 
@@ -112,7 +112,8 @@ public sealed partial class MarkdownStageWindow : Window
             Stage,
             markdown,
             ThemeBrush.Get(Root, "TextFillColorPrimaryBrush"),
-            1.35);
+            1.35,
+            baseDirectory);
 
         Scroller.ChangeView(null, 0, null, disableAnimation: true);
         ShowHint();

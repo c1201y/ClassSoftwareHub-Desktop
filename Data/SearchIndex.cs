@@ -122,7 +122,7 @@ public static class SearchIndex
     {
         SearchHitKind.App => "软件",
         SearchHitKind.Tool => "内置工具",
-        SearchHitKind.Doc => "文档库",
+        SearchHitKind.Doc => "电教指南库",
         _ => "页面",
     };
 

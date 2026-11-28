@@ -152,8 +152,8 @@ public sealed partial class ClockToolPage : Page
         DateText.FontSize = 14 * _settings.Scale;
 
         VeilStrengthPanel.Visibility = _settings.Veil == ClockVeil.None ? Visibility.Collapsed : Visibility.Visible;
-        VeilStrengthLabel.Text = $"蒙版强度 {Math.Round(_settings.VeilStrength)}%";
-        ScaleLabel.Text = $"字号大小 {Math.Round(_settings.Scale * 100)}%";
+        VeilStrengthLabel.Text = $"{Math.Round(_settings.VeilStrength)}%";
+        ScaleLabel.Text = $"{Math.Round(_settings.Scale * 100)}%";
         ClearBgButton.IsEnabled = HasPhoto;
         // 文件名只占一行的一个格（右边还有「删除图片」），长了走省略号，全名挂在悬停提示上
         BgName.Text = HasPhoto

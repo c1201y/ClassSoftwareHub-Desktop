@@ -2,16 +2,30 @@
 <Page
     x:Class="ClassSoftwareHub.Desktop.Pages.DocLibraryPage"
     NavigationCacheMode="Enabled"
+    Loaded="Page_Loaded"
+    Unloaded="Page_Unloaded"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:docs="using:ClassSoftwareHub.Desktop.Services.Docs">
+    xmlns:docs="using:ClassSoftwareHub.Desktop.Services.Docs"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:local="using:ClassSoftwareHub.Desktop.Pages">
 
     <!--
-      文档库（需求 15）：文章存放在桌面端仓库的「文档库/」目录，桌面端只拉清单；
-      点开某篇时才下载正文，正文落地为无扩展名随机文件（见 Services/Docs/DocLibrary.cs）。
-      版式照更新日志页：标题 → 工具条 → 列表，内容列 960 上限。
+      电教指南库（需求 15）：文章存放在桌面端仓库的「文档库/」目录，CNEL 指南取自 cnel.top，
+      桌面端只拉清单；点开某篇时才用到正文缓存（见 Services/Docs/DocLibrary.cs）。
+
+      版式（2026-11-28 Nick 要求改）：
+        · 搜索、来源切换、刷新、投稿全部收进页头右侧，不再各占一行；
+        · 正文改成「左侧章节树 + 右侧两列卡片」的专用浏览版式，内容列放宽到 1240
+          （其余页面仍按 960 母版；这里放宽是因为两栏 + 两列卡片在 960 下会挤）。
     -->
-    <!-- 版式照 ChangelogPage：三列 Grid 把列表钉在中间 960 宽，宽屏下左右留白对称。 -->
+    <Page.Resources>
+        <Style x:Key="CshDocCardItemStyle" TargetType="GridViewItem"
+               BasedOn="{StaticResource CshCardItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </Page.Resources>
+
     <Grid Background="Transparent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="24" />
@@ -19,101 +33,175 @@
             <ColumnDefinition Width="24" />
         </Grid.ColumnDefinitions>
 
-        <Grid Grid.Column="1" MaxWidth="960" Margin="0,36,0,44" RowSpacing="14">
+        <Grid Grid.Column="1" MaxWidth="1240" Margin="0,32,0,0" RowSpacing="12">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <StackPanel Spacing="5">
-                <TextBlock Text="文档库" FontSize="28" FontWeight="Bold" />
-                <TextBlock Text="电脑优化与使用技巧的图文教程" FontSize="13" Opacity="0.65"
-                           TextWrapping="Wrap" />
-            </StackPanel>
-
-            <Grid Grid.Row="1" ColumnSpacing="8">
+            <!-- 页头：标题在左；搜索、来源、刷新、投稿全收进右侧，正文只留给文档 -->
+            <Grid ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBox x:Name="SearchBox" PlaceholderText="搜索标题、简介或标签"
-                         TextChanged="SearchBox_TextChanged"
-                         VerticalAlignment="Center" />
+                <StackPanel Spacing="4" MinWidth="200">
+                    <TextBlock Text="电教指南库" FontSize="28" FontWeight="Bold" />
+                    <TextBlock x:Name="SubtitleText" Text="电脑优化与使用技巧的图文教程"
+                               FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                    <TextBlock x:Name="StatusText" FontSize="11.5" Opacity="0.55"
+                               TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
 
-                <Button x:Name="RefreshButton" Grid.Column="1" Click="Refresh_Click" Padding="8,6"
-                        ToolTipService.ToolTip="重新检查文档库">
-                    <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,0,0">
+                    <TextBox x:Name="SearchBox" Width="280" PlaceholderText="搜索标题、简介或标签"
+                             TextChanged="SearchBox_TextChanged" VerticalAlignment="Center" />
 
-                <Button Grid.Column="2" Click="Submit_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xE898;" FontSize="13" />
-                        <TextBlock Text="投稿文章" />
-                    </StackPanel>
-                </Button>
+                    <DropDownButton x:Name="SourceButton" MinWidth="176"
+                                    ToolTipService.ToolTip="切换文档来源">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8B7;" FontSize="13" Opacity="0.8" />
+                            <TextBlock x:Name="SourceButtonText" Text="官方文档" FontSize="12.5" />
+                        </StackPanel>
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <RadioMenuFlyoutItem x:Name="SourceOfficialItem"
+                                                     Text="ClassSoftwareHub 官方文档"
+                                                     GroupName="DocSource" Click="SourceOfficial_Click" />
+                                <RadioMenuFlyoutItem x:Name="SourceCnelItem"
+                                                     Text="CNEL 电教委员指南"
+                                                     GroupName="DocSource" Click="SourceCnel_Click" />
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+
+                    <Button x:Name="RefreshButton" Click="Refresh_Click" Content="刷新"
+                            ToolTipService.ToolTip="重新检查电教指南库" VerticalAlignment="Center" />
+
+                    <Button x:Name="SubmitButton" Click="Submit_Click" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon Glyph="&#xE898;" FontSize="13" />
+                            <TextBlock Text="投稿文章" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </Grid>
 
-            <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="11.5" Opacity="0.55"
-                       TextWrapping="Wrap" />
+            <!-- 正文：章节树 + 卡片 -->
+            <Grid Grid.Row="1" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="TreeColumn" Width="300" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <Grid Grid.Row="3">
-                <ListView x:Name="ArticleList" SelectionMode="None" IsItemClickEnabled="True"
-                          ItemClick="ArticleList_ItemClick" Margin="0,0,0,0">
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="Margin" Value="0,0,0,8" />
-                            <Setter Property="MinHeight" Value="0" />
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="docs:DocArticle">
-                            <Border Style="{StaticResource CshCardStyle}" Padding="18,14,18,14">
-                                <StackPanel Spacing="5">
-                                    <Grid ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                <Grid x:Name="TreePane" Margin="0,2,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                                        <TextBlock Text="{x:Bind Title}" FontSize="15.5"
-                                                   FontWeight="SemiBold" TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis" MaxLines="2" />
+                    <TextBlock Text="章节导航" FontSize="11.5" Opacity="0.55" Margin="4,0,0,6" />
 
-                                        <Border Grid.Column="1" CornerRadius="9" Padding="7,1"
-                                                VerticalAlignment="Top" BorderThickness="1"
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                            <TextBlock Text="{x:Bind TypeLabel}" FontSize="11"
-                                                       Opacity="0.75" />
-                                        </Border>
-                                    </Grid>
+                    <TreeView x:Name="ChapterTree" Grid.Row="1" SelectionMode="Single"
+                              SelectionChanged="ChapterTree_SelectionChanged"
+                              Padding="0,0,0,24">
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                        <TreeView.ItemTemplate>
+                            <!-- 节点模式下模板收到的数据是 TreeViewNode 本身，行内容在 Content 里 -->
+                            <DataTemplate x:DataType="controls:TreeViewNode">
+                                <Grid ColumnSpacing="8" Margin="0,1,14,1"
+                                      ToolTipService.ToolTip="{x:Bind local:DocTreeRow.Label(Content)}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
 
-                                    <TextBlock Text="{x:Bind Summary}" FontSize="13" Opacity="0.72"
-                                               TextWrapping="Wrap" MaxLines="2"
+                                    <FontIcon Glyph="{x:Bind local:DocTreeRow.Glyph(Content)}"
+                                              FontSize="12.5" Opacity="0.7"
+                                              VerticalAlignment="Center" />
+
+                                    <TextBlock Grid.Column="1"
+                                               Text="{x:Bind local:DocTreeRow.Label(Content)}"
+                                               FontSize="12.5" MaxLines="1"
                                                TextTrimming="CharacterEllipsis"
-                                               Visibility="{x:Bind SummaryVisibility}" />
+                                               VerticalAlignment="Center" />
 
-                                    <TextBlock Text="{x:Bind ByLine}" FontSize="11.5" Opacity="0.5"
-                                               TextWrapping="Wrap"
-                                               Visibility="{x:Bind ByLineVisibility}" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                                    <TextBlock Grid.Column="2"
+                                               Text="{x:Bind local:DocTreeRow.Count(Content)}"
+                                               FontSize="11" Opacity="0.45"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </Grid>
 
-                <StackPanel x:Name="EmptyPanel" Spacing="10" Visibility="Collapsed"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE8A5;" FontSize="30" Opacity="0.4"
-                              HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptyText" MaxWidth="420" TextAlignment="Center"
-                               TextWrapping="Wrap" FontSize="13" Opacity="0.7" />
-                </StackPanel>
+                <Grid Grid.Column="1">
+                    <GridView x:Name="CardGrid" SelectionMode="None" IsItemClickEnabled="True"
+                              ItemClick="CardGrid_ItemClick" Padding="0,2,0,24"
+                              SizeChanged="CardGrid_SizeChanged"
+                              ItemContainerStyle="{StaticResource CshDocCardItemStyle}">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="440" ItemHeight="138" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="docs:DocArticle">
+                                <Border Style="{StaticResource CshNavCardStyle}" Height="126" Padding="16,12"
+                                        Margin="0,0,12,12"
+                                        PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited">
+                                    <Grid RowSpacing="5">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Text="{x:Bind Title}" FontSize="14" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" MaxLines="2"
+                                                   TextTrimming="CharacterEllipsis" />
+
+                                        <TextBlock Grid.Row="1" Text="{x:Bind Summary}" FontSize="12"
+                                                   Opacity="0.72" TextWrapping="Wrap" MaxLines="2"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Visibility="{x:Bind SummaryVisibility}" />
+
+                                        <Grid Grid.Row="2" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Text="{x:Bind ByLine}" FontSize="11" Opacity="0.5"
+                                                       MaxLines="1" TextTrimming="CharacterEllipsis"
+                                                       Visibility="{x:Bind ByLineVisibility}" />
+
+                                            <TextBlock Grid.Column="1" Text="{x:Bind TypeLabel}"
+                                                       FontSize="10.5" Opacity="0.45"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+
+                    <StackPanel x:Name="EmptyPanel" Spacing="10" Visibility="Collapsed"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE8A5;" FontSize="30" Opacity="0.4"
+                                  HorizontalAlignment="Center" />
+                        <TextBlock x:Name="EmptyText" MaxWidth="420" TextAlignment="Center"
+                                   TextWrapping="Wrap" FontSize="13" Opacity="0.7" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

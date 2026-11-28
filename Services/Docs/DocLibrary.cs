@@ -60,6 +60,9 @@ public static class DocLibrary
     private static CacheIndex? _cache;
     private static DateTime _lastSync = DateTime.MinValue;
 
+    /// <summary>CNEL 清单上次同步时间（与 GitHub 清单各算各的：CNEL 三天一次，官方十分钟一次）。</summary>
+    private static DateTime _cnelSyncedAt = DateTime.MinValue;
+
     public static string RootDir => Path.Combine(AppPaths.DataDir, "docs");
     public static string FilesDir => Path.Combine(RootDir, "files");
     private static string CatalogPath => Path.Combine(RootDir, "catalog.json");
@@ -97,10 +100,10 @@ public static class DocLibrary
             EnsureLoaded();
 
             if (!force && DateTime.UtcNow - _lastSync < SyncInterval)
-                return new DocSyncResult(true, false, _articles!.Count, "文档库已就绪");
+                return new DocSyncResult(true, false, _articles!.Count, "电教指南库已就绪");
 
             _lastSync = DateTime.UtcNow;
-            progress?.Report("正在检查文档库");
+            progress?.Report("正在检查电教指南库");
 
             string treeJson;
             try
@@ -198,11 +201,13 @@ public static class DocLibrary
                     if (next.All(a => !string.Equals(a.Id, old.Id, StringComparison.OrdinalIgnoreCase)))
                         next.Add(old);
 
-            next = next
-                .OrderBy(a => a.Order)
-                .ThenByDescending(a => a.ParsedDate ?? DateTime.MinValue)
-                .ThenBy(a => a.Title, StringComparer.CurrentCulture)
-                .ToList();
+            // CNEL 的文章不在这个仓库里：重建列表时原样带过去，别让一次 GitHub 同步把它们抹掉
+            var listed = next.Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var old in _articles!)
+                if (old.IsCnel && !listed.Contains(old.Id))
+                    next.Add(old);
+
+            next = Sorted(next);
 
             var changed = before != JsonSerializer.Serialize(next, JsonOut);
             _articles = next;
@@ -211,18 +216,197 @@ public static class DocLibrary
             {
                 SaveCatalog();
                 PruneCache();
-                AppLog.Step("docs", $"文档库已更新：{next.Count} 篇文章");
+                AppLog.Step("docs", $"电教指南库已更新：{next.Count} 篇文章");
             }
             Changed?.Invoke();
 
             return new DocSyncResult(true, changed, next.Count,
-                changed ? $"文档库已更新（{next.Count} 篇文章）" : "文档库已是最新");
+                changed ? "电教指南库已更新" : "电教指南库已是最新");
         }
         finally
         {
             SyncGate.Release();
         }
     }
+
+    // ── CNEL 清单同步（2026-11-28） ──────────────────────────────
+
+    /// <summary>
+    /// 同步 CNEL 电教委员指南的文章。三天一次（<see cref="CnelDocs.SyncInterval"/>），清单与正文一起回来。
+    ///
+    /// <para>
+    /// 开放接口能翻页，清单每次都是全量；正文只取"更新时间对不上"的那几篇（见 <see cref="CnelDocs.FetchAsync"/>）。
+    /// 旧接口回退时一次只有 50 条，所以这里仍是**合并累积**：
+    /// 本次结果里没有的旧文章保留在本机，不会被当成"已下架"删掉（详见 <see cref="CnelDocs"/>）。
+    /// </para>
+    /// <para>**不抛网络异常**：失败时返回 Ok=false，本机清单与缓存原样保留。</para>
+    /// </summary>
+    public static async Task<DocSyncResult> SyncCnelAsync(
+        bool force = false,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        await SyncGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            EnsureLoaded();
+
+            var current = _articles!.Count(a => a.IsCnel);
+            if (!force && DateTime.UtcNow - _cnelSyncedAt < CnelDocs.SyncInterval)
+                return new DocSyncResult(true, false, current, "CNEL 文档已就绪");
+
+            progress?.Report("正在检查 CNEL 文档");
+
+            List<CnelPost> posts;
+            try
+            {
+                // 只把"正文缓存完好"的文章记进水位：缓存被清掉的照常重取，否则跳过更新后会永远读不到正文
+                var cached = GetCache();
+                var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var a in _articles!.Where(a => a.IsCnel && a.UpdatedAt.Length > 0))
+                {
+                    if (cached.Articles.TryGetValue(a.Id, out var hit)
+                        && hit.Fingerprint == Fingerprint(a)
+                        && hit.Exists(File.Exists))
+                        known[a.Slug] = a.UpdatedAt;
+                }
+
+                posts = await CnelDocs.FetchAsync(known, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("docs", "取不到 CNEL 文档：" + ex.Message);
+                return new DocSyncResult(false, false, current,
+                    "暂时无法访问 CNEL 文档站（可能为无网络连接或被网络策略拦截），暂用本机已缓存的文章。");
+            }
+
+            var before = JsonSerializer.Serialize(_articles, JsonOut);
+            var next = Sorted(MergeCnel(posts));
+
+            _cnelSyncedAt = DateTime.UtcNow;
+            _articles = next;
+
+            foreach (var post in posts) WriteCnelContent(post);
+
+            var changed = before != JsonSerializer.Serialize(next, JsonOut);
+            SaveCatalog(); // 只为了记下 cnelSyncedAt，没变化也要落盘
+            if (changed)
+            {
+                PruneCache();
+                AppLog.Step("docs", $"CNEL 文档已更新：{next.Count(a => a.IsCnel)} 篇");
+            }
+            Changed?.Invoke();
+
+            var count = next.Count(a => a.IsCnel);
+            return new DocSyncResult(true, changed, count,
+                changed ? "CNEL 文档已更新" : "CNEL 文档已是最新");
+        }
+        finally
+        {
+            SyncGate.Release();
+        }
+    }
+
+    /// <summary>按 id 补一篇 CNEL 文章（链接指向还没同步过的文章），只发 1 个请求。</summary>
+    public static async Task<DocArticle?> EnsureCnelArticleAsync(string id, CancellationToken ct = default)
+    {
+        if (Find(id) is { } found) return found;
+
+        var slug = CnelDocs.SlugOf(id);
+        if (slug.Length == 0) return null;
+
+        CnelPost? post;
+        try
+        {
+            post = await CnelDocs.FetchOneAsync(slug, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("docs", $"单独读取 CNEL 文章 {id} 失败：{ex.Message}");
+            return null;
+        }
+        if (post is null) return null;
+
+        await SyncGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Find(id) is { } again) return again;
+
+            _articles = Sorted(_articles!
+                .Where(a => !string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase))
+                .Append(post.Article));
+            SaveCatalog();
+            WriteCnelContent(post);
+            Changed?.Invoke();
+            return Find(id);
+        }
+        finally
+        {
+            SyncGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 本次拉到的条目替换同名旧条目；没出现的旧 CNEL 文章原样保留
+    /// （旧接口 50 条上限会滚动，开放接口下则是"更新时间没变、正文没重取"）。
+    /// </summary>
+    private static List<DocArticle> MergeCnel(List<CnelPost> posts)
+    {
+        var fresh = posts.Select(p => p.Article).ToList();
+        var freshIds = fresh.Select(a => a.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var result = _articles!.Where(a => !a.IsCnel).ToList();
+        result.AddRange(fresh);
+        result.AddRange(_articles!.Where(a => a.IsCnel && !freshIds.Contains(a.Id)));
+        return result;
+    }
+
+    /// <summary>正文就是接口给的那份 markdown：同步时直接写成无扩展名缓存文件。</summary>
+    private static void WriteCnelContent(CnelPost post)
+    {
+        var cache = GetCache();
+        var fingerprint = Fingerprint(post.Article);
+
+        if (cache.Articles.TryGetValue(post.Article.Id, out var hit)
+            && hit.Fingerprint == fingerprint
+            && hit.Exists(File.Exists))
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(FilesDir);
+            var path = Path.Combine(FilesDir, NewCacheName());
+            File.WriteAllText(path, post.Markdown, new UTF8Encoding(false));
+
+            cache.Articles.TryGetValue(post.Article.Id, out var old);
+            cache.Articles[post.Article.Id] = new CachedDoc
+            {
+                Fingerprint = fingerprint,
+                File = path,
+                CachedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            };
+            SaveCache(cache);
+            RemoveOrphanFiles(old);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("docs", $"CNEL 文章 {post.Article.Id} 正文写入缓存失败：{ex.Message}");
+        }
+    }
+
+    private static List<DocArticle> Sorted(IEnumerable<DocArticle> items) => items
+        .OrderBy(a => a.Order)
+        .ThenByDescending(a => a.ParsedDate ?? DateTime.MinValue)
+        .ThenBy(a => a.Title, StringComparer.CurrentCulture)
+        .ToList();
 
     // ── 正文缓存 ─────────────────────────────────────────────────
 
@@ -234,7 +418,8 @@ public static class DocLibrary
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        var article = Find(id) ?? throw new InvalidOperationException("这篇文档不在当前文档库中");
+        var article = Find(id) ?? throw new InvalidOperationException("这篇文档不在当前电教指南库中");
+        if (article.IsCnel) return await EnsureCnelContentAsync(article, progress, ct).ConfigureAwait(false);
         if (article.Files.Count == 0 || string.IsNullOrEmpty(article.File))
             throw new InvalidOperationException("这篇文档还没有正文文件");
 
@@ -334,6 +519,31 @@ public static class DocLibrary
         }
     }
 
+    /// <summary>
+    /// CNEL 的正文在同步清单时就已经落盘；缓存被清掉或内容变了才重新拉一遍（接口一次给全文）。
+    /// </summary>
+    private static async Task<DocContent> EnsureCnelContentAsync(
+        DocArticle article,
+        IProgress<string>? progress,
+        CancellationToken ct)
+    {
+        var cache = GetCache();
+        if (cache.Articles.TryGetValue(article.Id, out var hit)
+            && hit.Fingerprint == Fingerprint(article)
+            && hit.Exists(File.Exists))
+            return BuildContent(article, hit);
+
+        progress?.Report("正在重新获取文档正文");
+        await SyncCnelAsync(force: true, progress: null, ct).ConfigureAwait(false);
+
+        article = Find(article.Id) ?? article;
+        cache = GetCache();
+        if (cache.Articles.TryGetValue(article.Id, out hit) && hit.Exists(File.Exists))
+            return BuildContent(article, hit);
+
+        throw new IOException("正文暂时读不到，请检查网络后重试");
+    }
+
     /// <summary>已经缓存过就返回，不联网。给 AI 工具做"能读就读"的快速路径。</summary>
     public static DocContent? TryGetCachedContent(string id)
     {
@@ -352,6 +562,10 @@ public static class DocLibrary
     public static string FolderUrl(string id) =>
         $"https://github.com/{ShellConfig.DocsRepoOwner}/{ShellConfig.DocsRepoName}/tree/" +
         $"{ShellConfig.DocsRepoBranch}/{Uri.EscapeDataString(RepoDir)}/{Uri.EscapeDataString(id)}";
+
+    /// <summary>这篇文章在来源站上的地址：CNEL 回原文，官方文档回 GitHub 目录。</summary>
+    public static string SourceUrl(DocArticle article) =>
+        article.IsCnel ? CnelDocs.ArticleUrl(article.Slug) : FolderUrl(article.Id);
 
     /// <summary>投稿入口（GitHub Issue 表单，不走服务器）。</summary>
     public static string SubmitUrl(string? title = null) =>
@@ -381,6 +595,10 @@ public static class DocLibrary
                 && DateTime.TryParse(at.GetString(), out var parsed))
                 _lastSync = parsed.ToUniversalTime();
 
+            if (doc.RootElement.TryGetProperty("cnelSyncedAt", out var cnelAt)
+                && DateTime.TryParse(cnelAt.GetString(), out var cnelParsed))
+                _cnelSyncedAt = cnelParsed.ToUniversalTime();
+
             if (!doc.RootElement.TryGetProperty("articles", out var list)
                 || list.ValueKind != JsonValueKind.Array)
                 return new List<DocArticle>();
@@ -404,6 +622,9 @@ public static class DocLibrary
             var payload = new
             {
                 syncedAt = _lastSync.ToUniversalTime().ToString("O"),
+                cnelSyncedAt = _cnelSyncedAt == DateTime.MinValue
+                    ? ""
+                    : _cnelSyncedAt.ToUniversalTime().ToString("O"),
                 articles = _articles,
             };
             WriteAtomic(CatalogPath, JsonSerializer.Serialize(payload, JsonOut));

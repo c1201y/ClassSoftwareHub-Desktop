@@ -60,6 +60,7 @@ public sealed class AppSettings
     public const string DefaultHotkeyAnnounce = "Ctrl+Alt+1";
     public const string DefaultHotkeyTimer = "Ctrl+Alt+2";
     public const string DefaultHotkeyPptTouch = "Ctrl+Alt+3";
+    public const string DefaultHotkeyFileSearch = "Ctrl+Alt+4";
 
     
     public bool HotkeysEnabled { get; set; } = true;
@@ -75,6 +76,14 @@ public sealed class AppSettings
 
     
     public string HotkeyPptTouch { get; set; } = DefaultHotkeyPptTouch;
+
+    public string HotkeyFileSearch { get; set; } = DefaultHotkeyFileSearch;
+
+    /// <summary>
+    /// 文件快搜的索引范围（不带反斜杠的盘符，如 "C:"）。
+    /// 空数组 = 所有已就绪的固定盘与可移动盘（默认）。
+    /// </summary>
+    public string[] FileSearchDrives { get; set; } = Array.Empty<string>();
 
     
     
@@ -631,6 +640,11 @@ public sealed class AppSettings
 
     
     public List<string> DictionaryHistory { get; set; } = new();
+
+    // Markdown 工具编辑区字体（2026-11-28）：空串表示用默认族名，字号 0 表示默认。
+    public string MarkdownEditorFont { get; set; } = "";
+
+    public double MarkdownEditorFontSize { get; set; }
 }
 
 
@@ -702,10 +716,23 @@ public sealed class SettingsStore
         }
         catch (JsonException)
         {
-            
-            
+            // ⚠️ 主文件坏了先试 .bak（2026-11-27）：每次保存都用 File.Replace 留了一份备份，
+            //    原来坏了就直接退回默认值 —— 教室机断一次电，用户的模块清单、快捷应用、
+            //    班级名单全没了，还得重配。有备份就该先用备份。
             KeepCorruptCopy();
-            Current = new AppSettings();
+
+            var restored = TryRestoreFromBak();
+            if (restored is not null)
+            {
+                Current = restored;
+                Log("设置文件损坏，已从 .bak 备份恢复");
+            }
+            else
+            {
+                Current = new AppSettings();
+                Log("设置文件损坏且没有可用备份，已退回默认值");
+            }
+
             _loadFailed = false;
         }
         catch (Exception ex)
@@ -1193,6 +1220,63 @@ public sealed class SettingsStore
         }
 
         
+        // 2026-11-28：文件快搜进侧边栏，与其它独立窗口模块并排。
+        if (Current.SidebarModulesRevision < 17)
+        {
+            try
+            {
+                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
+                if (!list.Contains("file-search"))
+                {
+                    var at = list.FindLastIndex(id =>
+                        Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
+
+                    if (at < 0) list.Insert(0, "file-search");
+                    else list.Insert(at + 1, "file-search");
+
+                    Current.SidebarModuleIds = list.ToArray();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"补侧边栏文件快搜模块失败: {ex.Message}");
+            }
+
+            Current.SidebarModulesRevision = 17;
+            changed = true;
+        }
+
+        // 2026-11-28：自由视角进侧边栏，排在文件快搜后面（独立窗口）。
+        if (Current.SidebarModulesRevision < 18)
+        {
+            try
+            {
+                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
+                if (!list.Contains("free-view"))
+                {
+                    var at = list.IndexOf("file-search");
+                    if (at >= 0) list.Insert(at + 1, "free-view");
+                    else
+                    {
+                        at = list.FindLastIndex(id =>
+                            Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Window);
+
+                        if (at < 0) list.Insert(0, "free-view");
+                        else list.Insert(at + 1, "free-view");
+                    }
+
+                    Current.SidebarModuleIds = list.ToArray();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"补侧边栏自由视角模块失败: {ex.Message}");
+            }
+
+            Current.SidebarModulesRevision = 18;
+            changed = true;
+        }
+
         if (changed) Save();
     }
 
@@ -1270,6 +1354,29 @@ public sealed class SettingsStore
         catch
         {
             
+        }
+    }
+
+    /// <summary>
+    /// 从 .bak 备份恢复一份设置（主文件解析失败时用）。
+    /// 不是深度校验：只要能被反序列化就收下 —— 有备份总比一堆默认值强。
+    /// </summary>
+    private AppSettings? TryRestoreFromBak()
+    {
+        try
+        {
+            var bak = FilePath + ".bak";
+            if (!File.Exists(bak)) return null;
+
+            var json = File.ReadAllText(bak);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+
+            return JsonSerializer.Deserialize<AppSettings>(json, JsonOpts);
+        }
+        catch (Exception ex)
+        {
+            Log("从 .bak 恢复设置失败: " + ex.Message);
+            return null;
         }
     }
 

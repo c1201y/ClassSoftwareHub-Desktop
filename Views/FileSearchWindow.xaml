@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.FileSearchWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:svc="using:ClassSoftwareHub.Desktop.Services">
+
+    <!--
+      文件快搜（2026-11-28，移植自 Win7 版）。
+
+      形态照 macOS 聚焦：无标题栏、背景走应用材质，外框圆角与搜索框一致。
+      刚唤出时窗口只有搜索框；搜到东西后窗口向下撑高露出结果，收回时缩回。
+      输入框自动聚焦并全选上次关键词。失焦**不**自动收起（Nick 2026-11-28 定），
+      收起靠 Esc、右上角关闭键或热键再次唤出。
+
+      索引与查询逻辑全部在 Services/FileSearchService，这里只摆界面。
+    -->
+    <Grid x:Name="Root" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+          KeyDown="Root_KeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 搜索框一行：关闭键放在右上角，和系统窗口按钮同一位置。
+             输入框就是默认 TextBox，只给全圆角（半径 = 半高 16），形状对齐系统设置页的搜索框；
+             ⛔ 不再写死 Height —— Nick 2026-11-28：「为什么要加 Height="44"？」 -->
+        <Grid x:Name="HeaderBar" Margin="18,12,10,12" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 上下 padding 对称，文字才会落在圆角框正中（默认 10,3,6,6 偏上） -->
+            <TextBox x:Name="QueryBox" CornerRadius="16" Padding="12,6,10,6" VerticalContentAlignment="Center"
+                     PlaceholderText="搜索文件和文件夹"
+                     AutomationProperties.Name="搜索文件"
+                     TextChanged="Query_TextChanged" KeyDown="Query_KeyDown" />
+
+            <ProgressRing x:Name="Busy" Grid.Column="1" Width="20" Height="20"
+                          IsActive="False" VerticalAlignment="Center" />
+
+            <Button x:Name="CloseButton" Grid.Column="2" Width="32" Height="32" Padding="0"
+                    MinWidth="0" Background="Transparent" BorderThickness="0"
+                    VerticalAlignment="Center" Click="Close_Click"
+                    ToolTipService.ToolTip="收起文件快搜"
+                    AutomationProperties.Name="收起文件快搜">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+        </Grid>
+
+        <Grid x:Name="BodyHost" Grid.Row="1" Margin="8,0,8,0" Visibility="Collapsed">
+            <ListView x:Name="ResultList" SelectionMode="Single"
+                      ItemContainerStyle="{StaticResource CshResultRowStyle}"
+                      SelectionChanged="List_SelectionChanged"
+                      DoubleTapped="List_DoubleTapped"
+                      KeyDown="List_KeyDown"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="svc:FileSearchItem">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="18" Opacity="0.85"
+                                      VerticalAlignment="Center" />
+
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{x:Bind Name}" FontSize="13.5"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Folder}" FontSize="11.5" Opacity="0.55"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <TextBlock Grid.Column="2" Text="{x:Bind Meta}" FontSize="11.5" Opacity="0.55"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock x:Name="EmptyHint" IsHitTestVisible="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
+                       FontSize="12.5" Opacity="0.55"
+                       Text="输入文件名或路径片段开始搜索，多个关键词用空格分开" />
+        </Grid>
+
+        <Grid x:Name="FooterBar" Grid.Row="2" Margin="18,8,18,12" ColumnSpacing="8"
+              Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="11.5" Opacity="0.6"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+
+            <!-- 索引范围与重建都收在这颗菜单里，底栏不再排五颗按钮 -->
+            <Button x:Name="IndexButton" Grid.Column="1" Content="索引" MinWidth="0" Padding="12,5">
+                <Button.Flyout>
+                    <Flyout Placement="Top" Opening="IndexFlyout_Opening">
+                        <StackPanel x:Name="IndexPanel" Spacing="4" MinWidth="200" />
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
+            <Button x:Name="CopyButton" Grid.Column="2" Content="复制路径" MinWidth="0" Padding="12,5"
+                    Click="Copy_Click" IsEnabled="False" />
+            <Button x:Name="RevealButton" Grid.Column="3" Content="所在位置" MinWidth="0" Padding="12,5"
+                    Click="Reveal_Click" IsEnabled="False" />
+            <Button x:Name="OpenButton" Grid.Column="4" Content="打开" MinWidth="0" Padding="16,5"
+                    Style="{StaticResource AccentButtonStyle}" Click="Open_Click" IsEnabled="False" />
+        </Grid>
+    </Grid>
+</Window>

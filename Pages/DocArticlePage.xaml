@@ -35,11 +35,11 @@
                         <Button x:Name="SourceButton" Click="Source_Click">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <FontIcon Glyph="&#xE8A0;" FontSize="13" />
-                                <TextBlock Text="查看源文件" />
+                                <TextBlock x:Name="SourceButtonText" Text="查看源文件" />
                             </StackPanel>
                         </Button>
 
-                        <Button Click="Submit_Click">
+                        <Button x:Name="SubmitButton" Click="Submit_Click">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <FontIcon Glyph="&#xE898;" FontSize="13" />
                                 <TextBlock Text="投稿文章" />

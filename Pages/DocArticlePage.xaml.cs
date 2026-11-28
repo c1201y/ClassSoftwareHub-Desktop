@@ -27,6 +27,7 @@ public sealed partial class DocArticlePage : Page
 {
     private readonly DocView _view = new();
 
+    private DocArticle? _article;
     private string _id = "";
     private CancellationTokenSource? _cts;
     private bool _loading;
@@ -67,17 +68,25 @@ public sealed partial class DocArticlePage : Page
             if (article is null)
             {
                 // 本机清单可能是空的（从没进过文档库页面）：先同步一次再找
-                ShowLoading("正在检查文档库。");
+                ShowLoading("正在检查电教指南库。");
                 await DocLibrary.SyncAsync(force: false, progress: null, ct: ct);
                 article = DocLibrary.Find(_id);
             }
 
+            // CNEL 的文章不在 GitHub 仓库里：按 id 单独补一次（1 个请求）
             if (article is null)
             {
-                ShowError("这篇文档不在当前的文档库里。它可能已经下架，或者链接写错了。");
+                ShowLoading("正在检查 CNEL 文档。");
+                article = await DocLibrary.EnsureCnelArticleAsync(_id, ct);
+            }
+
+            if (article is null)
+            {
+                ShowError("这篇文档不在当前的电教指南库里。它可能已经下架，或者链接写错了。");
                 return;
             }
 
+            _article = article;
             ApplyHeader(article);
 
             var progress = new Progress<string>(message => LoadingText.Text = message);
@@ -109,15 +118,20 @@ public sealed partial class DocArticlePage : Page
     {
         TitleText.Text = article.Title;
 
-        var parts = new List<string>
-        {
-            "作者：" + (article.Author.Length > 0 ? article.Author : "未署名"),
-        };
+        var parts = new List<string>();
+
+        // 署名（CNEL 的要求）：来源与作者都要露出来，原文另有按钮
+        if (article.IsCnel) parts.Add("来源：" + article.SourceLabel);
+        parts.Add("作者：" + (article.Author.Length > 0 ? article.Author : "未署名"));
+        if (article.Chapter.Length > 0) parts.Add(article.Chapter);
         if (article.DisplayDate.Length > 0) parts.Add(article.DisplayDate);
         parts.Add(article.TypeLabel);
         if (article.Tags.Count > 0) parts.Add(string.Join(" / ", article.Tags));
 
         MetaText.Text = string.Join("　·　", parts);
+
+        SourceButtonText.Text = article.IsCnel ? "查看原文" : "查看源文件";
+        SubmitButton.Visibility = article.IsCnel ? Visibility.Collapsed : Visibility.Visible;
         SourceButton.IsEnabled = true;
     }
 
@@ -147,7 +161,9 @@ public sealed partial class DocArticlePage : Page
     private void Retry_Click(object sender, RoutedEventArgs e) => _ = LoadAsync();
 
     private void Source_Click(object sender, RoutedEventArgs e)
-        => App.MainWindow?.OpenExternal(DocLibrary.FolderUrl(_id));
+    {
+        if (_article is not null) App.MainWindow?.OpenExternal(DocLibrary.SourceUrl(_article));
+    }
 
     private void Submit_Click(object sender, RoutedEventArgs e)
         => App.MainWindow?.OpenExternal(DocLibrary.SubmitUrl(TitleText.Text));

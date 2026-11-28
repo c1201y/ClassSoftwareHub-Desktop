@@ -31,6 +31,11 @@ public static class ShellLauncher
                     Views.HashCheckWindow.Show(path);
                     break;
 
+                case "ghost":
+                    // 幽灵文件清理是主窗口里的一页（要列结果、要确认逐条删），不是独立小窗
+                    App.MainWindow?.OpenToolPage(typeof(Pages.GhostFilePage), path);
+                    break;
+
                 default:
                     AppLog.Warn("shell", "认不出的右键目标类型：" + kind);
                     break;

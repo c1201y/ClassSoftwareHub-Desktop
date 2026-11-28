@@ -13,9 +13,8 @@
          这一版回到**单列、竖着排**，按"主角—配角"重新分配视觉重心：
 
            ┌ 标题
-           ├ 一行紧凑的选择项（功能 · 抽取对象）—— 都是原生 RadioButton，两个选项都看得见
-           ├ 一条参数带（抽取池 + 抽取数量 / 不重复），右边挂池子状态
-           │  ⚠️ 名单模式下这条会分成两行：名单那一排本来就长，见 ParamGrid 上的注释
+           ├ 功能切换 SelectorBar（抽号 / 随机分组）
+           ├ 参数：抽取对象 / 号码范围（或名单）/ 抽取数量，一张卡内的紧凑行
            ├ ★ 结果舞台：占据剩下的全部高度，抽出来的号大字居中，这是这一页的主角
            ├ 「开始抽号」强调色主按钮（全页唯一的 Accent）
            └ 已抽记录 / 设置摘要 / 公平性自检 —— 全是小字，退到页脚
@@ -27,10 +26,10 @@
     <Grid Background="Transparent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="1008" />
+            <ColumnDefinition Width="998*" MaxWidth="960" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
-        <Grid Grid.Column="1" Margin="24,14,24,20" RowSpacing="10">
+        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -44,38 +43,23 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock Text="随机抽号" FontSize="28" FontWeight="Bold" />
-                    <TextBlock FontSize="12" Opacity="0.6" TextWrapping="Wrap"
+                    <TextBlock FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
                                Text="随机抽号、抽名或分组。" />
                 </StackPanel>
                 <Button Grid.Column="1" Content="在工具窗口打开" VerticalAlignment="Center"
                         Click="OpenPalette_Click" ToolTipService.ToolTip="打开置顶小窗口，便于随时抽号" />
             </Grid>
 
-            <!-- ═══ 选择项：功能 / 抽取对象 ═══
-                 ⚠️ 用原生 RadioButton，不套卡片：一条横行放得下，两个选项同时可见（不会藏功能），
-                    占地却只有原来那四张大卡的零头 —— 省下来的高度全给下面的结果舞台。
-                 ⚠️ MinWidth 必须清零：RadioButton 默认 MinWidth=120，不清零会拉开一片空当。
-                 ⚠️ IsChecked 一律在代码里赋初值，不写在这里（见 App.xaml 的 CshModeCardStyle 注释）。 -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="28" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="功能" FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,2,0" />
-                    <RadioButton x:Name="TaskDrawRadio" GroupName="TaskMode" Content="抽号" MinWidth="0"
-                                 Checked="TaskMode_Changed" />
-                    <RadioButton x:Name="TaskGroupRadio" GroupName="TaskMode" Content="随机分组" MinWidth="0"
-                                 Checked="TaskMode_Changed" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="抽取对象" FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,2,0" />
-                    <!-- 2026-10-03（Nick）：旧文案「按号码/按名单」太随意，改成说动作本身，
-                         与浮窗版 MiniPickNumber 保持一致。 -->
-                    <RadioButton x:Name="ModeRangeRadio" GroupName="PoolMode" Content="抽取座号" MinWidth="0"
-                                 AutomationProperties.Name="抽取座号" Checked="PoolMode_Changed" />
-                    <RadioButton x:Name="ModeRosterRadio" GroupName="PoolMode" Content="使用名单" MinWidth="0"
-                                 AutomationProperties.Name="使用名单" Checked="PoolMode_Changed" />
-                </StackPanel>
-            </StackPanel>
+            <!-- ═══ 功能切换 ═══
+                 2026-11-28：原来「功能 ○抽号 ○随机分组　抽取对象 ○抽取座号 ○使用名单」挤成一行，
+                 两段散字，和勾选框、按钮的基线也对不齐。改用原生 SelectorBar（与编码 / 哈希工具
+                 同一写法），功能是页面级切换，抽取对象是它的参数，层级也因此分开了。 -->
+            <SelectorBar x:Name="TaskBar" Grid.Row="1" SelectionChanged="TaskBar_SelectionChanged">
+                <SelectorBarItem x:Name="TaskDrawItem" Text="抽号" Tag="draw" />
+                <SelectorBarItem x:Name="TaskGroupItem" Text="随机分组" Tag="group" />
+            </SelectorBar>
 
             <!-- ═══ 内容：抽号 / 随机分组 ═══ -->
             <Grid Grid.Row="2">
@@ -95,62 +79,59 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- ── 参数带：抽取池（范围 / 名单）+ 这一批抽多少（数量 / 不重复）──
-                             右边那句状态（池子多大 / 抽掉多少 / 还剩多少）属于"池子"，
-                             就该待在定义池子的这一行里。 -->
-                        <Border CornerRadius="4" Padding="16,8,16,8" BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                            <Grid ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                        <!-- ── 参数：抽取对象 / 号码范围（或名单）/ 抽取数量 ──
+                             2026-11-28 Nick：这里不套 SettingsCard —— 参数就三行，
+                             一行一张卡会把纵向空间吃掉一大截（结果舞台跟着矮）。
+                             回到一张卡片的紧凑行：左列标签固定 84 宽，控件从同一条竖线开始，
+                             行内元素一律竖直居中，基线因此对齐。 -->
+                        <Border Style="{StaticResource CshCardStyle}">
+                            <StackPanel Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                                    <TextBlock Text="抽取对象" Width="84" FontSize="12.5" VerticalAlignment="Center" />
+                                    <!-- 2026-10-03（Nick）：旧文案「按号码/按名单」太随意，改成说动作本身，
+                                         与浮窗版 MiniPickNumber 保持一致。 -->
+                                    <RadioButton x:Name="ModeRangeRadio" GroupName="PoolMode" Content="抽取座号" MinWidth="0"
+                                                 VerticalAlignment="Center"
+                                                 AutomationProperties.Name="抽取座号" Checked="PoolMode_Changed" />
+                                    <RadioButton x:Name="ModeRosterRadio" GroupName="PoolMode" Content="使用名单" MinWidth="0"
+                                                 VerticalAlignment="Center"
+                                                 AutomationProperties.Name="使用名单" Checked="PoolMode_Changed" />
+                                </StackPanel>
 
-                                <!-- 参数区（两行格）：行 0 放"抽取池"本身，行 1 放"这一批抽多少"。
-                                     ⚠️「抽取数量 / 不重复」摆哪一行**由 SyncPoolMode() 按模式决定**：
-                                        · 号码模式 → 并到行 0 的右边，整条参数带仍是一行（与旧版一致）；
-                                        · 名单模式 → 落到行 1 独占一行。名单那一排（标签 + 四个按钮）本来就长，
-                                          同一行再塞数量框，窗口一窄就会被裁掉（2026-10-05 实测）。 -->
-                                <Grid x:Name="ParamGrid" ColumnSpacing="22">
+                                <!-- 号码：范围 -->
+                                <Grid x:Name="RangeCard" ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <!-- 号码：只剩范围（数量 / 不重复 已挪到两种模式共用的 BatchPanel） -->
-                                    <StackPanel x:Name="RangePanel" Orientation="Horizontal" Spacing="10"
+                                    <TextBlock Text="号码范围" FontSize="12.5" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                                 VerticalAlignment="Center">
-                                        <TextBlock Text="号码范围" FontSize="12" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" Margin="0,0,4,0" />
                                         <!-- ⚠️ NumberBox 的 Maximum 必须填：不填的话在框里粘一个大数字（比如一亿），
                                              后面 Enumerable.Range(Lo, size) 会瞬间申请几 GB → 界面冻死或直接 OOM。
-                                             上限与浮窗版保持一致；代码里另有一道夹取兜底。 -->
-                                        <!-- ⚠️⛔ 步进一律用 **Inline**，别换回 Compact（2026-10-05 Nick 截图反馈）：
-                                             Compact 是"点一下才弹一个小面板"，触屏上那个浮层既取消不掉
-                                             （点别处不收起），里面的加/减也点不动 —— 等于这个框没法用。
-                                             Inline 把上/下按钮直接做进框里（常驻、整高），一次点到位。
-                                             宽度要跟着给足（104 → 124）：Inline 两个按钮各占约 32，窄了会把数字挤没。
-                                             （浮窗版 MiniPickNumber 一早就踩过同一个坑，同样用的 Inline。） -->
+                                             上限与浮窗版保持一致；代码里另有一道夹取兜底。
+                                             ⚠️ 步进一律用 Inline：Compact 的浮层触屏上取消不掉、加减也点不动。 -->
                                         <NumberBox x:Name="FromBox" Value="1" Minimum="0" Maximum="9999"
-                                                   SmallChange="1" SpinButtonPlacementMode="Inline" Width="124" />
-                                        <TextBlock Text="~" VerticalAlignment="Center" Opacity="0.6" />
+                                                   SmallChange="1" SpinButtonPlacementMode="Inline" Width="124"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="~" Opacity="0.65" VerticalAlignment="Center" />
                                         <NumberBox x:Name="ToBox" Value="50" Minimum="0" Maximum="9999"
-                                                   SmallChange="1" SpinButtonPlacementMode="Inline" Width="124" />
+                                                   SmallChange="1" SpinButtonPlacementMode="Inline" Width="124"
+                                                   VerticalAlignment="Center" />
                                     </StackPanel>
+                                </Grid>
 
-                                    <!-- 名单：导入 / 示例 / 查看修改 / 清空
-                                         ⚠️「查看 / 编辑名单」为什么是弹窗而不是就地把列表摆在这儿：
-                                            本机窗口可用高度有限，就地摆一个 ListView 实测被压成十几像素（等于看不见）。
-                                            弹窗能给它 400+ 的高度，一屏能核对十几个人，也不占主流程的地方。 -->
-                                    <StackPanel x:Name="RosterPanel" Orientation="Horizontal" Spacing="10"
-                                                VerticalAlignment="Center" Visibility="Collapsed">
-                                        <TextBlock Text="名单文件" FontSize="12" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <!-- 名单：导入 / 示例 / 查看修改 / 清空
+                                     ⚠️「查看 / 编辑名单」是弹窗而不是就地列表：本机窗口高度有限，
+                                        就地摆 ListView 会被压成十几像素。 -->
+                                <Grid x:Name="RosterCard" ColumnSpacing="16" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="名单" FontSize="12.5" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center">
                                         <Button Content="导入名单" Click="ImportRoster_Click" />
                                         <!-- 导入之前先让人看见"名单文件该长什么样"（图 + 可下载的示例） -->
                                         <Button Content="示例名单" Click="SampleRoster_Click"
@@ -161,29 +142,22 @@
                                         <Button x:Name="ClearRosterButton" Content="清空名单"
                                                 Click="ClearRoster_Click" IsEnabled="False" />
                                     </StackPanel>
-
-                                    <!-- 两种模式共用「这一批抽多少」（浮窗版 MiniPickNumber 也是把「抽取个数」
-                                         做成两种模式共用的）。
-                                         ⚠️ 上限**不写死在这里**：由 RefreshHints 按当前池子夹 ——
-                                            名单模式跟人数、号码模式跟号码范围，池子只有 10 个时框里填不出 11。
-                                         旧版这两个控件锁在「号码」那一组里，名单模式下整组被收起来，
-                                         于是名单模式压根没有抽取数量（2026-10-05 Nick 提）。 -->
-                                    <StackPanel x:Name="BatchPanel" Orientation="Horizontal" Spacing="10"
-                                                VerticalAlignment="Center">
-                                        <TextBlock Text="抽取数量" FontSize="12" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" Margin="0,0,4,0" />
-                                        <!-- 步进用 Inline，理由同上（Compact 的浮层在触屏上点不动） -->
-                                        <NumberBox x:Name="CountBox" Value="1" Minimum="1" Maximum="9999"
-                                                   SmallChange="1" SpinButtonPlacementMode="Inline" Width="124" />
-                                        <CheckBox x:Name="NoRepeatBox" Content="不重复" MinWidth="0"
-                                                  Padding="6,0,0,0" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                    </StackPanel>
                                 </Grid>
 
-                                <TextBlock x:Name="PoolStatusText" Grid.Column="1" FontSize="12" FontWeight="SemiBold"
-                                           Opacity="0.8" VerticalAlignment="Center" TextWrapping="Wrap"
-                                           MaxWidth="360" TextAlignment="Right" />
-                            </Grid>
+                                <!-- 两种模式共用「这一批抽多少」；池子状态以小字跟在下面 -->
+                                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                                    <TextBlock Text="抽取数量" Width="84" FontSize="12.5" VerticalAlignment="Center" />
+                                    <!-- 上限由 RefreshHints 按当前池子夹 —— 名单模式跟人数、号码模式跟号码范围 -->
+                                    <NumberBox x:Name="CountBox" Value="1" Minimum="1" Maximum="9999"
+                                               SmallChange="1" SpinButtonPlacementMode="Inline" Width="124"
+                                               VerticalAlignment="Center" />
+                                    <CheckBox x:Name="NoRepeatBox" Content="不重复" MinWidth="0"
+                                              VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="PoolStatusText" FontSize="12" Opacity="0.6"
+                                           TextWrapping="Wrap" Margin="100,0,0,0" />
+                            </StackPanel>
                         </Border>
 
                         <!-- ── 结果舞台：这一页的主角，占掉剩下的全部高度 ──
@@ -247,9 +221,7 @@
                 <ScrollViewer x:Name="GroupView" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Margin="0,0,0,20" Spacing="10">
                         <!-- 分组设置压成一条横带：方式 / 组数 / 开始 / 复制，全都紧挨着 -->
-                        <Border CornerRadius="4" Padding="16,12,16,12" BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Border Style="{StaticResource CshCardStyle}">
                             <StackPanel Spacing="8">
                                 <!-- ⚠️ 两个控件都自带 Header（"分组方式""组数/每组人数"），
                                      按钮用 Bottom 对齐，才能跟输入框的**本体**齐平，而不是跟标题齐平。 -->

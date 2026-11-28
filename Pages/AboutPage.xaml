@@ -118,7 +118,7 @@
                     <!-- ================= 回声洞 ================= -->
                     <!-- 2026-11-13 从设置页整块搬来，形态与文案一字未改：
                          一个 SettingsExpander，默认折叠，展开区里只有一张卡片（字条 + 投稿）。
-                         ⚠️ 那句「请点击这里收看…」是 Nick 亲手定的（MustRead §2.2 的例外），⛔ 别改。
+                         ⚠️ 那句「请点击这里收看…」是 Nick 亲手定的（AGENTS.md §2.2 的例外），⛔ 别改。
                          ⚠️ CollapseEchoCave 那套「先拨 true 再拨 false」的收折手法原样保留。 -->
                     <TextBlock Text="回声洞" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                     <StackPanel Spacing="4">

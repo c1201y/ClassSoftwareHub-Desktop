@@ -181,7 +181,7 @@ public sealed partial class PageFilePage : Page
 
     /// <summary>
     /// 每行是一个 Grid（盘符与卷标 / 可用空间 / 目标大小）。
-    /// ⚠️ 行在代码里构造：⛔ 不用 <c>ItemTemplate + x:Bind</c>，这套组合会崩（见 MustRead §3）。
+    /// ⚠️ 行在代码里构造：⛔ 不用 <c>ItemTemplate + x:Bind</c>，这套组合会崩（见 AGENTS.md §3）。
     /// </summary>
     private void BuildDriveRows()
     {
@@ -473,7 +473,7 @@ public sealed partial class PageFilePage : Page
     private void UpdateEditability()
     {
         // 自动管理开着时，逐盘设置由系统接管：控件走自带的禁用视觉，
-        // ⛔ 不自己调 Opacity 造灰（见 MustRead §1.0）
+        // ⛔ 不自己调 Opacity 造灰（见 AGENTS.md §1.0）
         DriveList.IsEnabled = !SwAutomatic.IsOn;
         UpdateEditorEnabled();
     }
