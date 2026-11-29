@@ -220,6 +220,15 @@ public sealed class AppSettings
     /// <summary>资源管理器右键菜单（2026-11-21 加，默认开）。</summary>
     public bool ShellMenuEnabled { get; set; } = true;
 
+    /// <summary>
+    /// 让 Win11 用 Windows 10 那套经典右键菜单（2026-11-29 加，默认关）。
+    /// 为什么要这个开关：Win11 的新菜单只认 IExplorerCommand + 包标识 + 签名证书，
+    /// 纯注册表的 shell 动词一律被收进「显示更多选项」—— 这是系统的设计，改不了。
+    /// 打开后整个资源管理器的右键菜单回到 Win10 样式，所有动词直接可见。
+    /// ⛔ 改的是 HKCU\Software\Classes\CLSID\{86ca1aa0-…}\InprocServer32，属于全局设置，可逆。
+    /// </summary>
+    public bool ClassicShellMenu { get; set; } = false;
+
     
     
     

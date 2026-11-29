@@ -161,6 +161,10 @@ public sealed partial class TrayMenuWindow : Window
                     : Microsoft.UI.Text.FontWeights.Normal,
             };
 
+            // 图标走原生 IconElement，跟文字一起由 Flyout 排版；空码位就不设，省得留个空槽。
+            if (!string.IsNullOrEmpty(item.Glyph))
+                entry.Icon = new FontIcon { Glyph = item.Glyph, FontSize = 16 };
+
             var command = item.Command;
             entry.Click += (_, _) =>
             {

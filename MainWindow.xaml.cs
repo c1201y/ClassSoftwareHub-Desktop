@@ -213,18 +213,12 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var show = type.GetMethod(
-                "Show",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-                binder: null, types: Type.EmptyTypes, modifiers: null);
-
-            if (show is null)
+            if (!Data.SidebarWindowLauncher.TryShow(type))
             {
-                Core.AppLog.Warn("startup", $"--window={id}：{type.Name} 没有 public static Show()");
+                Core.AppLog.Warn("startup", $"--window={id}：{type.Name} 没有可调用的 public static Show()");
                 return;
             }
 
-            show.Invoke(null, null);
             Core.AppLog.Step("startup", $"--window={id} 已打开 {type.Name}");
         }
         catch (Exception ex)
@@ -1509,14 +1503,25 @@ public sealed partial class MainWindow : Window
             
             _tray.MenuRequested = (items, invoke) => Views.TrayMenuWindow.Show(items, invoke);
 
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "打开主界面", Command = "show", IsDefault = true });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "常用工具", Command = "palette" });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "工具侧边栏", Command = "sidebar" });
+            // ⚠️ 这里才是托盘菜单的真正内容 —— TrayIcon.DefaultMenu() 只在 MenuItems 为空时兜底，
+            //    加了自定义项之后永远走不到（2026-11-30 踩过：改了 DefaultMenu 却没反应）。
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "打开主界面", Command = "show", Glyph = "\uE80F", IsDefault = true });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "常用工具", Command = "palette", Glyph = "\uE71D" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "工具侧边栏", Command = "sidebar", Glyph = "\uE700" });
             _tray.MenuItems.Add(new TrayMenuItem { Separator = true });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "检查更新", Command = "update" });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "重启应用", Command = "restart" });
+
+            // 侧边栏里最常用的几件直接搬到托盘，讲台上不必先开主界面再点。
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "Markdown 写作", Command = "tool-markdown", Glyph = "\uE70F" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "文件快搜", Command = "file-search", Glyph = "\uE721" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "截屏贴图", Command = "screenshot", Glyph = "\uE722" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "自由视角", Command = "free-view", Glyph = "\uE890" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "放大镜", Command = "mag", Glyph = "\uE8A3" });
             _tray.MenuItems.Add(new TrayMenuItem { Separator = true });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "退出", Command = "exit" });
+
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "检查更新", Command = "update", Glyph = "\uE895" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "重启应用", Command = "restart", Glyph = "\uE72C" });
+            _tray.MenuItems.Add(new TrayMenuItem { Separator = true });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "退出", Command = "exit", Glyph = "\uE7E8" });
 
             if (!_tray.Setup(ShellConfig.WindowTitle))
                 Core.AppLog.Warn("tray", "托盘图标没挂上（挂不上时关闭窗口仍然直接退出）");
@@ -1580,6 +1585,24 @@ public sealed partial class MainWindow : Window
             case "sidebar":
                 Views.ToolSidebarWindow.ShowSidebar();
                 break;
+
+            // 2026-11-29：侧边栏里最常用的几件搬到托盘，讲台上不必先开主界面。
+            case "tool-markdown":
+                Views.Markdown.MarkdownWindow.Show();
+                break;
+            case "file-search":
+                Views.FileSearchWindow.Show();
+                break;
+            case "screenshot":
+                Views.SnipOverlayWindow.Begin();
+                break;
+            case "free-view":
+                Views.FreeViewWindow.Show();
+                break;
+            case "mag":
+                Services.TeachingActions.Run("mag");
+                break;
+
             case "update":
                 ShowFromTray();
                 _ = CheckUpdateManualAsync();

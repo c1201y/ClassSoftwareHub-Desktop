@@ -159,13 +159,28 @@
                 <TextBlock Text="侧边栏导航" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                 <StackPanel Spacing="4">
 
-                    <controls:SettingsCard Header="资源管理器右键菜单"
-                                           Description="在 Markdown 文件、图片或任意文件上右键，可直接用本程序打开、取色、生成二维码或校验编码。">
+                    <controls:SettingsCard Header="资源管理器集成">
+                        <controls:SettingsCard.Description>
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="右键菜单可直接对文件取色、生成二维码、校验编码；.md 文件还会出现在「打开方式」与「默认应用」里。" />
+                        </controls:SettingsCard.Description>
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE712;" />
                         </controls:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="ShellMenuSwitch" OnContent="开" OffContent="关" MinWidth="0"
                                       Toggled="ShellMenuSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard x:Name="ClassicMenuCard" Header="Windows 11 经典右键菜单">
+                        <controls:SettingsCard.Description>
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="Windows 11 的新菜单只接受打包并签名的扩展，本程序的菜单项只能收进「显示更多选项」。打开后整个右键菜单回到 Windows 10 样式，菜单项直接可见。" />
+                        </controls:SettingsCard.Description>
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE946;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="ClassicMenuSwitch" OnContent="开" OffContent="关" MinWidth="0"
+                                      Toggled="ClassicMenuSwitch_Toggled" />
                     </controls:SettingsCard>
 
                     <controls:SettingsCard Header="设置迁移"

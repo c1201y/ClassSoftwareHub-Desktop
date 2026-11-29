@@ -153,16 +153,23 @@
             </StackPanel>
         </Grid>
 
-        <Grid x:Name="ContentGrid" Grid.Row="3" ColumnSpacing="0">
+        <!-- ⛔ 这块背景不能去掉，也不能改成透明（2026-11-29 修「看不见文本光标」）。
+             WinUI 的插入符是用 DestinationInvert 反色画的；背景透明、底下又是 Mica/亚克力
+             这类「外部内容」时，合成器只能看到透明黑，反色出来就是白色 —— 浅色主题下等于没有光标。
+             官方给的唯一解法就是让它有不透明底（microsoft-ui-xaml#8207 / #9005）。
+             这里给整块内容区（左编辑 + 右预览）铺同一张纸色，不是给输入框加框。 -->
+        <Border Grid.Row="3" CornerRadius="8"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid x:Name="ContentGrid" ColumnSpacing="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="EditorColumn" Width="1*" />
                 <ColumnDefinition x:Name="SplitterColumn" Width="14" />
                 <ColumnDefinition x:Name="PreviewColumn" Width="1*" />
             </Grid.ColumnDefinitions>
 
-            <Grid x:Name="EditorPane" Grid.Column="0">
+            <local:MarkdownEditorPane x:Name="EditorPane" Grid.Column="0">
                 <Grid.Resources>
-                    <!-- 写作面不要输入框的底与边：让正文直接落在页面背景上，看起来像文档而不是表单。 -->
+                    <!-- 写作面不要输入框的底与边：让正文直接落在上面这张纸上，看起来像文档而不是表单。 -->
                     <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
@@ -173,10 +180,13 @@
                     <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="Transparent" />
                 </Grid.Resources>
 
+                <!-- ⛔ 留白用 Margin 不用 Padding（2026-11-29）。RichEditBox 的插入符与命中测试
+                     按控件内边距算坐标，Padding 非 0 时插入符会横向偏一截、指针在文本上判断也会抖；
+                     Margin 是外层布局，控件自己的内边距保持 0，坐标就对得上了。 -->
                 <RichEditBox x:Name="EditorBox"
                              AcceptsReturn="True" TextWrapping="Wrap"
                              BorderThickness="0" Background="Transparent"
-                             Padding="32,16,32,16"
+                             Padding="0" Margin="32,16,32,16"
                              IsSpellCheckEnabled="False"
                              IsTextPredictionEnabled="False"
                              DisabledFormattingAccelerators="All"
@@ -188,7 +198,7 @@
                              Paste="EditorBox_Paste"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-            </Grid>
+            </local:MarkdownEditorPane>
 
             <local:MarkdownSplitter x:Name="Splitter" Grid.Column="1"
                                     Background="Transparent"
@@ -212,6 +222,7 @@
                 </ScrollViewer>
             </Grid>
         </Grid>
+        </Border>
 
         <Grid Grid.Row="4" ColumnSpacing="12">
             <Grid.ColumnDefinitions>

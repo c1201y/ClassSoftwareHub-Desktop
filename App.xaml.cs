@@ -1103,6 +1103,9 @@ public partial class App : Application
         {
             if (Settings.Current.ShellMenuEnabled) Services.ShellMenu.Apply(true);
             else Services.ShellMenu.Remove();
+
+            // Win11 经典菜单：同样是幂等写入，开关关着时删键（Win10 上这一步等于什么都不做）
+            Services.ShellMenu.ApplyClassicMenu(Settings.Current.ClassicShellMenu);
         }
         catch (Exception ex)
         {

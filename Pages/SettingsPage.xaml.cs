@@ -193,6 +193,11 @@ public sealed partial class SettingsPage : Page
         MinimizeSwitch.IsOn = s.MinimizeOnStart;
         TraySwitch.IsOn = s.CloseToTray;
         ShellMenuSwitch.IsOn = s.ShellMenuEnabled;
+
+        // 「经典右键菜单」只对 Win11 有意义：Win10 本来就是那套菜单，露出来只会让人困惑。
+        var isWin11 = Environment.OSVersion.Version.Build >= 22000;
+        ClassicMenuCard.Visibility = isWin11 ? Visibility.Visible : Visibility.Collapsed;
+        ClassicMenuSwitch.IsOn = s.ClassicShellMenu;
         HotkeysSwitch.IsOn = s.HotkeysEnabled;
         UpdateHotkeyButtons();
         UpdateHotkeyStatus();
@@ -428,6 +433,46 @@ public sealed partial class SettingsPage : Page
 
         if (!Services.ShellMenu.Apply(enabled))
             Core.AppLog.Warn("shell", "右键菜单开关未生效");
+    }
+
+    private void ClassicMenuSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        var enabled = ClassicMenuSwitch.IsOn;
+        var settings = App.Settings.Current;
+        if (settings.ClassicShellMenu == enabled) return;
+
+        settings.ClassicShellMenu = enabled;
+        App.Settings.Save();
+
+        if (!Services.ShellMenu.ApplyClassicMenu(enabled))
+        {
+            Core.AppLog.Warn("shell", "右键菜单样式开关未生效");
+            return;
+        }
+
+        _ = AskRestartExplorerAsync();
+    }
+
+    /// <summary>
+    /// 菜单样式是资源管理器在启动时读的，不重启看不到效果。
+    /// 重启会闪一下桌面并关掉所有文件夹窗口 —— 所以先问一句，别自作主张。
+    /// </summary>
+    private async Task AskRestartExplorerAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "重启资源管理器",
+            Content = "菜单样式已切换，重启资源管理器后生效。桌面会闪一下，正在打开的文件夹窗口会被关闭。",
+            PrimaryButtonText = "立即重启",
+            CloseButtonText = "稍后",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            Services.ShellMenu.RestartExplorer();
     }
 
     private void ReloadContent_Click(object sender, RoutedEventArgs e)

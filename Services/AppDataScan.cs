@@ -109,8 +109,19 @@ public static class AppDataScan
             "Brave 网页缓存。"),
 
         // ── 商店应用（每个包的 LocalCache，界面文字叫「应用商店」类）──
-        new(@"Packages\*\LocalCache", AppDataZone.Local, AppDataKind.Store,
-            "商店应用的本地缓存。目录本身保留，只清里面的内容。"),
+        // ⛔⛔ **`Packages\*\LocalCache` 曾经在这里，2026-11-29 按 Nick 的决定整条移除**，
+        //    不要加回来。理由有实据（当日在真机核对）：
+        //      · 对 MSIX / Desktop Bridge 应用，`LocalCache\Local` 与 `LocalCache\Roaming` 是
+        //        **文件虚拟化把 AppData 写入重定向过去的落点**，装的是完整用户数据（配置、插件、
+        //        数据库），不是缓存。本机 128 个包里 84 个有 LocalCache，QuickLook / TranslucentTB /
+        //        ScreenSketch / Terminal / DevHome 都是这个结构。
+        //      · 删掉重定向副本会留 tombstone（墓碑记录），之后可能继续遮蔽真实文件，应用读不到
+        //        自己的配置就起不来。
+        //      · `*` 不区分包，把 Store 本体和外壳宿主也命中了。`Microsoft.WindowsStore` 的
+        //        LocalCache 里是 `Msa…_PersistentEntitlementsCache.json`（授权）、
+        //        `Msa…_MinimalLibraryCache.json`（已拥有库）与 `perUserCache_*`；清掉之后 Store
+        //        要重新拉账户与许可，表现是白屏、登录循环、点了没反应 —— 用户反馈的正是这个。
+        //    这一层只留下**真临时区**（TempState / AC\Temp），清掉应用会自己重建。
         new(@"Packages\*\TempState", AppDataZone.Local, AppDataKind.Store,
             "商店应用的临时状态。"),
         new(@"Packages\*\AC\Temp", AppDataZone.Local, AppDataKind.Store,

@@ -51,22 +51,108 @@
             <Rectangle x:Name="GlowRight" Width="7" HorizontalAlignment="Right" />
         </Grid>
 
-        <!-- 关闭键：右上角，与系统窗口按钮同一位置。图标按钮例外情形见 AGENTS §1.2.1 -->
-        <Button x:Name="CloseButton" Width="36" Height="36" Padding="0" MinWidth="0"
-                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0"
+        <!-- 关闭键：右上角，与系统窗口按钮同一位置。图标按钮例外情形见 AGENTS §1.2.1
+             2026-11-29：原来 36×36、淡到 0.75，讲台上反馈"太小点不到"，加大到 44 并提亮。
+             底部工具栏另有退出键，这颗留给习惯右上角的人。 -->
+        <Button x:Name="CloseButton" Width="44" Height="44" Padding="0" MinWidth="0" MinHeight="0"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,14,0"
                 Background="Transparent" BorderThickness="0" Foreground="White" Opacity="0"
+                CornerRadius="22"
                 Click="Close_Click"
                 ToolTipService.ToolTip="退出自由视角"
                 AutomationProperties.Name="退出自由视角">
-            <FontIcon Glyph="&#xE711;" FontSize="13" />
+            <FontIcon Glyph="&#xE711;" FontSize="15" />
         </Button>
 
-        <!-- 底部提示：开场淡入，几秒后自己收掉，不挡内容 -->
-        <Border x:Name="HintBar" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                Margin="0,0,0,22" Background="#E6101010" CornerRadius="16" Padding="18,9"
-                IsHitTestVisible="False" Opacity="0">
-            <TextBlock Text="滚轮缩放　·　拖动移动　·　双击复位　·　Esc 退出"
-                       Foreground="White" FontSize="14" />
+        <!-- 底部工具栏（2026-11-29）：照希沃白板那种底部悬浮条做，给没有键盘的讲台用。
+             胶囊形（CornerRadius 取半高以上即两端半圆），四个圆形按钮：放大 / 缩小 / 还原 / 退出。
+             开场那套缩小 + 流光全部落定之后才从屏幕底部浮上来，不跟入场动画抢戏。 -->
+        <Border x:Name="ToolBar" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Margin="0,0,0,34" Padding="8" CornerRadius="31"
+                Background="#E6141416" BorderThickness="0"
+                Opacity="0" IsHitTestVisible="False">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="ToolBarShift" Y="56" />
+            </Border.RenderTransform>
+
+            <Border.Resources>
+                <!-- 覆盖 Button 的默认色：黑底上要的是"透明 + 白色图标 + 淡淡一层悬停"。 -->
+                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1FFFFFFF" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#38FFFFFF" />
+                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonForeground" Color="White" />
+                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#D9FFFFFF" />
+
+                <Style x:Key="FreeViewToolButton" TargetType="Button">
+                    <Setter Property="Height" Value="46" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="MinHeight" Value="0" />
+                    <Setter Property="Padding" Value="14,0" />
+                    <Setter Property="CornerRadius" Value="23" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Foreground" Value="White" />
+                    <Setter Property="HorizontalContentAlignment" Value="Center" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                </Style>
+
+                <!-- 按钮上的字：讲台上不看图标也能读出来。字形 13 号、图标 17 号，横排。 -->
+                <Style x:Key="FreeViewToolIcon" TargetType="FontIcon">
+                    <Setter Property="FontSize" Value="17" />
+                </Style>
+
+                <Style x:Key="FreeViewToolText" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
+            </Border.Resources>
+
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="ZoomInButton" Style="{StaticResource FreeViewToolButton}"
+                        Click="ZoomIn_Click"
+                        ToolTipService.ToolTip="放大"
+                        AutomationProperties.Name="放大">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE71E;" Style="{StaticResource FreeViewToolIcon}" />
+                        <TextBlock Text="放大" Style="{StaticResource FreeViewToolText}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ZoomOutButton" Style="{StaticResource FreeViewToolButton}"
+                        Click="ZoomOut_Click"
+                        ToolTipService.ToolTip="缩小"
+                        AutomationProperties.Name="缩小">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE71F;" Style="{StaticResource FreeViewToolIcon}" />
+                        <TextBlock Text="缩小" Style="{StaticResource FreeViewToolText}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ResetButton" Style="{StaticResource FreeViewToolButton}"
+                        Click="Reset_Click"
+                        ToolTipService.ToolTip="位置还原（也可双击画面）"
+                        AutomationProperties.Name="位置还原">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE72C;" Style="{StaticResource FreeViewToolIcon}" />
+                        <TextBlock Text="还原" Style="{StaticResource FreeViewToolText}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ExitButton" Style="{StaticResource FreeViewToolButton}"
+                        Click="Close_Click"
+                        ToolTipService.ToolTip="退出自由视角"
+                        AutomationProperties.Name="退出自由视角">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE711;" Style="{StaticResource FreeViewToolIcon}" />
+                        <TextBlock Text="退出" Style="{StaticResource FreeViewToolText}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Border>
 
         <!-- 隐形按钮：只为了让键盘事件有地方落（Esc 退出） -->

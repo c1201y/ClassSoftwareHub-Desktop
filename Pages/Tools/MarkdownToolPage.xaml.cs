@@ -44,10 +44,10 @@ public sealed partial class MarkdownToolPage : Page
     private const double SplitterWidth = 14;
     private const double MinPaneWidth = 220;
 
-    // 行距按「行数」给。OneAndHalf + 1.5 实测出来接近 2.4 倍，字距被拉得很散；
-    // Multiple 的口径是 1.0 = 单倍行距。微软雅黑的单倍行高本身就有约 1.75 em，
-    // 正好与预览正文（16 号字 / 28 行高）同比例，两边看起来才是一套排版。
-    private const float LineSpacing = 1.0f;
+    // ⛔ 段落行距不要写进文档格式（2026-11-29）。
+    // 原来用 LineSpacingRule.Multiple + 1.0 —— 口径上就是单倍，但 RichEdit 走 Multiple 分支时
+    // 插入符高度要按规则重算，实测出来光标比字高、贴着行底，就是用户说的「些许错位感」。
+    // 微软雅黑的自然单倍行高本来就接近预览正文的比例，不设段落行距两边已经对得上。
 
     private static readonly string[] EditorFonts =
     {
@@ -121,6 +121,19 @@ public sealed partial class MarkdownToolPage : Page
         AddAccelerators();
         InitTypography();
         ApplyViewMode();
+
+        // 编辑区的留白改用 Margin 之后，那圈不再属于 RichEditBox，点它不会聚焦。
+        // 整栏补一次，保住原来「点到边上也能开始写」的手感。
+        // ⚠️ 只在真的没焦点时才抢 —— 在正文里点一下已经聚焦了，再设一次焦点等于白重绘一帧，
+        //    插入符的闪烁又要从头计时。
+        if (EditorPane is not null)
+        {
+            EditorPane.PointerPressed += (_, _) =>
+            {
+                if (EditorBox is not null && EditorBox.FocusState == FocusState.Unfocused)
+                    EditorBox.Focus(FocusState.Programmatic);
+            };
+        }
 
         // 打开即有光标在闪，点空白处也整块可聚焦：编辑区铺满整栏，不再有「点到边上没反应」的死区。
         Loaded += (_, _) =>
@@ -342,7 +355,7 @@ public sealed partial class MarkdownToolPage : Page
             document.SetDefaultCharacterFormat(defaultCharacters);
 
             var defaultParagraphs = document.GetDefaultParagraphFormat();
-            defaultParagraphs.SetLineSpacing(LineSpacingRule.Multiple, LineSpacing);
+            defaultParagraphs.SetLineSpacing(LineSpacingRule.Single, 0);
             document.SetDefaultParagraphFormat(defaultParagraphs);
 
             var selection = document.Selection;
@@ -355,7 +368,7 @@ public sealed partial class MarkdownToolPage : Page
             var range = document.GetRange(0, raw.Length);
             range.CharacterFormat.Name = _fontFamily;
             range.CharacterFormat.Size = points;
-            range.ParagraphFormat.SetLineSpacing(LineSpacingRule.Multiple, LineSpacing);
+            range.ParagraphFormat.SetLineSpacing(LineSpacingRule.Single, 0);
 
             selection.SetRange(Math.Min(start, raw.Length), Math.Min(end, raw.Length));
         }
@@ -1148,11 +1161,60 @@ public sealed partial class MarkdownToolPage : Page
         var lines = raw.Split('\r');
         if (_paintedLines.Length != lines.Length) Array.Resize(ref _paintedLines, lines.Length);
 
+        // ⛔⛔ 先算这一轮到底有没有行**真的**要改格式（2026-11-29 修「插入符闪得很不规律」）。
+        //    下面那对 BatchDisplayUpdates / ApplyDisplayUpdates 本身就会强制整块重绘一次。
+        //    只要它在「一行都不用改」的时候也被执行，插入符的闪烁节奏就被一次次打断 ——
+        //    表现是「常亮很久 → 突然闪两下 → 又常亮」。光标在行间移动（只更新哨兵）也是同理，
+        //    所以这里把「待画行」单独挑出来，一个都没有就完全不碰文档。
+        var signatures = new string[lines.Length];
+        var toPaint = new List<int>();
+        var inFenceScan = false;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            var isFence = trimmed.StartsWith("```", StringComparison.Ordinal)
+                || trimmed.StartsWith("~~~", StringComparison.Ordinal);
+            if (isFence) inFenceScan = !inFenceScan;
+
+            var skipCaret = i == caretLine && !includeCaretLine;
+
+            // 光标行用哨兵占位：这一轮不画，下一轮光标移走后签名对不上，自然补画。
+            signatures[i] = skipCaret ? "\u0002" : (isFence || inFenceScan ? "F" : "-") + line;
+
+            if (skipCaret) continue;
+            if (paletteChanged || _paintedLines[i] != signatures[i]) toPaint.Add(i);
+        }
+
+        if (toPaint.Count == 0)
+        {
+            // 没有任何字符格式要写：只把签名记下来（光标行转成哨兵也走这条），一行都不重绘。
+            for (var i = 0; i < lines.Length; i++) _paintedLines[i] = signatures[i];
+            return;
+        }
+
+        // 一轮着色要给几十上百个区间写字符格式。逐个提交时 RichEdit 每次都重排一遍，
+        // 插入符跟着重画 —— 鼠标停在文本上时指针形状就在箭头和 I 形之间跳。
+        // 批到一次提交里，重排只发生一次。
+        var document = EditorBox.TextDocument;
+        var batched = false;
+        try
+        {
+            document.BatchDisplayUpdates();
+            batched = true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Debug("markdown", "批量刷新无法开启：" + ex.Message);
+        }
+
         _highlighting = true;
         try
         {
             var lineStart = 0;
             var inFence = false;
+            var next = 0;                       // toPaint 的游标，按行号升序走
 
             for (var i = 0; i < lines.Length; i++)
             {
@@ -1162,19 +1224,13 @@ public sealed partial class MarkdownToolPage : Page
                     || trimmed.StartsWith("~~~", StringComparison.Ordinal);
                 if (isFence) inFence = !inFence;
 
-                var skipCaret = i == caretLine && !includeCaretLine;
-
-                // 光标行用哨兵占位：这一轮不画，下一轮光标移走后签名对不上，自然补画。
-                var signature = skipCaret ? "\u0002" : (isFence || inFence ? "F" : "-") + line;
-                if (!paletteChanged && _paintedLines[i] == signature)
+                if (next < toPaint.Count && toPaint[next] == i)
                 {
-                    lineStart += line.Length + 1;
-                    continue;
+                    next++;
+                    HighlightLine(line, lineStart, isFence || inFence, palette);
                 }
 
-                _paintedLines[i] = signature;
-                if (!skipCaret) HighlightLine(line, lineStart, isFence || inFence, palette);
-
+                _paintedLines[i] = signatures[i];
                 lineStart += line.Length + 1;
             }
         }
@@ -1185,6 +1241,12 @@ public sealed partial class MarkdownToolPage : Page
         finally
         {
             _highlighting = false;
+
+            if (batched)
+            {
+                try { document.ApplyDisplayUpdates(); }
+                catch (Exception ex) { AppLog.Debug("markdown", "批量刷新收尾失败：" + ex.Message); }
+            }
         }
 
         if (selection.StartPosition != selStart || selection.EndPosition != selEnd)
@@ -1663,6 +1725,32 @@ public sealed class MarkdownSplitter : Grid
             catch
             {
                 // 个别输入栈取不到光标对象时不影响拖动，只是没有光标提示。
+            }
+        };
+    }
+}
+
+/// <summary>
+/// 编辑栏容器。存在的唯一目的：把 I 形光标铺满整个编辑栏。
+///
+/// ⛔ 别改回普通 Grid（2026-11-29）。RichEditBox 的留白用 Margin 之后，左右那一圈不再属于
+///    控件本身，鼠标移到留白上会退回箭头、往文字里挪一点又变回 I 形 —— 边缘来回移动就是
+///    用户说的「鼠标还在跳」。<c>ProtectedCursor</c> 只有元素自己（派生类）能设，
+///    所以单开一个 Grid 子类，跟 <see cref="MarkdownSplitter"/> 是同一套做法。
+/// </summary>
+public sealed class MarkdownEditorPane : Grid
+{
+    public MarkdownEditorPane()
+    {
+        Loaded += (_, _) =>
+        {
+            try
+            {
+                ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
+            }
+            catch
+            {
+                // 个别输入栈取不到光标对象时不影响输入，只是留白上没有 I 形提示。
             }
         };
     }

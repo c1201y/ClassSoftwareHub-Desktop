@@ -63,17 +63,47 @@ public sealed partial class FreeViewWindow : Window
 
     private const double MaxScale = 6.0;
 
-    private const int HintHideMs = 4500;
+    /// <summary>底部工具栏上浮：起点在屏幕外下方 56px，320ms 缓出。</summary>
+    private const int ToolbarRiseMs = 320;
+    private const double ToolbarRiseFrom = 56;
+
+    /// <summary>
+    /// 退出：先把画面推回 1:1、无偏移（正好铺满整屏，像屏幕本身），再整体渐暗。
+    /// 340 + 260 两段，加起来 600ms，比入场短一点 —— 退出要干脆。
+    /// </summary>
+    private const int ExitFitMs = 340;
+    private const int ExitFadeMs = 260;
 
     private static FreeViewWindow? _instance;
     private static bool _starting;
 
     private AppWindow? _appWindow;
-    private DispatcherQueueTimer? _hintTimer;
 
+    /// <summary>当前渲染值。每帧朝目标值逼近，缩放才是滑过去的而不是一格一格跳。</summary>
     private double _scale = 1;
     private double _tx;
     private double _ty;
+
+    /// <summary>
+    /// 目标值。滚轮、工具栏按钮、复位都只改这三个，由 glide 逐帧插值追上。
+    /// ⛔ 别直接改 <c>_scale</c> —— 那就是用户说的"突变"。
+    /// </summary>
+    private double _goalScale = 1;
+    private double _goalTx;
+    private double _goalTy;
+
+    private bool _gliding;
+
+    // 底部工具栏从屏幕底部浮上来
+    private bool _toolbarRising;
+    private long _toolbarStartMs;
+
+    // 退出动画（画面推回 1:1 → 整体渐暗）
+    private bool _exiting;
+    private long _exitStartMs;
+    private double _exitScale0 = 1;
+    private double _exitTx0;
+    private double _exitTy0;
 
     private bool _interactive;
     private bool _animating;
@@ -112,12 +142,14 @@ public sealed partial class FreeViewWindow : Window
         GlowRightSoft.Fill = _brushV2;
 
         Root.KeyDown += Root_KeyDown;
-        Root.RightTapped += (_, _) => Close();
+        Root.RightTapped += (_, _) => StartExit();
 
         Closed += (_, _) =>
         {
             StopIntro();
-            try { _hintTimer?.Stop(); } catch { }
+            StopGlide();
+            StopToolbarRise();
+            StopExit();
 
             if (ReferenceEquals(_instance, this)) _instance = null;
             AppLog.Info("window", "窗口已关闭｜窗口=自由视角");
@@ -235,6 +267,14 @@ public sealed partial class FreeViewWindow : Window
         Stage.Height = frameH / scale;
         Shot.Source = image;
 
+        // 开场从 1 倍、无偏移起跑，目标值也归位。
+        _scale = 1;
+        _tx = 0;
+        _ty = 0;
+        _goalScale = 1;
+        _goalTx = 0;
+        _goalTy = 0;
+
         ApplyTransform();
     }
 
@@ -292,10 +332,9 @@ public sealed partial class FreeViewWindow : Window
                 ? 1
                 : Math.Max(0, 1 - (ms - GlowFadeStartMs) / (double)GlowFadeMs);
 
-        // 提示与关闭键：500ms 后淡入
+        // 关闭键：500ms 后淡入。底部工具栏要等开场全部落定才上来，不跟缩小动画抢戏。
         var fade = Math.Clamp((ms - FadeInStartMs) / (double)FadeInMs, 0, 1);
-        HintBar.Opacity = fade;
-        CloseButton.Opacity = fade * 0.75;
+        CloseButton.Opacity = fade * 0.92;
 
         if (ms < IntroMs) return;
 
@@ -303,7 +342,12 @@ public sealed partial class FreeViewWindow : Window
         Glow.Visibility = Visibility.Collapsed;
         _interactive = true;
 
-        HintHide();
+        // 开场的 scale 是逐帧写进去的，目标值要对齐，免得第一次滚轮从 1 开始算。
+        _goalScale = RestScale;
+        _goalTx = 0;
+        _goalTy = 0;
+
+        StartToolbarRise();
     }
 
     /// <summary>让一条边刷子的高光中心挪到 <paramref name="phase"/> 处（0..1，含越界环绕）。</summary>
@@ -319,21 +363,86 @@ public sealed partial class FreeViewWindow : Window
         brush.EndPoint = horizontal ? new Point(center + 0.5, 0) : new Point(0, center + 0.5);
     }
 
-    private void HintHide()
+    /// <summary>工具栏从屏幕底部浮上来：位移 + 淡入，缓出。开场落定之前不许点。</summary>
+    private void StartToolbarRise()
     {
-        try
+        if (_toolbarRising) return;
+
+        _toolbarStartMs = Environment.TickCount64;
+        _toolbarRising = true;
+        ToolBar.Opacity = 0;
+        ToolBarShift.Y = ToolbarRiseFrom;
+        CompositionTarget.Rendering += OnToolbarRiseFrame;
+    }
+
+    private void StopToolbarRise()
+    {
+        if (!_toolbarRising) return;
+        _toolbarRising = false;
+        try { CompositionTarget.Rendering -= OnToolbarRiseFrame; } catch { }
+    }
+
+    private void OnToolbarRiseFrame(object? sender, object e)
+    {
+        var ms = Environment.TickCount64 - _toolbarStartMs;
+        var k = Math.Clamp(ms / (double)ToolbarRiseMs, 0, 1);
+        var eased = 1 - Math.Pow(1 - k, 3);
+
+        ToolBar.Opacity = eased;
+        ToolBarShift.Y = ToolbarRiseFrom * (1 - eased);
+
+        if (k < 1) return;
+
+        StopToolbarRise();
+        ToolBar.Opacity = 1;
+        ToolBarShift.Y = 0;
+        ToolBar.IsHitTestVisible = true;
+    }
+
+    // ── 平滑缩放 ─────────────────────────────────────────────
+
+    /// <summary>
+    /// 让渲染值朝目标值逼近。每帧按固定比例靠拢，收敛约 150ms ——
+    /// 滚轮和按钮都是"滑过去"，不是一格一格跳。
+    /// </summary>
+    private void StartGlide()
+    {
+        if (_gliding) return;
+        _gliding = true;
+        CompositionTarget.Rendering += OnGlideFrame;
+    }
+
+    private void StopGlide()
+    {
+        if (!_gliding) return;
+        _gliding = false;
+        try { CompositionTarget.Rendering -= OnGlideFrame; } catch { }
+    }
+
+    private void OnGlideFrame(object? sender, object e)
+    {
+        if (_animating) return;                 // 开场自己写 scale，别跟它抢
+
+        const double k = 0.3;
+
+        _scale += (_goalScale - _scale) * k;
+        _tx += (_goalTx - _tx) * k;
+        _ty += (_goalTy - _ty) * k;
+
+        // 够近了直接落位，省得永远差一点点还在逐帧跑
+        if (Math.Abs(_goalScale - _scale) < 0.0006 &&
+            Math.Abs(_goalTx - _tx) < 0.25 &&
+            Math.Abs(_goalTy - _ty) < 0.25)
         {
-            _hintTimer ??= DispatcherQueue.CreateTimer();
-            _hintTimer.Interval = TimeSpan.FromMilliseconds(HintHideMs);
-            _hintTimer.IsRepeating = false;
-            _hintTimer.Tick += (_, _) =>
-            {
-                _hintTimer!.Stop();
-                HintBar.Visibility = Visibility.Collapsed;
-            };
-            _hintTimer.Start();
+            _scale = _goalScale;
+            _tx = _goalTx;
+            _ty = _goalTy;
+            ApplyTransform();
+            StopGlide();
+            return;
         }
-        catch { }
+
+        ApplyTransform();
     }
 
     private static LinearGradientBrush MakeEdgeBrush(bool horizontal)
@@ -372,28 +481,51 @@ public sealed partial class FreeViewWindow : Window
         StageTransform.TranslateY = _ty;
     }
 
-    /// <summary>以视口内的 <paramref name="p"/> 为锚点缩放：指针下的内容点保持不动。</summary>
+    /// <summary>
+    /// 以视口内的 <paramref name="p"/> 为锚点缩放：指针下的内容点保持不动。
+    /// ⚠️ 只改目标值，渲染交给 glide 逐帧追上 —— 直接写 <c>_scale</c> 就是用户说的"突变"。
+    /// </summary>
     private void ZoomAt(Point p, double factor)
     {
-        var target = Math.Clamp(_scale * factor, MinScale, MaxScale);
-        if (Math.Abs(target - _scale) < 1e-6) return;
+        var target = Math.Clamp(_goalScale * factor, MinScale, MaxScale);
+        if (Math.Abs(target - _goalScale) < 1e-6) return;
 
         var cx = Viewport.ActualWidth / 2;
         var cy = Viewport.ActualHeight / 2;
 
-        _tx = p.X - cx - (target / _scale) * (p.X - cx - _tx);
-        _ty = p.Y - cy - (target / _scale) * (p.Y - cy - _ty);
-        _scale = target;
+        _goalTx = p.X - cx - (target / _goalScale) * (p.X - cx - _goalTx);
+        _goalTy = p.Y - cy - (target / _goalScale) * (p.Y - cy - _goalTy);
+        _goalScale = target;
 
-        ApplyTransform();
+        StartGlide();
     }
 
+    /// <summary>回到开场时的位置与比例。双击画面、工具栏「位置还原」走同一条。</summary>
     private void ResetView()
     {
-        _scale = RestScale;
-        _tx = 0;
-        _ty = 0;
-        ApplyTransform();
+        _goalScale = RestScale;
+        _goalTx = 0;
+        _goalTy = 0;
+        StartGlide();
+    }
+
+    // ── 底部工具栏 ───────────────────────────────────────────
+
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => ZoomCenter(1.35);
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => ZoomCenter(1 / 1.35);
+
+    /// <summary>按钮缩放以画面中心为锚点 —— 手指点的是按钮，不是画面里的某个点。</summary>
+    private void ZoomCenter(double factor)
+    {
+        if (!_interactive) return;
+        ZoomAt(new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2), factor);
+    }
+
+    private void Reset_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_interactive) return;
+        ResetView();
     }
 
     // ── 输入 ─────────────────────────────────────────────────
@@ -461,8 +593,13 @@ public sealed partial class FreeViewWindow : Window
 
         if (_dragPointer != e.Pointer.PointerId) return;
 
+        // 拖动要跟手：停掉正在跑的 glide，当前值和目标值一起挪，松手不会往回滑。
+        StopGlide();
+
         _tx += pos.X - _lastPoint.X;
         _ty += pos.Y - _lastPoint.Y;
+        _goalTx = _tx;
+        _goalTy = _ty;
         _lastPoint = pos;
 
         ApplyTransform();
@@ -534,9 +671,16 @@ public sealed partial class FreeViewWindow : Window
         var ux = cx + (_pinchMid0.X - cx - _pinchTx0) / _pinchScale0;
         var uy = cy + (_pinchMid0.Y - cy - _pinchTy0) / _pinchScale0;
 
+        // 捏合是直接跟手指走的，不走 glide：停掉插值，当前值和目标值一起写。
+        StopGlide();
+
         _scale = target;
         _tx = mid.X - cx - target * (ux - cx);
         _ty = mid.Y - cy - target * (uy - cy);
+
+        _goalScale = _scale;
+        _goalTx = _tx;
+        _goalTy = _ty;
 
         ApplyTransform();
     }
@@ -565,16 +709,77 @@ public sealed partial class FreeViewWindow : Window
 
     // ── 退出 ─────────────────────────────────────────────────
 
+    /// <summary>
+    /// 退出动画：先把画面推回 1:1、无偏移 —— 正好铺满整屏，看起来就是"屏幕本身"，
+    /// 再从外到里整体渐暗，然后才真正关窗。
+    /// ⛔ Esc / 右上角 / 工具栏 / 右键 四个入口都走这里，别直接 Close()，否则会跳掉动画。
+    /// </summary>
+    private void StartExit()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        _interactive = false;
+
+        StopGlide();
+        StopToolbarRise();
+
+        _exitScale0 = _scale;
+        _exitTx0 = _tx;
+        _exitTy0 = _ty;
+        _exitStartMs = Environment.TickCount64;
+
+        CompositionTarget.Rendering += OnExitFrame;
+    }
+
+    private void StopExit()
+    {
+        if (!_exiting) return;
+        _exiting = false;
+        try { CompositionTarget.Rendering -= OnExitFrame; } catch { }
+    }
+
+    private void OnExitFrame(object? sender, object e)
+    {
+        if (!_exiting) return;
+
+        var ms = Environment.TickCount64 - _exitStartMs;
+
+        // ① 推回 1:1：缩放从当前值线性靠到 1，平移同步归零，缓出
+        var k1 = Math.Clamp(ms / (double)ExitFitMs, 0, 1);
+        var eased = 1 - Math.Pow(1 - k1, 3);
+
+        _scale = _exitScale0 + (1 - _exitScale0) * eased;
+        _tx = _exitTx0 * (1 - eased);
+        _ty = _exitTy0 * (1 - eased);
+        ApplyTransform();
+
+        // 工具栏不跟着画面缩，提前淡掉
+        var barFade = Math.Clamp((ms - ExitFitMs * 0.35) / (ExitFitMs * 0.65), 0, 1);
+        ToolBar.Opacity = 1 - barFade;
+        ToolBarShift.Y = ToolbarRiseFrom * 0.4 * barFade;
+
+        // ② 到位之后整体渐暗
+        if (ms < ExitFitMs) return;
+
+        var k2 = Math.Clamp((ms - ExitFitMs) / (double)ExitFadeMs, 0, 1);
+        Root.Opacity = 1 - k2;
+
+        if (k2 < 1) return;
+
+        StopExit();
+        Close();
+    }
+
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Escape)
         {
             e.Handled = true;
-            Close();
+            StartExit();
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => StartExit();
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);

@@ -1887,19 +1887,10 @@ public sealed partial class ToolSidebarWindow : Window
         {
             try
             {
-                var show = type.GetMethod(
-                    "Show",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
-                    binder: null, types: Type.EmptyTypes, modifiers: null);
-
-                if (show is not null)
-                {
-                    show.Invoke(null, null);
-                    return;
-                }
-
                 
-                Log($"模块 {m.Id} 的窗口没有 public static Show()，已退回学科工具窗");
+                if (Data.SidebarWindowLauncher.TryShow(type)) return;
+
+                Log($"模块 {m.Id} 的窗口没有可调用的 public static Show()，已退回学科工具窗");
             }
             catch (Exception ex)
             {

@@ -143,7 +143,7 @@ public static class SidebarModules
         new() { Id = "file-search", Name = "文件快搜", ShortName = "快搜", LongName = "文件快搜", Glyph = "\uE721", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FileSearchWindow), Note = "弹出独立窗口按文件名搜索本机文件，输入即出结果（空格分隔多个关键词）" },
 
         // 2026-11-28：自由视角，整屏抓图后可缩放拖动，给前排学生临时放大局部内容。
-        new() { Id = "free-view", Name = "自由视角", ShortName = "视角", LongName = "自由视角", Glyph = "\uE7C2", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FreeViewWindow), Note = "把当前画面抓成全屏可缩放视图：滚轮或双指缩放、拖动移动，Esc 退出" },
+        new() { Id = "free-view", Name = "自由视角", ShortName = "视角", LongName = "自由视角", Glyph = "\uE890", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FreeViewWindow), Note = "把当前画面抓成全屏可缩放视图：滚轮或双指缩放、拖动移动，Esc 退出" },
         
         
         
@@ -248,6 +248,63 @@ public static class SidebarModules
     
     public static SidebarModule? Find(string? id) =>
         string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(m => m.Id == id);
+}
+
+
+/// <summary>
+/// 按 <see cref="SidebarModule.WindowType"/> 打开浮窗。
+///
+/// ⛔ 不要回到"只找严格无参 <c>Show()</c>"的老写法（2026-11-29 修）。
+/// 反射查方法时 <c>types: Type.EmptyTypes</c> **不认可选参数** ——
+/// <c>Show(string? path = null)</c> 在反射里算一个参数的方法，于是查不到、静默落空，
+/// 侧边栏点「编码校验」「图片取色」就退回了学科工具窗（用户反馈的那两个正是本库唯一的
+/// 单方法可选参数写法；其余窗口都有真无参重载，所以只有它们坏）。
+///
+/// 这里先找无参，再退一步找"参数全部带默认值"的，用 <see cref="Type.Missing"/> 调 —— 
+/// 以后新窗口无论写哪种签名都能打开。
+/// </summary>
+public static class SidebarWindowLauncher
+{
+    /// <summary>成功打开返回 true；找不到可调用的 <c>Show</c> 返回 false（调用方自行回退）。</summary>
+    public static bool TryShow(Type? type)
+    {
+        if (type is null) return false;
+
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+
+        var overloads = type.GetMethods(flags)
+            .Where(m => m.Name == "Show" && !m.IsGenericMethodDefinition)
+            .ToList();
+
+        // ① 真无参（最直白、开销最小）。
+        var plain = overloads.FirstOrDefault(m => m.GetParameters().Length == 0);
+        if (plain is not null)
+        {
+            plain.Invoke(null, null);
+            return true;
+        }
+
+        // ② 参数全部有默认值 —— 按 ParameterInfo.DefaultValue 自己拼实参，
+        //    比依赖 Type.Missing 的运行时语义更确定（默认值未必是 null）。
+        var optional = overloads.FirstOrDefault(m =>
+            m.GetParameters() is { Length: > 0 } ps && ps.All(p => p.IsOptional));
+        if (optional is not null)
+        {
+            var ps = optional.GetParameters();
+            var args = new object?[ps.Length];
+            for (var i = 0; i < ps.Length; i++)
+            {
+                var dv = ps[i].DefaultValue;
+                args[i] = dv is DBNull or System.Reflection.Missing ? null : dv;
+            }
+
+            optional.Invoke(null, args);
+            return true;
+        }
+
+        return false;
+    }
 }
 
 

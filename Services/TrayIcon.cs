@@ -11,6 +11,12 @@ public sealed class TrayMenuItem
 {
     public string Text { get; set; } = "";
 
+    /// <summary>
+    /// 文字前的图标（Segoe MDL2 字形码，如 <c>"\uE721"</c>）。空串 = 这一项不画图标。
+    /// ⚠️ 只用 E7 / E8 / E9 段，Win10 才不缺字形（同 AGENTS §1.3 第 4 条）。
+    /// </summary>
+    public string Glyph { get; set; } = "";
+
     /// <summary>点中后通过 <see cref="TrayIcon.CommandInvoked"/> 发出来的命令名。</summary>
     public string Command { get; set; } = "";
 
@@ -494,12 +500,21 @@ public sealed class TrayIcon : IDisposable
 
     private static List<TrayMenuItem> DefaultMenu() => new()
     {
-        new TrayMenuItem { Text = "打开主界面", Command = "show", IsDefault = true },
-        new TrayMenuItem { Text = "常用工具", Command = "palette" },
+        new TrayMenuItem { Text = "打开主界面", Command = "show", Glyph = "\uE80F", IsDefault = true },
+        new TrayMenuItem { Text = "常用工具", Command = "palette", Glyph = "\uE71D" },
         new TrayMenuItem { Separator = true },
-        new TrayMenuItem { Text = "检查更新", Command = "update" },
+
+        // 2026-11-29 起把侧边栏里最常用的几件直接搬到托盘：讲台上不必先开主界面再点。
+        new TrayMenuItem { Text = "Markdown 写作", Command = "tool-markdown", Glyph = "\uE70F" },
+        new TrayMenuItem { Text = "文件快搜", Command = "file-search", Glyph = "\uE721" },
+        new TrayMenuItem { Text = "截屏贴图", Command = "screenshot", Glyph = "\uE722" },
+        new TrayMenuItem { Text = "自由视角", Command = "free-view", Glyph = "\uE890" },
+        new TrayMenuItem { Text = "放大镜", Command = "mag", Glyph = "\uE8A3" },
         new TrayMenuItem { Separator = true },
-        new TrayMenuItem { Text = "退出", Command = "exit" },
+
+        new TrayMenuItem { Text = "检查更新", Command = "update", Glyph = "\uE895" },
+        new TrayMenuItem { Separator = true },
+        new TrayMenuItem { Text = "退出", Command = "exit", Glyph = "\uE7E8" },
     };
 
     public void Dispose()
