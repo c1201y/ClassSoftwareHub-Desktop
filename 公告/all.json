@@ -1,8 +1,8 @@
 [
   {
     "id": "2026-11-29-factionwarn",
-    "level": "error",
-    "title": "AppData 管理问题",
-    "body": "下个版本我们会暂时停用 AppData 管理，目前发现有重大安全问题，会直接导致系统组件损坏，轻则影响通过 Microsoft Store 下载的应用，重则损坏系统文件。请有使用旧版本的用户进行留意，暂时不要使用 AppData 管理，并留意后续版本更新。"
+    "level": "info",
+    "title": "AppData 管理问题追踪",
+    "body": "目前我们已发布 Dv 1.2.3 - Insider 1.3 解决了相关问题，AppData 管理功能不会移除，我们会在一周内推送正式版"
   }
 ]
