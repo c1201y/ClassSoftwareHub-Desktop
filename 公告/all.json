@@ -1,7 +1,7 @@
 [
   {
     "id": "2026-11-29-factionwarn",
-    "level": "warning",
+    "level": "error",
     "title": "AppData 管理问题",
     "body": "下个版本我们会暂时停用 AppData 管理，目前发现有重大安全问题，会直接导致系统组件损坏，轻则影响通过 Microsoft Store 下载的应用，重则损坏系统文件。请有使用旧版本的用户进行留意，暂时不要使用 AppData 管理，并留意后续版本更新。"
   }
