@@ -59,6 +59,7 @@ public static class LicenseDialog
 
             var dialog = new ContentDialog
             {
+                RequestedTheme = (root?.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                 XamlRoot = root,
                 Title = "输入激活码",
                 PrimaryButtonText = "激活",

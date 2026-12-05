@@ -50,7 +50,8 @@
 
                 <AutoSuggestBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid ColumnSpacing="10" Padding="0,3">
+                        <!-- 行高与内边距 2026-12-05 调大：原来 0,3 两行文字贴在一起，看着挤。 -->
+                        <Grid ColumnSpacing="12" Padding="0,7">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -61,6 +62,10 @@
                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                     VerticalAlignment="Center">
                                 <Grid>
+                                    <!-- 软件结果优先显示真图标；没有缓存时回退首字母。 -->
+                                    <Image Source="{Binding AppIcon}" Width="20" Height="20"
+                                           Stretch="Uniform"
+                                           Visibility="{Binding AppIconVisibility}" />
                                     <TextBlock Text="{Binding IconLetter}" FontSize="13" FontWeight="SemiBold"
                                                Visibility="{Binding LetterVisibility}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -71,7 +76,7 @@
                                 </Grid>
                             </Border>
 
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Title}" FontSize="14"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding Subtitle}" FontSize="12" Opacity="0.7"

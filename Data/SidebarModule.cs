@@ -152,7 +152,7 @@ public static class SidebarModules
         new() { Id = "subject-function", Name = "函数图像", ShortName = "函数", LongName = "函数图像", Glyph = "\uE9D2", Kind = SidebarModuleKinds.Window, WindowTool = "function-plot", Note = "在独立窗口中打开函数图像，不必打开主界面" },
 
         // 2026-11-21：写作与分享都做成独立窗口，侧边栏点一下直接进，不经过主界面。
-        new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Markdown.MarkdownWindow), Note = "独立窗口打开 Markdown 写作，可导入文件，写完用沉浸模式全屏展示" },
+        new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Markdown.MarkdownStudioWindow), Note = "独立窗口打开 Markdown 工作台，编辑与预览分档切换，可导出 HTML 与 PDF" },
         new() { Id = "tool-qrcode", Name = "二维码分享", ShortName = "二维码", LongName = "二维码分享", Glyph = "\uE72D", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Share.QrShareWindow), Note = "独立窗口把链接或文件生成二维码，手机扫码即可打开或下载" },
 
         // 2026-11-20 暂时隐藏：方程求解与化学方程式配平不在侧边栏提供入口，页面与 ToolCatalog 定义保留。

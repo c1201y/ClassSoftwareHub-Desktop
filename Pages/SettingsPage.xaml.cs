@@ -242,6 +242,13 @@ public sealed partial class SettingsPage : Page
 
         ChannelCombo.SelectedIndex = UpdateChannels.Parse(s.UpdateChannel) == UpdateChannel.Insider ? 1 : 0;
         AutoCheckSwitch.IsOn = s.AutoCheckUpdate;
+        AutoDownloadSwitch.IsOn = s.AutoDownloadUpdate;
+        InstallModeCombo.SelectedIndex = UpdateInstallModes.Parse(s.UpdateInstallMode) switch
+        {
+            UpdateInstallModes.AfterDownload => 1,
+            UpdateInstallModes.OnNextLaunch => 2,
+            _ => 0,
+        };
         
         KeepCombo.SelectedIndex = Math.Clamp(s.InstallerKeepCount, 1, 10) - 1;
         
@@ -463,6 +470,7 @@ public sealed partial class SettingsPage : Page
     {
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "重启资源管理器",
             Content = "菜单样式已切换，重启资源管理器后生效。桌面会闪一下，正在打开的文件夹窗口会被关闭。",
@@ -669,6 +677,22 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         App.Settings.Current.AutoCheckUpdate = AutoCheckSwitch.IsOn;
+        App.Settings.Save();
+    }
+
+    private void AutoDownloadSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Settings.Current.AutoDownloadUpdate = AutoDownloadSwitch.IsOn;
+        App.Settings.Save();
+    }
+
+    private void InstallModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (InstallModeCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+
+        App.Settings.Current.UpdateInstallMode = UpdateInstallModes.Parse(tag);
         App.Settings.Save();
     }
 
@@ -1294,6 +1318,7 @@ public sealed partial class SettingsPage : Page
 
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "自定义导航栏",
             Content = scroller,

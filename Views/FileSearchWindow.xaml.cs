@@ -44,15 +44,23 @@ public sealed partial class FileSearchWindow : Window
     private const int WidthDip = 720;
 
     /// <summary>
-    /// 收起态高度的初值 = 上下留白 12+12 + 默认输入框约 32；
+    /// 收起态高度的初值 = 上下留白 10+10 + 默认输入框约 32；
     /// 实际以显示后量到的行高为准（<see cref="AlignCompactHeight"/>），别把这里当精确值。
     /// </summary>
-    private const int CompactHeightDip = 56;
+    private const int CompactHeightDip = 52;
 
     private const int ExpandedHeightDip = 480;
 
-    /// <summary>搜索框圆角半径 = 默认输入框高度的一半；外框跟着用同一个半径。</summary>
+    /// <summary>搜索框圆角半径 = 默认输入框高度的一半。</summary>
     private const int PillRadiusDip = 16;
+
+    /// <summary>
+    /// 搜索框到窗口四边的留白（2026-12-05 统一成 10）。
+    /// 外框圆角 = 搜索框圆角 + 留白，这样矮形态下窗口与搜索框才是同心圆。
+    /// </summary>
+    private const int FrameGapDip = 10;
+
+    private const int FrameRadiusDip = PillRadiusDip + FrameGapDip;
 
     /// <summary>撑高 / 缩回的时长。200ms 够看出动画，又不至于让人等。</summary>
     private const int LayoutAnimationMs = 200;
@@ -156,7 +164,9 @@ public sealed partial class FileSearchWindow : Window
             }
 
             ThemeHost.Apply(Root);
-            BackdropHost.Apply(this, Root, App.Settings.Current.Backdrop);
+            // 2026-12-05 Nick：这个窗口统一云母 —— 亚克力叠在亮壁纸上文字发糊。
+            // Win10 没有云母，BackdropHost 内部自动退亚克力，不是这里的分支。
+            BackdropHost.Apply(this, Root, "mica");
 
             // ⚠️ 必须在显示之前调一次，显示之后系统会照主题再刷一遍框架。
             //    rounded:false —— 外框圆角由窗口区域按搜索框的半径来裁（DWM 只给 8px，不够），
@@ -181,7 +191,7 @@ public sealed partial class FileSearchWindow : Window
 
             _widthPx = Math.Min((int)Math.Round(WidthDip * scale), Math.Max(320, work.Width - 40));
             _compactPx = Math.Min((int)Math.Round(CompactHeightDip * scale), Math.Max(48, work.Height - 80));
-            _radiusPx = (int)Math.Round(PillRadiusDip * scale);
+            _radiusPx = (int)Math.Round(FrameRadiusDip * scale);
 
             // 顶边固定、只往下长 ⇒ 顶边按展开态居中，展开后整块落在屏幕正中；收起时搜索框略偏上
             var marginY = (int)Math.Round(24 * scale);
@@ -274,7 +284,7 @@ public sealed partial class FileSearchWindow : Window
         var headerDip = HeaderBar.ActualHeight;
         if (headerDip < 8) return;
 
-        var scaled = (int)Math.Round((headerDip + 24) * Scale());
+        var scaled = (int)Math.Round((headerDip + FrameGapDip * 2) * Scale());
         if (Math.Abs(scaled - _compactPx) <= 1) return;
 
         _compactPx = scaled;

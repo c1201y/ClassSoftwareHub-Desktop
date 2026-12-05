@@ -26,3 +26,8 @@ desktop.ini
 
 ## AI 协作工具的工作目录（本地备份等，不入库）
 .workbuddy/
+
+## 发版过程产物（不入库）
+.workbuddy.zip
+DV1.2.3-NOTES.md
+RELEASE-dv1.2.3-Insider1.1.md

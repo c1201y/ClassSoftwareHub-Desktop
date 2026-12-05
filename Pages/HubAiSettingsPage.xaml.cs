@@ -86,6 +86,7 @@ public sealed partial class HubAiSettingsPage : Page
         // ⛔ 导航栏的 Hub AI 项**不受总闸影响**，永远在那儿（Nick 要留作宣传位），文案里别把它算进去。
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             Title = enabled ? "Hub AI 已启用" : "Hub AI 已停用",
             Content = enabled
                 ? "设置已保存。软件下载页的入口会在下次进入时出现，导航栏的 Hub AI 随时可用；"

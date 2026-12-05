@@ -238,6 +238,7 @@ public sealed partial class GhostFilePage : Page
     {
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "确认永久删除",
             Content = $"将永久删除 {count} 个条目。\r\n这些条目不会进回收站，删除后无法恢复。",

@@ -26,6 +26,14 @@ public sealed class ToolDef
     
     public Type? Page { get; init; }
 
+    /// <summary>
+    /// 非空表示这个工具是独立窗口而不是页面（2026-12-05）。
+    /// 窗口型工具不进导航与工具页（<c>NavLayout.Tools</c> 把它们滤掉），入口走侧边栏 / 托盘 / 右键；
+    /// 搜索命中或深链进入时由 <c>ShellPage.NavigateTagCore</c> 打开窗口并恢复原选中项。
+    /// 目前只有 Markdown 工具（工作台）走这条，页面版已停用。
+    /// </summary>
+    public Type? WindowType { get; init; }
+
     
     
     
@@ -248,8 +256,9 @@ public static class ToolCatalog
         {
             Id = "markdown", Name = "Markdown 工具",
             Group = ToolGroup.Utility,
-            Desc = "左侧编辑、右侧实时预览；支持标题、列表、引用、代码块、链接与强调。",
-            Glyph = "\uE70F", Page = typeof(MarkdownToolPage)
+            Desc = "独立窗口写作，编辑与预览分档切换；支持表格、公式、代码高亮与导出。",
+            Glyph = "\uE70F",
+            WindowType = typeof(ClassSoftwareHub.Desktop.Views.Markdown.MarkdownStudioWindow)
         },
         // 2026-11-21 Nick 要求取消：单词默写整块移除（页面文件同时删除）。
     };

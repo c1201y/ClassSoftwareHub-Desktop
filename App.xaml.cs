@@ -976,6 +976,11 @@ public partial class App : Application
         
         SetupTextEditContextMenu();
 
+        // 设置里选了「下次启动时安装」：在创建任何界面之前把待装包装掉（2026-12-05）。
+        // 返回 true = 已安排安装并结束进程，后面不用再建窗口。
+        // ⛔ 首次运行的引导流程里不做 —— 那会儿还没有"下次启动"这回事。
+        if (!_oobePending && Services.Updating.UpdateFlow.TryInstallOnNextLaunch()) return;
+
         
         
         
@@ -991,6 +996,28 @@ public partial class App : Application
             Services.CacheHome.Ensure();
         }
         catch {  }
+
+        // 共享层（2026-12-05）：与 Win7 版共用同一份源码，默认宿主已绑定本仓库的
+        // AppLog / ShellConfig / DeviceFingerprint，不需要初始化。
+        // 1) 设备标识预热丢到后台线程（WinRT 激活要加载 DLL，别顶到首帧）；
+        // 2) 在线心跳是后台行为，失败静默、按指数退避，不影响界面。
+        _ = System.Threading.Tasks.Task.Run(static () => ClassSoftwareHub.Shared.Backend.DeviceIdentity.WarmUp());
+        ClassSoftwareHub.Shared.Backend.PresenceHeartbeat.Start();
+
+        // 共享层的联网后端要建"带鉴权"的客户端，但两个仓库的鉴权类名不同（桌面 AuthHandler、
+        // Win7 ClientAuthHandler），所以由这里用一行装进来。共享层本身不认识任何鉴权类。
+        ClassSoftwareHub.Shared.SharedHost.AuthWrapper =
+            static inner => new Services.License.AuthHandler(inner);
+
+        // 共享层的后台轮询（教室喊话）收到消息要回 UI 线程才能建窗口。
+        // ⛔ 调度器必须**当场抓**再闭包捕获：DispatcherQueue.GetForCurrentThread() 在后台线程
+        //    返回 null，写进委托内部等于永远拿不到。
+        var uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        ClassSoftwareHub.Shared.SharedHost.UiPost = action =>
+        {
+            if (uiQueue is not null && uiQueue.TryEnqueue(() => action())) return;
+            Core.AppLog.Warn("ui", "UI 调度器不可用，本次界面更新已跳过");
+        };
 
         Telemetry = new NoopTelemetryService(Settings);
         Telemetry.Track("app_launch", new Dictionary<string, object?>
@@ -1016,9 +1043,15 @@ public partial class App : Application
 
         
         
-        var startupHidesWindow = Environment.GetCommandLineArgs().Any(a =>
-            a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
-            a.Equals("--palette", StringComparison.OrdinalIgnoreCase));
+        // 自动更新重启回来的这一趟只进托盘，不抢前台（2026-12-05）：
+        // 「下载完成后自动安装」是用户没点任何按钮触发的，装完再把窗口顶到前台就是打扰。
+        // 标记只认一次，用户手动再开应用时恢复正常。
+        var relaunchedToTray = Services.Updating.UpdateFlow.ConsumeTrayRelaunchFlag();
+
+        var startupHidesWindow = relaunchedToTray
+            || Environment.GetCommandLineArgs().Any(a =>
+                a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--palette", StringComparison.OrdinalIgnoreCase));
 
         // 右键菜单进来的这一趟只开对应的独立窗口，主界面不要跟着蹦出来。
         if (_shellTarget is not null) startupHidesWindow = true;

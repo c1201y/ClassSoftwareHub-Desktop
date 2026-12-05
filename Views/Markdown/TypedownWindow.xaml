@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.Markdown.TypedownWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 新版写作窗口（2026-12-05）：编辑器本体是网页（WebTools/typedown），
+         标题栏、命令栏、菜单、文件对话框仍走原生，外壳不自己画。 -->
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="20,0,150,0" Background="Transparent">
+            <TextBlock x:Name="TitleText" Text="Markdown 文档" FontSize="12" Opacity="0.65"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <CommandBar x:Name="Bar" Grid.Row="1"
+                    Background="Transparent"
+                    DefaultLabelPosition="Right"
+                    Padding="12,0"
+                    IsOpen="False">
+            <AppBarButton Click="Open_Click" Label="打开"
+                          ToolTipService.ToolTip="打开"
+                          AutomationProperties.Name="打开">
+                <AppBarButton.Icon>
+                    <SymbolIcon Symbol="OpenFile" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+
+            <AppBarButton Click="Save_Click" Label="保存"
+                          ToolTipService.ToolTip="保存"
+                          AutomationProperties.Name="保存">
+                <AppBarButton.Icon>
+                    <SymbolIcon Symbol="Save" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+
+            <AppBarSeparator />
+
+            <AppBarButton Click="Find_Click" Label="查找"
+                          ToolTipService.ToolTip="查找"
+                          AutomationProperties.Name="查找">
+                <AppBarButton.Icon>
+                    <SymbolIcon Symbol="Find" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+
+            <AppBarSeparator />
+
+            <AppBarButton Label="视图">
+                <AppBarButton.Icon>
+                    <SymbolIcon Symbol="View" />
+                </AppBarButton.Icon>
+                <AppBarButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <ToggleMenuFlyoutItem x:Name="SourceItem" Text="源码模式" Click="SourceMode_Click" />
+                        <ToggleMenuFlyoutItem x:Name="FocusItem" Text="专注模式" Click="FocusMode_Click" />
+                        <ToggleMenuFlyoutItem x:Name="TypewriterItem" Text="打字机模式" Click="Typewriter_Click" />
+                        <MenuFlyoutSeparator />
+                        <ToggleMenuFlyoutItem x:Name="FullScreenItem" Text="全屏" Click="FullScreen_Click" />
+                    </MenuFlyout>
+                </AppBarButton.Flyout>
+            </AppBarButton>
+
+            <CommandBar.SecondaryCommands>
+                <AppBarButton Label="另存为" Click="SaveAs_Click" />
+                <AppBarButton Label="复制纯文本" Click="CopyPlain_Click" />
+                <AppBarSeparator />
+                <AppBarButton Label="导出文本" Click="ExportText_Click" />
+                <AppBarButton Label="导出 HTML" Click="ExportHtml_Click" />
+                <AppBarButton Label="导出 PDF" Click="ExportPdf_Click" />
+                <AppBarSeparator />
+                <AppBarButton Label="用默认程序打开" Click="OpenExternal_Click" />
+            </CommandBar.SecondaryCommands>
+        </CommandBar>
+
+        <Grid x:Name="FindBar" Grid.Row="2" ColumnSpacing="8" Margin="12,0,12,6" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="FindBox" PlaceholderText="查找" KeyDown="FindBox_KeyDown" />
+            <TextBox x:Name="ReplaceBox" Grid.Column="1" PlaceholderText="替换为" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                <Button Content="上一个" Click="FindPrev_Click" />
+                <Button Content="下一个" Click="FindNext_Click" />
+                <Button Content="替换" Click="Replace_Click" />
+                <Button Content="全部替换" Click="ReplaceAll_Click" />
+                <Button Content="关闭" Click="FindClose_Click" />
+            </StackPanel>
+        </Grid>
+
+        <Grid x:Name="Host" Grid.Row="3" />
+
+        <Grid Grid.Row="4" ColumnSpacing="12" Margin="12,4,12,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="FileStatusText" FontSize="11.5" Opacity="0.55"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="未命名" />
+
+            <TextBlock x:Name="StatusText" Grid.Column="1" FontSize="11.5" Opacity="0.5"
+                       VerticalAlignment="Center" Text="0 行 · 0 字" />
+        </Grid>
+
+        <!-- 导出 PDF 用的一次性渲染宿主，平时不占位、不参与命中测试。 -->
+        <Grid x:Name="PdfHost" Grid.Row="3" Width="0" Height="0" Opacity="0"
+              IsHitTestVisible="False"
+              HorizontalAlignment="Left" VerticalAlignment="Top" />
+    </Grid>
+</Window>

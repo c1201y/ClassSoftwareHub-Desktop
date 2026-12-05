@@ -290,7 +290,8 @@ public sealed partial class DocLibraryPage : Page
     /// 这里先归到顶层章，再按原 chapter 分小节；同一层内按标题开头的编号自然排序，
     /// 让 0.9 排在 0.12 前面（字符串比较会把 0.12 排前面）。
     /// </summary>
-    private static List<DocNavItem> BuildGroups(IReadOnlyList<DocArticle> articles)
+    /// <summary>章 → 小节 → 文章的分组。文章页左侧列表也用它，保证两处顺序一致。</summary>
+    internal static List<DocNavItem> BuildGroups(IReadOnlyList<DocArticle> articles)
     {
         // 顶层章名以数据里出现过的为准（「第一章：开始接手一台设备」这类带副标题的写法比默认名好看）
         var explicitNames = new Dictionary<int, string>();

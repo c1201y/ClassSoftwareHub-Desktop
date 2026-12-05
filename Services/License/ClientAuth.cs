@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Shared.Backend;
 
 namespace ClassSoftwareHub.Desktop.Services.License;
 
@@ -64,6 +65,13 @@ public static class ClientAuth
             Set(request, "X-CSH-Build", BuildIdentity.BuildId);
             Set(request, "X-CSH-Device", DeviceFingerprint.Value);
             Set(request, "X-CSH-Ver", ShellConfig.ShellVersion);
+
+            // 硬件锚定标识（2026-12-05，与 Win7 版同一套算法、同一个头名）。
+            // 服务端优先用它判信誉与封禁，缺失时自动退回上面的历史设备码 ——
+            // 所以这里取不到值就不发，不能发空串。
+            var hardwareId = DeviceIdentity.Value;
+            if (hardwareId.Length > 0)
+                Set(request, "X-CSH-Did", hardwareId);
 
             if (BuildIdentity.Signature.Length > 0)
                 Set(request, "X-CSH-Sig", BuildIdentity.Signature);

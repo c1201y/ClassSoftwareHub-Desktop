@@ -32,17 +32,18 @@ namespace ClassSoftwareHub.Desktop.Pages.Tools;
 /// </summary>
 public sealed partial class MarkdownToolPage : Page
 {
+    /// <summary>
+    /// 只有两档（2026-12-05）：编辑与预览互斥。⛔ 别再引入「分栏」——
+    /// 分栏等于要求预览随每次输入重排，既拖输入延迟，也会打断插入符节奏。
+    /// </summary>
     private enum ViewMode
     {
-        Split,
-        EditOnly,
-        PreviewOnly,
+        Edit,
+        Preview,
     }
 
     private const string DefaultFontFamily = "微软雅黑";
     private const double DefaultFontSize = 15;
-    private const double SplitterWidth = 14;
-    private const double MinPaneWidth = 220;
 
     // ⛔ 段落行距不要写进文档格式（2026-11-29）。
     // 原来用 LineSpacingRule.Multiple + 1.0 —— 口径上就是单倍，但 RichEdit 走 Multiple 分支时
@@ -79,15 +80,13 @@ public sealed partial class MarkdownToolPage : Page
     // 2026-11-28 三个崩溃样本都是这条路径，所有落笔入口都要先看这个标志与 IsLoaded。
     private bool _torn;
     private string? _renderedText;
-    private ViewMode _viewMode = ViewMode.Split;
+    private ViewMode _viewMode = ViewMode.Edit;
 
     private string _fontFamily = DefaultFontFamily;
     private double _fontSize = DefaultFontSize;
     private bool _typographyReady;
 
     private string _savedText = "";
-    private double _splitRatio = 0.5;
-    private bool _splitDragging;
 
     /// <summary>右键菜单带过来的文件，页面导航后自动打开。</summary>
     public static string? PendingImport { get; set; }
@@ -213,6 +212,7 @@ public sealed partial class MarkdownToolPage : Page
 
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "保存更改？",
             Content = $"「{DocumentName}」还有未保存的更改。",
@@ -414,6 +414,14 @@ public sealed partial class MarkdownToolPage : Page
     // ── 打开与保存 ──────────────────────────────────────────────
 
     private async void Open_Click(object sender, RoutedEventArgs e) => await PickOpenAsync();
+
+    /// <summary>把当前内容带到新版编辑器窗口（2026-12-05）。旧窗口保留不动，新窗口出问题时仍有一条退路。</summary>
+    private void OpenTypedown_Click(object sender, RoutedEventArgs e)
+        => Views.Markdown.TypedownWindow.Show(EditorText, _filePath);
+
+    /// <summary>把当前内容带到工作台（原生编辑 + 网页预览），2026-12-05 重写版。</summary>
+    private void OpenStudio_Click(object sender, RoutedEventArgs e)
+        => Views.Markdown.MarkdownStudioWindow.Show(EditorText, _filePath);
 
     private async Task PickOpenAsync()
     {
@@ -929,108 +937,32 @@ public sealed partial class MarkdownToolPage : Page
     private void ViewModeItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string tag }) return;
-        if (!Enum.TryParse<ViewMode>(tag, out var mode)) return;
 
-        _viewMode = mode;
+        _viewMode = tag == "Preview" ? ViewMode.Preview : ViewMode.Edit;
         ApplyViewMode();
 
-        // 切完视图把焦点还回写作面，否则要再点一下编辑区才能接着打字。
-        if (mode != ViewMode.PreviewOnly) EditorBox?.Focus(FocusState.Programmatic);
+        if (_viewMode == ViewMode.Preview)
+        {
+            // 编辑视图下 Render 是直接返回的，正文可能还是旧的，切过来补一次。
+            Render();
+            return;
+        }
+
+        // 切回编辑把焦点还回写作面，否则要再点一下编辑区才能接着打字。
+        EditorBox?.Focus(FocusState.Programmatic);
     }
 
     private void ApplyViewMode()
     {
-        switch (_viewMode)
-        {
-            case ViewMode.EditOnly:
-                EditorColumn.Width = new GridLength(1, GridUnitType.Star);
-                PreviewColumn.Width = new GridLength(0);
-                SplitterColumn.Width = new GridLength(0);
-                Splitter.Visibility = Visibility.Collapsed;
-                EditorPane.Visibility = Visibility.Visible;
-                PreviewPane.Visibility = Visibility.Collapsed;
-                break;
+        var preview = _viewMode == ViewMode.Preview;
 
-            case ViewMode.PreviewOnly:
-                EditorColumn.Width = new GridLength(0);
-                PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
-                SplitterColumn.Width = new GridLength(0);
-                Splitter.Visibility = Visibility.Collapsed;
-                EditorPane.Visibility = Visibility.Collapsed;
-                PreviewPane.Visibility = Visibility.Visible;
-                break;
+        EditorColumn.Width = new GridLength(preview ? 0 : 1, GridUnitType.Star);
+        PreviewColumn.Width = new GridLength(preview ? 1 : 0, GridUnitType.Star);
+        EditorPane.Visibility = preview ? Visibility.Collapsed : Visibility.Visible;
+        PreviewPane.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
 
-            default:
-                EditorColumn.Width = new GridLength(_splitRatio, GridUnitType.Star);
-                PreviewColumn.Width = new GridLength(1 - _splitRatio, GridUnitType.Star);
-                SplitterColumn.Width = new GridLength(SplitterWidth);
-                Splitter.Visibility = Visibility.Visible;
-                EditorPane.Visibility = Visibility.Visible;
-                PreviewPane.Visibility = Visibility.Visible;
-                break;
-        }
-
-        SplitViewItem.IsChecked = _viewMode == ViewMode.Split;
-        EditViewItem.IsChecked = _viewMode == ViewMode.EditOnly;
-        PreviewViewItem.IsChecked = _viewMode == ViewMode.PreviewOnly;
-    }
-
-    private void ResetSplit_Click(object sender, RoutedEventArgs e)
-    {
-        _splitRatio = 0.5;
-        _viewMode = ViewMode.Split;
-        ApplyViewMode();
-        Flash("已恢复默认分栏。");
-    }
-
-    private void Splitter_PointerEntered(object sender, PointerRoutedEventArgs e)
-        => SplitterLine.Background = Services.ThemeBrush.Get(this, "AccentFillColorDefaultBrush");
-
-    private void Splitter_PointerExited(object sender, PointerRoutedEventArgs e)
-        => SplitterLine.Background = Services.ThemeBrush.Get(this, "ControlStrokeColorDefaultBrush");
-
-    private void Splitter_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (_viewMode != ViewMode.Split) return;
-
-        _splitDragging = Splitter.CapturePointer(e.Pointer);
-        e.Handled = true;
-    }
-
-    private void Splitter_PointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_splitDragging) return;
-
-        var total = ContentGrid.ActualWidth - SplitterColumn.ActualWidth;
-        if (total <= MinPaneWidth * 2) return;
-
-        var editorWidth = e.GetCurrentPoint(ContentGrid).Position.X - SplitterColumn.ActualWidth / 2;
-        editorWidth = Math.Clamp(editorWidth, MinPaneWidth, total - MinPaneWidth);
-
-        EditorColumn.Width = new GridLength(editorWidth, GridUnitType.Pixel);
-        PreviewColumn.Width = new GridLength(total - editorWidth, GridUnitType.Pixel);
-        e.Handled = true;
-    }
-
-    private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
-        => FinishSplitDrag(e.Pointer);
-
-    private void Splitter_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
-        => FinishSplitDrag(null);
-
-    /// <summary>拖完把像素宽折算成比例，窗口缩放时两栏还能按同一比例跟着变。</summary>
-    private void FinishSplitDrag(Pointer? pointer)
-    {
-        if (!_splitDragging) return;
-        _splitDragging = false;
-
-        if (pointer is not null) Splitter.ReleasePointerCapture(pointer);
-
-        var total = EditorColumn.ActualWidth + PreviewColumn.ActualWidth;
-        if (total > 0)
-            _splitRatio = Math.Clamp(EditorColumn.ActualWidth / total, 0.2, 0.8);
-
-        ApplyViewMode();
+        EditViewItem.IsChecked = !preview;
+        PreviewViewItem.IsChecked = preview;
     }
 
     private void EditorBox_TextChanged(object sender, RoutedEventArgs e)
@@ -1074,6 +1006,9 @@ public sealed partial class MarkdownToolPage : Page
     private void Render()
     {
         if (Preview is null || EditorBox is null || _torn) return;
+
+        // 编辑视图下不解析、不建控件树 —— 输入路径上不该有渲染这回事（2026-12-05）。
+        if (_viewMode != ViewMode.Preview) return;
 
         var text = EditorText;
         if (string.Equals(text, _renderedText, StringComparison.Ordinal)) return;

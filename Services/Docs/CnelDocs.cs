@@ -51,8 +51,11 @@ public static class CnelDocs
     /// CNEL 下发的公共只读密钥（2026-11-28）。它随安装包一起分发给所有用户，
     /// 因此按"公开值"对待：只读、有配额、⛔ 不写进日志、不显示在界面上。
     /// </summary>
+    // 2026-12-05 换新密钥。
+    // ⚠️ 明文常量会被解包提取 —— 这是客户端直连第三方接口的代价。
+    //    长期应改成后端代理（客户端不持有密钥），这条记在 AGENTS 的待办里。
     private const string ApiKey =
-        "cnel_live_1635e4f324ac2958de41c7e4.-DX1FTnQI1buM_4vzCW5GdazKJxeBcO4DWMSVnER3E8.8e558a3b";
+        "cnel_live_2114a2663b543afae427574c.2-nWFCQbpJbdqZ0uf0nRbeQHKgzDVOeJIv8qC0TFcJQ.efb09875";
 
     private static readonly HttpClient Http = CreateClient();
 

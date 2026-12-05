@@ -360,6 +360,7 @@ public sealed partial class AboutAmbientWindow : Window
 
             var dialog = new ContentDialog
             {
+                RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                 XamlRoot = Root.XamlRoot,
                 Title = "ClassSoftwareHub",
                 Content = text,

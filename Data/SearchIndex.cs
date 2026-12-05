@@ -59,11 +59,18 @@ public sealed class SearchHit
     
     public string IconLetter => Kind == SearchHitKind.App ? FirstLetter(Title) : "";
 
+    /// <summary>本机已缓存的应用图标；没有缓存时模板回退到首字母（2026-12-05）。</summary>
+    public Microsoft.UI.Xaml.Media.ImageSource? AppIcon { get; init; }
+
+    public Visibility AppIconVisibility =>
+        AppIcon is not null ? Visibility.Visible : Visibility.Collapsed;
+
     public Visibility GlyphVisibility =>
         Kind == SearchHitKind.App ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>只有「软件 + 没有缓存图标」才显示首字母，否则会和真图标叠在一起。</summary>
     public Visibility LetterVisibility =>
-        Kind == SearchHitKind.App ? Visibility.Visible : Visibility.Collapsed;
+        Kind == SearchHitKind.App && AppIcon is null ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility SubtitleVisibility =>
         Subtitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -149,14 +156,21 @@ public static class SearchIndex
         return byName.Concat(byIntro).Take(limit).ToList();
     }
 
-    private static SearchHit AppHit(SoftwareApp app, bool byName) => new()
+    private static SearchHit AppHit(SoftwareApp app, bool byName)
     {
-        Kind = SearchHitKind.App,
-        Key = app.Id,
-        Title = app.Name,
-        Subtitle = Clip(app.Tagline.Length > 0 ? app.Tagline : app.Description),
-        MatchedName = byName,
-    };
+        // 图标只取本机已缓存的那份（列表是同步构建的，不在这里发起下载）。
+        Services.AppIconCache.TryGet(app.Icon, out var icon, out _);
+
+        return new SearchHit
+        {
+            Kind = SearchHitKind.App,
+            Key = app.Id,
+            Title = app.Name,
+            Subtitle = Clip(app.Tagline.Length > 0 ? app.Tagline : app.Description),
+            MatchedName = byName,
+            AppIcon = icon,
+        };
+    }
 
     
 

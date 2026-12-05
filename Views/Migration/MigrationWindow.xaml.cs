@@ -155,6 +155,7 @@ public sealed partial class MigrationWindow : Window
 
             var dialog = new ContentDialog
             {
+                RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                 XamlRoot = Root.XamlRoot,
                 Title = "确认导入设置",
                 Content = "将用导入包覆盖上面列出的设置。窗口位置、截图目录、下载目录等本机字段不会导入。",

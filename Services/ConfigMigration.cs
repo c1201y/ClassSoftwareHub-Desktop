@@ -159,6 +159,8 @@ public static class ConfigMigration
             "CloseToTray" => "关闭到托盘",
             "GithubDownloadRoute" => "下载线路",
             "AutoCheckUpdate" => "自动检查更新",
+            "AutoDownloadUpdate" => "自动下载更新",
+            "UpdateInstallMode" => "安装时机",
             "CacheKeepCount" => "更新包保留数量",
             "HubAiEnabled" => "Hub AI",
             "UserDisplayName" => "显示名称",

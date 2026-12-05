@@ -68,11 +68,10 @@ public sealed partial class FreeViewWindow : Window
     private const double ToolbarRiseFrom = 56;
 
     /// <summary>
-    /// 退出：先把画面推回 1:1、无偏移（正好铺满整屏，像屏幕本身），再整体渐暗。
-    /// 340 + 260 两段，加起来 600ms，比入场短一点 —— 退出要干脆。
+    /// 退出：把画面推回 1:1、无偏移（正好铺满整屏，像屏幕本身），到位即关。
+    /// 2026-12-05 Nick：去掉 260ms 的整体渐暗，用户嫌淡化拖沓；现在只有 340ms 这一段。
     /// </summary>
     private const int ExitFitMs = 340;
-    private const int ExitFadeMs = 260;
 
     private static FreeViewWindow? _instance;
     private static bool _starting;
@@ -549,7 +548,19 @@ public sealed partial class FreeViewWindow : Window
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
         {
             _touches[e.Pointer.PointerId] = cp.Position;
-            if (_touches.Count == 2) BeginPinch();
+
+            if (_touches.Count == 2)
+            {
+                BeginPinch();
+            }
+            else if (_touches.Count == 1)
+            {
+                // 单指拖动（2026-12-05）：第二根手指落下时转捏合。
+                StopGlide();
+                _dragPointer = e.Pointer.PointerId;
+                _lastPoint = cp.Position;
+            }
+
             try { Viewport.CapturePointer(e.Pointer); } catch { }
             e.Handled = true;
             return;
@@ -587,7 +598,24 @@ public sealed partial class FreeViewWindow : Window
         if (_touches.ContainsKey(e.Pointer.PointerId))
         {
             _touches[e.Pointer.PointerId] = pos;
-            if (_touches.Count == 2) ApplyPinch();
+
+            if (_touches.Count >= 2)
+            {
+                ApplyPinch();
+                return;
+            }
+
+            // 单指平移（2026-12-05：双指拖动改单指）
+            if (_dragPointer != e.Pointer.PointerId) return;
+
+            StopGlide();
+            _tx += pos.X - _lastPoint.X;
+            _ty += pos.Y - _lastPoint.Y;
+            _goalTx = _tx;
+            _goalTy = _ty;
+            _lastPoint = pos;
+
+            ApplyTransform();
             return;
         }
 
@@ -710,8 +738,8 @@ public sealed partial class FreeViewWindow : Window
     // ── 退出 ─────────────────────────────────────────────────
 
     /// <summary>
-    /// 退出动画：先把画面推回 1:1、无偏移 —— 正好铺满整屏，看起来就是"屏幕本身"，
-    /// 再从外到里整体渐暗，然后才真正关窗。
+    /// 退出动画：把画面推回 1:1、无偏移 —— 正好铺满整屏，看起来就是"屏幕本身"，到位即关。
+    /// 2026-12-05 Nick：去掉后面的整体渐暗，用户嫌淡化拖沓；只留放大这一段。
     /// ⛔ Esc / 右上角 / 工具栏 / 右键 四个入口都走这里，别直接 Close()，否则会跳掉动画。
     /// </summary>
     private void StartExit()
@@ -744,7 +772,7 @@ public sealed partial class FreeViewWindow : Window
 
         var ms = Environment.TickCount64 - _exitStartMs;
 
-        // ① 推回 1:1：缩放从当前值线性靠到 1，平移同步归零，缓出
+        // 推回 1:1：缩放从当前值靠到 1，平移同步归零，缓出
         var k1 = Math.Clamp(ms / (double)ExitFitMs, 0, 1);
         var eased = 1 - Math.Pow(1 - k1, 3);
 
@@ -758,14 +786,9 @@ public sealed partial class FreeViewWindow : Window
         ToolBar.Opacity = 1 - barFade;
         ToolBarShift.Y = ToolbarRiseFrom * 0.4 * barFade;
 
-        // ② 到位之后整体渐暗
         if (ms < ExitFitMs) return;
 
-        var k2 = Math.Clamp((ms - ExitFitMs) / (double)ExitFadeMs, 0, 1);
-        Root.Opacity = 1 - k2;
-
-        if (k2 < 1) return;
-
+        // 到位即关，不做整体渐暗。
         StopExit();
         Close();
     }

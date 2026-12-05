@@ -206,6 +206,7 @@ public sealed partial class AboutPage : Page
 
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "ClassSoftwareHub",
             Content = card,

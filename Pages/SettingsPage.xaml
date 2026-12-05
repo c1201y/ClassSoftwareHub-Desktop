@@ -683,6 +683,28 @@
                                       Toggled="AutoCheckSwitch_Toggled" />
                     </controls:SettingsCard>
 
+                    <controls:SettingsCard Header="自动下载更新"
+                                           Description="发现新版本后在后台下载，不弹询问窗。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE896;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="AutoDownloadSwitch" OnContent="开" OffContent="关" MinWidth="0"
+                                      Toggled="AutoDownloadSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="安装时机"
+                                           Description="选自动安装时，安装过程不显示窗口。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7B8;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="InstallModeCombo" MinWidth="200"
+                                  SelectionChanged="InstallModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="手动安装" Tag="manual" />
+                            <ComboBoxItem Content="下载完成后自动安装" Tag="after-download" />
+                            <ComboBoxItem Content="下次启动时安装" Tag="on-next-launch" />
+                        </ComboBox>
+                    </controls:SettingsCard>
+
                     
 
 

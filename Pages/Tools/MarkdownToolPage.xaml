@@ -103,12 +103,12 @@
                     <FontIcon Glyph="&#xE890;" />
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
+                    <!-- 视图只有两档（2026-12-05）：编辑与预览互斥，分栏已取消。
+                         分栏要求预览随每次输入重排，是输入延迟与插入符被打断的来源。 -->
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                        <RadioMenuFlyoutItem x:Name="SplitViewItem" Text="分栏" Tag="Split"
-                                             GroupName="MarkdownView" Click="ViewModeItem_Click" />
-                        <RadioMenuFlyoutItem x:Name="EditViewItem" Text="仅编辑" Tag="EditOnly"
-                                             GroupName="MarkdownView" Click="ViewModeItem_Click" />
-                        <RadioMenuFlyoutItem x:Name="PreviewViewItem" Text="仅预览" Tag="PreviewOnly"
+                        <RadioMenuFlyoutItem x:Name="EditViewItem" Text="编辑" Tag="Edit"
+                                             GroupName="MarkdownView" Click="ViewModeItem_Click" IsChecked="True" />
+                        <RadioMenuFlyoutItem x:Name="PreviewViewItem" Text="预览" Tag="Preview"
                                              GroupName="MarkdownView" Click="ViewModeItem_Click" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
@@ -125,11 +125,13 @@
             <CommandBar.SecondaryCommands>
                 <AppBarButton Label="另存为" Click="SaveAs_Click" />
                 <AppBarButton Label="复制纯文本" Click="CopyPlain_Click" />
-                <AppBarButton Label="恢复默认分栏" Click="ResetSplit_Click" />
                 <AppBarSeparator />
                 <AppBarButton Label="导出文本" Click="ExportText_Click" />
                 <AppBarButton Label="导出 HTML" Click="ExportHtml_Click" />
                 <AppBarButton Label="导出 PDF" Click="ExportPdf_Click" />
+                <AppBarSeparator />
+                <AppBarButton Label="工作台" Click="OpenStudio_Click" />
+                <AppBarButton Label="新版编辑器" Click="OpenTypedown_Click" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
 
@@ -163,11 +165,12 @@
         <Grid x:Name="ContentGrid" ColumnSpacing="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="EditorColumn" Width="1*" />
-                <ColumnDefinition x:Name="SplitterColumn" Width="14" />
-                <ColumnDefinition x:Name="PreviewColumn" Width="1*" />
+                <ColumnDefinition x:Name="PreviewColumn" Width="0" />
             </Grid.ColumnDefinitions>
 
-            <local:MarkdownEditorPane x:Name="EditorPane" Grid.Column="0">
+            <!-- ⛔ 别换回 local:MarkdownEditorPane（2026-12-05）。那个派生 Grid 把整栏锁成 I 形光标，
+                 与 RichEditBox 在滚动条 / 边缘处的光标互相争夺，同一位置会反复闪。光标交给控件自己管。 -->
+            <Grid x:Name="EditorPane" Grid.Column="0">
                 <Grid.Resources>
                     <!-- 写作面不要输入框的底与边：让正文直接落在上面这张纸上，看起来像文档而不是表单。 -->
                     <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
@@ -196,25 +199,11 @@
                              SelectionChanged="EditorBox_SelectionChanged"
                              KeyDown="EditorBox_KeyDown"
                              Paste="EditorBox_Paste"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.VerticalScrollBarVisibility="Visible"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-            </local:MarkdownEditorPane>
+            </Grid>
 
-            <local:MarkdownSplitter x:Name="Splitter" Grid.Column="1"
-                                    Background="Transparent"
-                                    AutomationProperties.AutomationId="Splitter"
-                                    PointerEntered="Splitter_PointerEntered"
-                                    PointerExited="Splitter_PointerExited"
-                                    PointerPressed="Splitter_PointerPressed"
-                                    PointerMoved="Splitter_PointerMoved"
-                                    PointerReleased="Splitter_PointerReleased"
-                                    PointerCaptureLost="Splitter_PointerCaptureLost">
-                <Border x:Name="SplitterLine" Width="3" CornerRadius="1.5"
-                        HorizontalAlignment="Center"
-                        Background="{ThemeResource ControlStrokeColorDefaultBrush}" />
-            </local:MarkdownSplitter>
-
-            <Grid x:Name="PreviewPane" Grid.Column="2">
+            <Grid x:Name="PreviewPane" Grid.Column="1" Visibility="Collapsed">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
                               Padding="0,4,0,0">

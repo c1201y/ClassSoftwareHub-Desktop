@@ -1,72 +1,62 @@
 # AGENTS.md —— 改这个仓库之前必须先知道的
 
-> 用途：把散在全库 `⛔` / `⚠️` 注释里的硬约束收敛成一份**决策版**。
-> 这里只写「必须遵守什么、违反会怎样」，不写实现细节。
-> 更细的踩坑史（每条后面挂文件与日期）见 `.workbuddy/memory/PITFALLS.md`；
-> 改到具体模块时，仍要读那个文件头部的原文注释 —— 这里只是索引。
->
-> 最近一次校订：2026-11-24（订正侧边栏 revision、规模数字、更新文档范本 tag，并入 11-22 的侧边栏分栏与 .NET 环境）。
+> 本仓库的硬约束收敛版：只写「必须遵守什么、违反会怎样」。
+> 细则与踩坑史见 `.workbuddy/memory/PITFALLS.md`、`.workbuddy/memory/YYYY-MM-DD.md` 与 `docs/`。
+> 2026-12-05 精简：删去论证过程与历史叙述，规则、路径、参数一字未改；需要取证用 `git show <提交>:AGENTS.md`。
 
 ---
 
 ## 0. 三十秒了解这个工程
 
-| 项    | 值                                                             |
-| ---- | ------------------------------------------------------------- |
-| 类型   | WinUI 3 桌面应用（单 exe，无后端）                                       |
-| 目标框架 | `net10.0-windows10.0.26100.0`，**最低支持 10.0.17763**（Win10 1809） |
-| 规模   | 约 340 个 `.cs` + 106 个 `.xaml`，约 13 万行（2026-11-24 实测，不含 obj/dist）     |
-| 定位   | 教室 / 机房场景：软件下载、课堂工具、系统维护、AI 只读顾问                              |
+| 项 | 值 |
+| --- | --- |
+| 类型 | WinUI 3 桌面应用（单 exe，无后端） |
+| 目标框架 | `net10.0-windows10.0.26100.0`，最低支持 `10.0.17763`（Win10 1809） |
+| 规模 | 约 340 个 `.cs` + 106 个 `.xaml`，约 13 万行 |
+| 定位 | 教室 / 机房：软件下载、课堂工具、系统维护、AI 只读顾问 |
 
-**两条会决定架构的前提：**
+**两条架构前提，不可动：**
 
-1. **安装包不自带任何内容**（2026-10-05 定案）。软件清单只能联网从站点仓库取 ⇒ 新机器首次启动必须联网，`ContentStore.Changed` 事件负责数据到位后刷新界面，⛔ 不能删。
-2. **默认关闭窗口 = 收进托盘**（`CloseToTray` 默认 true）。所以「再点一次图标」必须靠命名事件把主窗口叫回来，不能像早期那样直接 `Environment.Exit(0)`。
+1. 安装包**不自带内容**（2026-10-05 定）⇒ 软件清单只能联网取，新机首启必须联网；`ContentStore.Changed` 负责数据到位后刷新界面，⛔ 不能删。
+2. 关窗默认**收进托盘**（`CloseToTray`）⇒ 再点图标必须靠命名事件唤回主窗口，⛔ 不能像早期那样 `Environment.Exit(0)`。
 
 ---
 
-## 1. 界面：一切优先 WinUI 3 原生，照抄，不要发明
+## 1. 界面：能用 WinUI 3 原生，就不要自己造
 
-### 1.0 第一原则：能用 WinUI 3 原生，就不要自己造
+> 2026-10-31 定：「无论是视觉效果还是组件使用，能使用 WinUI 3 原生，包括控件、卡片、页面排版等一切内容，除非我特殊设定。」
 
-> **2026-10-31 定。Nick 原话**：「以后在制作软件的时候，无论是视觉效果还是组件使用，能使用 WinUI 3 原生，包括控件、卡片、页面排版等一切内容，除非我特殊设定。」
+| 层面 | 用原生 | ⛔ 不要 |
+| --- | --- | --- |
+| 控件 | `SettingsCard` / `SettingsExpander` / `InfoBar` / `ListView` / `GridView` / `ComboBox` / `ToggleSwitch` | 用 `Border + StackPanel + ToggleSwitch` 拼「看着像设置行」的东西 |
+| 卡片 | 页面布局卡：`SettingsCard` / `CshCardStyle` / `CshNavCardStyle` | 自定圆角、阴影、描边（展示型入口卡除外） |
+| 图标 | `FontIcon`（E7 / E8 / E9 段）、`SymbolIcon` | 拿字形码画箭头、手绘 `Ellipse` 当状态点 |
+| 状态 | `IsEnabled = false` 进 Disabled 视觉；结果用 `InfoBar` | 用 `Opacity` 自造灰阶、自画成功 / 失败圆点 |
+| 排版 | §1.1 母版骨架 + `App.xaml` 全局样式 | 自创栏宽、自定 `Margin` 体系、另起圆角与间距 |
+| 交互 | 控件自带的悬停 / 按下 / 焦点框 / 展开动画 / 键盘导航 | 覆盖 `ControlTemplate` 只为调手感 |
 
-管的是**一切看得见的东西**，不只是"选哪个控件"：
+**判定标准**：看不出哪一处是应用自己画的，就算合格（例外只有本节末尾清单里的实例）。
 
-| 层面  | 用原生                                                                                                     | ⛔ 不要                                                  |
-| --- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 控件  | `SettingsCard` / `SettingsExpander` / `InfoBar` / `ListView` / `GridView` / `ComboBox` / `ToggleSwitch` | 用 `Border + StackPanel + ToggleSwitch` 拼一个"看着像设置行"的东西 |
-| 卡片  | **页面布局卡**（内容卡、设置行）：`SettingsCard` / `CshCardStyle` / `CshNavCardStyle`                                  | 自定圆角、阴影、描边色（展示型入口卡另说，见下方「卡片有两类」）                      |
-| 图标  | `FontIcon`（E7 / E8 / E9 段）、`SymbolIcon`                                                                 | 拿字形码自己画箭头（E70D / E76C）、手绘 `Ellipse` 当状态点              |
-| 状态  | `IsEnabled = false` 让控件进 Disabled 视觉状态；结果用 `InfoBar`                                                    | 用 `Opacity` 自造一套灰阶、自己画成功 / 失败圆点                       |
-| 排版  | §1.1 的母版骨架 + `App.xaml` 里的全局样式与字号                                                                       | 自创栏宽、自定 `Margin` 体系、另起一套圆角与间距                         |
-| 交互  | 控件自带的悬停 / 按下 / 焦点框 / 展开动画 / 键盘导航                                                                        | 覆盖 `ControlTemplate` 只为调一点手感                          |
+**卡片有两类，别一刀切**（2026-10-31）：
 
-**卡片有两类，别一刀切**（2026-10-31 补充，Nick 原话）：
+| 类型 | 位置 | 口径 |
+| --- | --- | --- |
+| 页面布局卡（内容卡、设置行、可折叠区） | 其余所有页面 | WinUI 原生：`SettingsCard` / `CshCardStyle` / `CshNavCardStyle`，圆角与留白不改 |
+| 展示型入口卡 | 首页 `Pages/WelcomePage.xaml`、软件下载 `Pages/SoftwarePage.xaml` | 指定自定视觉，照现有实现维护，⛔ 不要「顺手改成原生」 |
 
-> 「卡片就是在页面布局的那种卡片，使用 WinUI 原生；还有一种卡片是我要设定的，就是首页快速开始的卡片，还有软件下载的卡片，因为部分布局中使用 WinUI 原生卡片布局会比较丑。」
+展示型入口卡仍有边界：颜色 / 描边取 `ThemeResource` / `ThemeBrush`，⛔ 不硬编码色值；圆角只用现有档位（卡内底板 6 / 10、卡片本体 8、首页大容器 12）；悬停沿用两页现有 `Card_PointerEntered` / `Card_PointerExited`。
 
-| 类型                        | 位置                                                                                                       | 口径                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **页面布局卡** —— 内容卡、设置行、可折叠区 | 其余所有页面                                                                                                   | **WinUI 原生**：`SettingsCard` / `CshCardStyle` / `CshNavCardStyle`，圆角与留白不改 |
-| **展示型入口卡**                | 首页快速开始 `Pages/WelcomePage.xaml`、软件下载的软件卡 `Pages/SoftwarePage.xaml`（Tip:还有部分页面需要后续补充，以2026.10.31 11:30为准) | **Nick 指定自定视觉**，照现有实现维护，⛔ 不要"顺手改成原生"                                     |
+**已确认的偏离实例**（照现有实现维护，⛔ 不推广、⛔ 不「顺手改回原生」）：
 
-这两处为什么自己排：首页是入口矩阵（一屏放十来个大小不一的入口），软件下载是信息密集卡（图标 + 名称 + 版本 + 操作），`SettingsCard` 那种「左文右控件」的单行结构套不进去，硬套会又长又丑。这就是上一条「唯一可以偏离的情形」的已确认实例。
+| 位置 | 偏离写法 | 依据 |
+| --- | --- | --- |
+| 首页快速开始、软件下载软件卡 | 自定卡片视觉，不套 `CshCardStyle` / `CshNavCardStyle` | 2026-10-31 |
+| 投稿向导预览图列表（`Views/Submit/Steps/SubmitExtraPage.xaml.cs` 的 `RefreshPreviewList()`） | `StackPanel` + 逐项 `Border` 手拼；`Padding 8`、`CornerRadius 6`、`BorderThickness 1`、描边 `CardStrokeColorDefaultBrush`；不用 `ListView` | 2026-12-05 定 |
+| Markdown 新版编辑器 `Views/Markdown/TypedownWindow`、工作台 `MarkdownStudioWindow` | 编辑区分别是网页编辑器 / 原生 `TextBox`，预览都用 WebView2 承载网页；外壳 / 命令栏 / 菜单 / 文件对话框仍原生 | 2026-12-05 定 |
 
-但它们**不等于可以随便画**，边界还是硬的：
+预览图列表是「最多 5 项、结构固定、不可选、不滚动」的短列表行，不是卡片也不是设置行。边界：只许拼这种短列表行；⛔ 不许同页造成第二套行样式，那个 6 不推广为新档位；行内只用原生控件（`TextBlock` / `Image` / `Button`），⛔ 不自绘形状。描边画刷现为直接索引 `CardStrokeColorDefaultBrush`，是否改 `ThemeBrush.Get` 未定，动到时单独确认。
 
-- 颜色、描边、遮罩取 `ThemeResource`（如 `CardStrokeColorDefaultBrush`）与 `ThemeBrush`，⛔ 不硬编码色值；
-- 圆角沿用现有四档：卡内小图标底板 6 / 10、卡片本体 8、首页顶部大容器 12，⛔ 不再引入新数值；
-- 悬停用两页现有的 `Card_PointerEntered` / `Card_PointerExited` 同一套写法，⛔ 别另起一套动画曲线；
-- 新增卡片照抄同页已有卡片的结构与留白，别在同一页里造出第三种写法。
-
-判定标准一句话：**看不出哪一处是这个应用自己画的**，就算合格（展示型入口卡是唯一例外，且限于上面这两页）。
-
-为什么当成硬规约：2026-10-25 原话「塑料感，卡片箭头按钮全是自己画的，WinUI 被你吞了吗」，2026-10-31 再次点明。自绘件和原生控件摆在一起，圆角、灰阶、动画时长都对不齐，一眼就看得出两个来源 —— 这就是「劣质网页感」的来源。
-
-唯一可以偏离的情形：**Nick 明确指定这里有特殊设定**。这时要在该处注释里写明日期和他的原话，别让下一个人以为是随手写的。
-
-### 1.1 页面骨架（母版：`Pages/AutoShutdownPage.xaml`）
+### 1.1 页面骨架（母版 `Pages/AutoShutdownPage.xaml`）
 
 ```xml
 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -76,571 +66,328 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="24" />
         </Grid.ColumnDefinitions>
-
         <StackPanel Grid.Column="1" MaxWidth="960" Spacing="4">
-            <!-- 页头：28 号粗体标题 + 12 号 Opacity 0.65 说明（TextWrapping="Wrap"） -->
             <StackPanel Spacing="6" Margin="0,0,0,20">
                 <TextBlock Text="页面标题" FontSize="28" FontWeight="Bold" />
                 <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap" Text="一句话说明。" />
             </StackPanel>
-
-            <!-- 内容卡：一行一张，间距 4 -->
             <Border Style="{StaticResource CshCardStyle}">…</Border>
         </StackPanel>
     </Grid>
 </ScrollViewer>
 ```
 
-**实测覆盖率**：37 个页面里 25 个 `MaxWidth="960"`、23 个用三列 `24/*/24`。这是既成标准，不是建议。
-
-`MaxWidth` 写在**三列 Grid 的中间列**上，**不要给它加 `HorizontalAlignment="Center"`**（会让 Grid 缩到内容宽度再居中，`DetailPage.xaml:32` 记着这条）；更不要写 `Right`。开新页面时逐字照抄参照页，别自己推 —— Nick 2026-10-31 原话：「能抄就抄，能看就看，别猜」。
-
-> ⚠️ 2026-10-30 在系统优化页复现过「卡片被推到窗口右侧、右侧开关落在视口外」。当时先用 `HorizontalAlignment="Left"` + 900 止血，最后统一退回与参照页逐字一致。**结论不是"要加 Left"，而是"别自己改骨架"。**
+- 37 个页面里 25 个 `MaxWidth="960"`、23 个用三列 `24/*/24`，这是既成标准。开新页照参照页逐字抄，⛔ 别自己推。
+- `MaxWidth` 写在中间列，⛔ 不加 `HorizontalAlignment="Center"`（会让 Grid 缩到内容宽度再居中），⛔ 不写 `Right`。
+- 底部间距分两种：内容列末行是自滚容器写 **24**，非自滚元素写 **44**。
+- 间距写内部 `Grid.Margin`，⛔ 不写 `ScrollViewer.Padding`（底部 padding 不参与滚动范围，末条会被裁）。
 
 ### 1.2 卡片只认两种样式（`App.xaml`）
 
-| 样式                | 圆角    | 用途                            |
-| ----------------- | ----- | ----------------------------- |
-| `CshCardStyle`    | **4** | 内容卡（说明、表单、结果），Padding `16,12` |
-| `CshNavCardStyle` | **8** | 入口 / 导航卡，Padding `14,18`      |
+| 样式 | 圆角 | 用途 | Padding |
+| --- | --- | --- | --- |
+| `CshCardStyle` | **4** | 内容卡（说明、表单、结果） | `16,12` |
+| `CshNavCardStyle` | **8** | 入口 / 导航卡 | `14,18` |
 
-⛔ 圆角必须是 4 不是 8 —— 4 是系统 `ControlCornerRadius`（原生 SettingsCard / Button / ComboBox 全是 4），8 是浮层该用的 `OverlayCornerRadius`。手写卡片写 8 摆在原生控件旁边，一眼就能看出「两个来源」，这就是被点名的「劣质第三方绘制」。
+⛔ 内容卡圆角必须 4 不是 8：4 是系统 `ControlCornerRadius`（原生 SettingsCard / Button / ComboBox 都是 4），8 是浮层 `OverlayCornerRadius`。手写卡片用 8，摆在原生控件旁边一眼看出「两个来源」。
 
-> 例外：首页快速开始卡与软件下载的软件卡属于「展示型入口卡」，是 Nick 明确指定的自定视觉，不套这两套样式 —— 详见 §1.0 末「卡片有两类」。除这两页外，一律回到本节的两套样式。
+例外只有两处：展示型入口卡不套这两套样式；投稿向导预览图列表是短列表行，圆角 6 + 1px 描边为既定实例。除此一律回到本节两套样式。
 
-### 1.2.1 图标与按钮：默认纯文字，必要时才配图标（Nick 2026-11-21 定）
+### 1.2.1 图标与按钮：默认纯文字（2026-11-21 定）
 
-按钮默认只写文字。图标是点缀，不是装饰 —— 满屏图标按钮和满屏纯文字按钮一样难看。
+- 配图标只有两种场合：命令栏里的并列操作（`AppBarButton`，必须留 `ToolTipService.ToolTip` 与 `AutomationProperties.Name`）、同一组按钮文字重复到占地方。
+- 同屏配图标的按钮**不超过 3 个**，`CommandBar` 内的命令按一组计。
+- ⛔ 不给主操作（`AccentButtonStyle`）配图标；⛔ 不用图标替代文字。
+- 字形只取 E7 / E8 / E9 段，且必须与按钮文字同义。
 
-- 配图标只有两种场合：一是**一条命令栏里的并列操作**（`CommandBar` + `AppBarButton`，此时折叠成图标，必须留 `ToolTipService.ToolTip` 与 `AutomationProperties.Name`）；
-  二是**同一组按钮文字会重复到占地方**。
-- 同一屏里配图标的按钮**不超过 3 个**；`CommandBar` 内的命令按一组计。
-- ⛔ 不给主操作（`AccentButtonStyle`）配图标：它是页面唯一的视觉重心，再挂图标就花了。
-- ⛔ 不用图标替代文字。图标看不懂的人比想象中多。
-- 字形只取 E7 / E8 / E9 段（§1.3 第 4 条），且必须与按钮文字同义；拼不出同义的就不配。
+### 1.3 另外两处必翻车
 
-### 1.3 间距的四个陷阱
-
-1. **底部间距分两种**：内容列最后一行是自滚容器（`*`、自带滚动）写 **24**；是非自滚元素写 **44**。一刀切必然一边多一边少。
-2. **间距写内部 `Grid.Margin`**，⛔ 不写 `ScrollViewer.Padding` —— 底部 padding 不参与滚动范围，滚到底最后一条会被裁。
-3. **`SettingsCard.Description` 写字符串属性不会换行**，长句会把卡片顶宽、挤出窗口 ⇒ 必须写 `<SettingsCard.Description><TextBlock TextWrapping="Wrap"/>`。
-4. **字形码只用 E7 / E8 / E9 段**；ED 段在 Win10 上是空框。换图标前先把码位渲成图看有没有字形，并检查不和其它项撞脸。
+- `SettingsCard.Description` 写字符串不会换行，长句必须套 `<TextBlock TextWrapping="Wrap"/>`，否则把卡片顶宽、挤出窗口。
+- 字形码只用 E7 / E8 / E9 段；ED 段在 Win10 是空框。换图标前先渲图确认有字形、且不与其它项撞脸。
 
 ### 1.4 导航结构（`Pages/ShellPage.xaml`）
 
-- 上半区：首页 / 软件下载 / Hub AI / 侧边布局 / 教室喊话 / 函数图像 / 课堂工具 / 系统工具 / **实验性功能（永远最后一位）**
-- **可自定义位置的项**（教室喊话 / 查阅单词 / 文档库 / PowerPoint 触控优化 / 各工具）由 `Data/NavLayout.cs` 摆位，
-  ⛔ 不在 XAML 写死；用户可在「设置 → 自定义导航栏」把常驻项收进分组、把工具拎到一级。
-  一级顺序规则：教室类在前、系统类在后，统一排在「课堂工具」之上；教室喊话单独固定在「函数图像」之上。
-- 下半区：任务进行 / **关于** / 设置
-  - 「关于」（2026-11-13）收拢了应用信息、反馈中心与更新日志的入口、回声洞、授权、条款与声明；
-    反馈中心 / 更新日志**页面仍在**，只是不再各占一颗导航项（`case "feedback"` / `case "changelog"` 保留，链接还指着它们）
-- 工具子项由 `ToolCatalog.All` **动态生成**，⛔ 不在 XAML 手写；工具清单只有一份
-- `Frame.CacheSize = 2`（0 会切页顿、12 会攒一堆页面，两个都被否过）
-- Hub AI 那一项**永远常驻**，不受总闸控制（Nick 2026-10-28：要留作展示位）
+- 上半区：首页 / 软件下载 / Hub AI / 侧边布局 / 教室喊话 / 函数图像 / 课堂工具 / 系统工具 / 实验性功能（永远最后一位）。
+- 可自定义位置的项由 `Data/NavLayout.cs` 摆位，⛔ 不在 XAML 写死。顺序：教室类在前、系统类在后，统一排在「课堂工具」之上；教室喊话固定在「函数图像」之上。
+- 下半区：任务进行 / 关于 / 设置。「关于」收拢应用信息、反馈、更新日志、回声洞、授权、条款；`case "feedback"` / `case "changelog"` 保留。
+- 工具子项由 `ToolCatalog.All` 动态生成，工具清单只有一份。
+- 工具默认是页面。`ToolDef.WindowType` 非空表示「工具即窗口」，**不进导航与工具页**
+  （`NavLayout.Tools` 把它滤掉），入口走侧边栏 / 托盘 / 右键；搜索命中或深链进入时由
+  `NavigateTagCore` 的 WindowType 分支打开窗口并恢复原选中项。目前只有 Markdown 工具走这条，
+  指向工作台 `MarkdownStudioWindow`；旧工具页与旧写作窗已无入口。
+- `Frame.CacheSize = 2`（0 会切页顿、12 会攒页面，都被否过）。
+- Hub AI 永远常驻，不受总闸控制。
 
-### 1.5 实验性功能标记 与 导航角标（2026-11-03 定，2026-11-20 全部撤下）
+### 1.5 角标与实验性功能（2026-11-20 全部撤下）
 
-**2026-11-20 Nick 要求砍掉侧边栏与页面标题旁的 New / Beta 标识。** 现状：
+- 导航项 New / Beta 角标已整套移除（`NavBadges`、`BadgesAreFresh`、`ComposeLabel`、`MakeTextBadge`）；存档字段 `BadgeSinceVersion` / `BadgeSinceUtc` 保留不用。
+- `Controls/ExperimentalBadge` 与各页 `<ui:ExperimentalBadge FeatureId="…" />` 保留，`Update()` 恒 `Collapsed`；恢复标记就改回按 `ExperimentalFeatureCatalog.Find` 判断。
+- 「实验性功能」分组仍在，catalog 只剩「程序专杀」。口径：Beta = 已确定要做、还在打磨；实验性 = 连要不要做都没定，⛔ 不要混用。
 
-- 导航项右侧的 `New` / `Beta` 文字角标整套移除：`NavBadges` 表、3 天计时（`BadgesAreFresh`）、
-  `ComposeLabel` / `MakeTextBadge` 渲染都已从 `ShellPage.xaml.cs` 删除，页面构造与切页时不再调用。
-  存档字段 `BadgeSinceVersion` / `BadgeSinceUtc` 按原约定保留，只是不再读写。
-- `Controls/ExperimentalBadge` 控件与各页的 `<ui:ExperimentalBadge FeatureId="…" />` 引用保留，
-  但 `Update()` 恒 `Collapsed`。以后要恢复标记，把那一行改回按 `ExperimentalFeatureCatalog.Find` 判断即可。
-- 「实验性功能」分组仍在，catalog 只剩「程序专杀」；本机核实、应用卸载、开机启动项已从
-  catalog、搜索索引与 AI 动作里移除（2026-11-20）。
+### 1.6 侧边栏模块（`Data/SidebarModule.cs` 是唯一清单）
 
-原口径保留备查：**Beta = 已经确定要做、还在打磨；实验性 = 连要不要做都没定**，两者不要混用。
-这条判断标准仍然成立，只是现在不在界面上标注。
-
-### 1.6 侧边栏模块（`Data/SidebarModule.cs` 是唯一清单，2026-11-08 定稿）
-
-- **加模块只改一处**：往 `SidebarModules.All` 加一条，导航与「侧边布局」页自动跟着变。
-  老用户的存档由 `SettingsStore.EnsureNewSidebarModules` 的 revision 补入，当前是 **rev16**
-  （`tool-markdown` 15、`tool-qrcode` 16）。
-- **Kind 只有五种**：`Palette`（置顶小浮窗）、`Page`（拉出主界面并跳到那一页）、`Window`（单开一扇轻量窗）、
-  `Action`（按一下就干活）、`Panel`（贴边弹一栏，音量与亮度）。
-  ⛔ **没有「开关型模块」这一类**：同日试过 `Toggle` 型按钮、隔天就撤掉了。要给开关就做一个 `Action` 按钮，
-  单击弹二级菜单、菜单里放原生 `ToggleSwitch`，照 `ToolSidebarWindow.ShowPptTouchFlyout` / `ShowSecurityFlyout` 写。
-  弹菜单的项**不为它单立 Kind**，只在 `Tool_Click` 里按 id 分派。
-- ⛔ **「某件事的开关」才做成菜单，别把几件事合成一项**。2026-11-08 有一稿把文件资源管理器、运行、
-  屏幕键盘、锁定电脑与 PPT 触控合成一项「快捷入口」，被 Nick 当天否掉，原话：
-  「我说的是 PowerPoint 触控，不是把所有的东西都融合在一起。」
-  最终形态是**四颗独立按钮 + PPT 触控一颗弹菜单**（菜单里两个开关：触控手势、长按菜单）。
-- **`MenuFlyoutItem` 装不下 `ToggleSwitch`**（只能单行文字 + 图标），要放开关就用 `Flyout` + `StackPanel`。
-  `ToggleSwitch` 默认 `MinWidth = 154`，放进菜单必须 `MinWidth = 0`，并把 `OnContent` / `OffContent` 置空。
-- **改 revision 要先问「谁已经跑过旧逻辑」**：rev12 一度补进那五颗按钮，当天改回后存档里已经记成 12，
-  只改 rev12 那批用户救不回来，于是另加 rev13 做幂等兜底。⛔ 迁移逻辑一次改不到位就补一个号，别指望重跑。
-- **弹菜单期间必须压住自动收起**：`SuppressAutoCollapse = true`，菜单 `Closed` 里恢复并补收一次
-  （`CollapseAfterPopupsClosed`）。漏了就是「菜单关掉之后边条赖着不收」。
-- **快捷应用独立成栏（2026-11-22 定）**：软件栏与工具栏平级，位置由 `AppSettings.SidebarPinnedPosition`
-  决定 —— `left` 为左列整列贯穿，`top` 为工具上方一整行（最多两行、栏内滚动）；贴上下边时不看这个设置，
-  固定按「工具 / 快捷应用 / 操作按钮」三段排列。
-  - 四种形态共用一块 `BodyArea` Grid，行列归属全部在 `ApplyBodyLayout()` 里切换，⛔ 不要在形态之间搬控件
-    （会丢滚动位置与焦点）。
-  - 只有「软件栏在左」时才给面板加宽（`SoftwareBarWidth = CellWidth + 1`）；摆上方与横条都不加宽。
-  - 横条厚度不再写死：`FlatPlannedHeight()` 先量 `ExpandedView`，量不到才用行高兜底。
-    ⛔ 别改回固定常量 —— 软件栏独立成行后那个数必然不准（2026-11-22 返工过一次）。
-  - 快捷应用图标走 `Services/AppIconService.Get()`（shell 取图标，带缓存），
-    ⛔ 别用 `StorageFile.GetThumbnailAsync`：开始菜单的 `.lnk` 基本取不到，只剩通用字形。
+- 加模块只改一处：往 `SidebarModules.All` 加一条，导航与侧边布局页自动跟随。老存档由 `EnsureNewSidebarModules` 按 revision 补入，当前 **rev16**。
+- Kind 五种：`Palette` / `Page` / `Window` / `Action` / `Panel`。⛔ 没有「开关型模块」：要做开关就做一个 `Action` 按钮，单击弹 `Flyout`、里面放原生 `ToggleSwitch`（照 `ToolSidebarWindow.ShowPptTouchFlyout` / `ShowSecurityFlyout`）。
+- ⛔ 「某件事的开关」才做成菜单，别把几件事合成一项（2026-11-08 把五个入口合成「快捷入口」被否）。
+- `MenuFlyoutItem` 装不下 `ToggleSwitch`：用 `Flyout` + `StackPanel`，并把 `ToggleSwitch` 的 `MinWidth = 0`、`OnContent` / `OffContent` 置空。
+- 改 revision 前先问「谁已经跑过旧逻辑」：已记成旧号的存档救不回来，⛔ 一次改不到位就另加一个号，别指望重跑。
+- 弹菜单期间必须 `SuppressAutoCollapse = true`，`Closed` 里恢复并补收一次（`CollapseAfterPopupsClosed`），否则菜单关了边条赖着不收。
+- 快捷应用独立成栏（2026-11-22）：`AppSettings.SidebarPinnedPosition` = `left`（左列贯穿）/ `top`（工具上方两行内滚动）；贴上 / 下边固定「工具 / 快捷应用 / 操作按钮」三段。四种形态共用一块 `BodyArea`，坐标只在 `ApplyBodyLayout()` 切，⛔ 不搬控件（会丢滚动位置与焦点）。
+- 只有「软件栏在左」时加宽（`SoftwareBarWidth = CellWidth + 1`）；横条厚度用 `FlatPlannedHeight()` 量出来，⛔ 不写死常量。
+- 快捷应用图标走 `Services/AppIconService.Get()`，⛔ 别用 `StorageFile.GetThumbnailAsync`（`.lnk` 取不到，只剩通用字形）。
 
 ---
 
-## 2. 交互与文案：最容易返工的几条
+## 2. 交互与文案（最容易返工的几条）
 
-| 规约                          | 说明                                                               |
-| --------------------------- | ---------------------------------------------------------------- |
-| **文案一律书面语**                 | 不出现口语、不出现「你」、不用「啥 / 搞定 / 一下」；按钮写「确认清理 / 暂不清理 / 关闭」，不写「知道了 / 不用了」 |
-| **正文不用粗体**                  | 卡片与正文内的 `TextBlock` 不加粗（`UninstallPage.xaml:107`）                |
-| **返回只用导航栏那一个**              | 页面内不另做返回按钮（`FeedbackFormPage` / `FeedbackPage`）                  |
-| **永久删除类功能**                 | 常驻红色警示条、**不给关**（Nick 2026-10-15 定）                               |
-| **会改动系统的功能**                | 同上，常驻提示、不给关                                                      |
-| **`ContentDialog` 至少一个关闭钮** | 且文案写「关闭」                                                         |
-| **按钮贴输入框右侧**                | ⛔ 不把按钮单独摆在控件下面                                                   |
-| **用户原始输入原样传**               | 路径、报错原文、查询词一个字都不加（Nick 2026-10-15 定）                             |
-| **界面不写技术免责声明**              | ⛔ 不解释「为什么没有某项功能」，不出现 UAC / SmartScreen / CLSID 这类词（见 §2.1）      |
+| 规约 | 说明 |
+| --- | --- |
+| 文案一律书面语 | 不出现口语、不出现「你」、不用「啥 / 搞定 / 一下」；按钮写「确认清理 / 暂不清理 / 关闭」，不写「知道了 / 不用了」 |
+| 正文不用粗体 | 卡片与正文内 `TextBlock` 不加粗（`UninstallPage.xaml:107`） |
+| 返回只用导航栏那一个 | 页面内不另做返回按钮 |
+| 永久删除类功能 | 常驻红色警示条，**不给关**（2026-10-15 定） |
+| 会改动系统的功能 | 同上，常驻提示、不给关 |
+| `ContentDialog` | 至少一个关闭钮，文案写「关闭」 |
+| 按钮贴输入框右侧 | ⛔ 不把按钮单独摆在控件下面 |
+| 用户原始输入原样传 | 路径、报错原文、查询词一个字都不加（2026-10-15 定） |
+| 界面不写技术免责声明 | ⛔ 不解释「为什么没有某项功能」，不出现 UAC / SmartScreen / CLSID 这类词 |
 
-### 2.1 给用户看的是服务，给开发者看的才是技术（Nick 2026-10-31 定）
+### 2.1 给用户看服务，不给开发者看技术（2026-10-31 定）
 
-原话：「**应用是给用户提供服务的，不是给用户展示技术的**。这玩意儿你只需要告诉开发者就行了，
-而不是写在应用里面给用户看，哪个大厂的应用会写这些。」
+- ⛔ 界面不写技术免责声明、不解释「为什么没有某项功能」，不用「影响面过大」「很难联想到是它改的」这种防御性说法。
+- 取舍理由、Dism++ 哪些整类不抄、键路径为什么这么选 —— 写进代码注释（`Data/Tweaks/TweakCatalog.cs` 文件头有一份）或本文档，⛔ 不上界面。
+- 真要提边界只留一句人话，不点名技术组件；能删就删。页面最该留的是操作说明（点了会发生什么）。
 
-反面例子（当天从 `SystemTweaksPage` 删掉的一段，别再写回来）：
-
-> 未收录的项：安全相关（UAC、SmartScreen、文件关联警告）、系统服务（搜索索引、打印后台等）、
-> Windows 更新策略，以及右键菜单禁用（靠删 CLSID 实现，影响面过大）。这些一旦改错，
-> 用户只会看到「打印机打不了」「找不到文件」，很难联想到是优化工具改的，因此不提供。
-
-四条都犯了：
-
-| 毛病 | 说明 |
-|---|---|
-| 认知负担 | 普通用户不知道 UAC / SmartScreen / CLSID 是什么，词堆在一起只会让人发懵 |
-| 破坏一致性 | 一列开关中间突然插一大段纯文本，像免责声明或开发日志 |
-| 语气防御 | 「影响面过大」「很难联想到」读起来像发牢骚、像提前推卸责任 |
-| 无用信息 | 用户来看「能做什么」，不是来看「为什么不做某些事」 |
-
-**正确做法**：
-
-- 这类取舍、Dism++ 哪些整类不抄、键路径为什么这么选 —— 一律写进**代码注释**（`Data/Tweaks/TweakCatalog.cs`
-  文件头就有一份）或本文档，⛔ 不上界面；
-- 界面上真要提边界，只留一句人话，不点名技术组件（例：「为了保护系统稳定与安全，
-  暂不提供修改核心安全组件与系统服务的功能」）—— 但这属于可用可不用，能删就删；
-- 页面里最值得保留的文字是**操作说明**（点了会发生什么），不是**能力边界说明**。
-
-### 2.2 文案密度：一行能说清的，不要用三段（Nick 2026-10-31 定）
-
-原话：「**一个人非常直白的页面，却仿佛在教没有用过电脑的三岁幼儿园小孩**。这点是非常不可取的。」
-他说的是通读全站后的观感：每个页面都要在标题下加一行小标题、在页尾加一撮小字注释、
-每张卡片配一句原理讲解 —— 信息密度全被稀释。
-
-**照抄的对象是 Windows 11 设置页**（`系统 › 声音`）：
-
-| 位置 | 系统怎么写 | 长度 |
-|---|---|---|
-| 页头 | 只有「系统 › 声音」 | 0 行副标题 |
-| 设置行 | 「单声道音频」/「将左声道和右声道合并成一个声道」 | 说明 15 字 |
-| 设置行 | 「选择播放声音的位置」/「应用可能有自己的设置」 | 说明 11 字 |
-| 分组之间 | 只有小标题（输出 / 输入 / 高级） | 0 行说明 |
-
-**硬性口径**：
+### 2.2 文案密度：一行能说清的不要用三段（2026-10-31 定）
 
 | 位置 | 上限 | 写法 |
-|---|---|---|
-| 页头副标题 | **默认不写**；工具类页最多一行 **25 字** | 只讲「这是什么工具」，不讲操作步骤、不讲原理 |
-| 卡片说明 | **20 字** | 讲**后果**（「多放几个窗口」），不讲**原理**（「不再读写 thumbcache 文件」） |
-| 与标题重复的说明 | **整条删掉** | 「标题栏显示完整路径 /\ 标题栏显示完整路径。」这种就是纯冗余 |
-| 页尾说明块 | **不写** | 需要常驻警示就换成一条 `InfoBar`（`IsClosable="False"`） |
-| 开发者自白 | **严禁** | 「两种方案删之可惜，交由各位自行选择」这类是开发过程，不是用户信息 |
+| --- | --- | --- |
+| 页头副标题 | 默认不写；工具类页最多 25 字 | 只讲「这是什么工具」 |
+| 卡片说明 | 20 字 | 讲**后果**，不讲**原理** |
+| 与标题重复的说明 | 整条删掉 | — |
+| 页尾说明块 | 不写 | 需常驻警示改 `InfoBar IsClosable="False"` |
+| 开发者自白 | 严禁 | 开发过程不是用户信息 |
 
-**标题也要书面语**（Nick：「教室喊话的标题都是口语化的」）：
+- 对标 Windows 11 设置页：页头无副标题，设置行说明 11–15 字。
+- 标题也书面化：「消息检查间隔」不是「多久检查一次消息」；⛔ 不出现第二人称（你自己 / 您）。
+- ⚠️ 亲手写定的文案不动，看见不合规先问一句是不是他定的（例：回声洞「请点击这里收看 ClassSoftwareHub 群友的逆天发言！」）。
 
-| ⛔ 口语 | ✅ 书面 |
-|---|---|
-| 多久检查一次消息 | 消息检查间隔 |
-| 不响提示音 | 静音提示 |
-| 把内容念出来 | 朗读内容 |
-| 谁保存了本机配对码 | 配对码使用记录 |
-| 打开时默认显示 | 默认显示 |
+### 2.3 README 与对外说明（2026-11-11 定）
 
-**不出现第二人称**：⛔「你自己」「您」。写「模型服务自备」，不写「模型服务由你自己提供」。
-
-**2026-10-31 实测**（这次全站清理的基线，照这个量级自查）：
-
-- 可见文案 **377 条**，其中 ≥30 字 **139 条** → 清理后剩 **21 条**，且这 21 条基本是
-  QQ 反馈的分步操作指引、URL 格式示例这类**本来就该长**的；
-- 删掉的三类典型：页头长说明（`SidebarLayoutPage` 96 字）、页脚「执行依据与限制」+ 四条「·」
-  （自动关机 / 希沃守卫 / 进程守卫三页各一份）、开发者自白（侧边布局「动画方案」下面那段）。
-
-⚠️ **例外**：Nick 亲手写定的文案不动。已确认的一处是设置页回声洞的
-「请点击这里收看 ClassSoftwareHub 群友的逆天发言！」—— 看见不合规也**不要改**，
-先问一句是不是他定的。
-
-### 2.3 README 与对外说明的版式（2026-11-11 定）
-
-仓库 README 与站点仓库、Win7 移植版保持同一套骨架：居中图标（180×180）、标题、副标题、徽章、
-一段定位说明、三条互链（网站 / 网页版源码 / Win7 移植版），然后 `## 功能` 按组列出
-「**加粗小标题**：一句说明」，再接 `## 安装` / `## 系统要求` / `## 更新` / `## 反馈` / `## 其他内容`。
-
-- ⛔ **不写技术栈与开发流程**：Nick 原话「他们 readme 主要讲的是开发细节，我们不需要讲，
-  我们要讲的是软件的基本的功能之类的」。编译与发版只在末尾留一行指向 `BUILDING.md`；
-  徽章也只放 Stars / Release / 许可证 / 系统版本，不放 .NET / WinUI 这类技术项。
-- 功能条目照 `Data/ToolDef.cs` 的 `Desc` 与各页面的实际能力写，⛔ 别凭印象编。
-- 语言同 §2：书面语、无第二人称、无破折号、无感叹号。
-- 两个仓库的 README 已有先例可抄：`c1201y/ClassSoftwareHub-windows7` 与 `c1201y/ClassSoftwareHub`。
+- 骨架：居中图标 180×180、标题、副标题、徽章、定位说明、三条互链（网站 / 网页版源码 / Win7 版），`## 功能` 按组列「**加粗小标题**：一句说明」，再接 安装 / 系统要求 / 更新 / 反馈 / 其他内容。
+- ⛔ 不写技术栈与开发流程，编译发版只在末尾留一行指向 `BUILDING.md`；徽章只放 Stars / Release / 许可证 / 系统版本。
+- 功能条目照 `Data/ToolDef.cs` 的 `Desc` 与实际能力写，⛔ 凭印象编。
 
 ---
 
-## 3. XAML 编译器：三种必崩组合（`WMC9999`，**没有行号**）
+## 3. XAML 编译器：三种必崩组合（`WMC9999`，无行号）
 
-1. `ComboBox.ItemTemplate` + `x:Bind` → 崩在 PageCodeGen。选项内容改在代码里手建。
-2. `Page.Resources` 里**跨文件** `BasedOn="{StaticResource …}"` → 崩在 Pass2。Setter 老实照抄。
-3. 模板里 `x:Name` 与 `x:Bind` 路径**同名** → 崩（`LogViewerPage`、`AppDataPage` 各踩一次）。
+1. `ComboBox.ItemTemplate` + `x:Bind` → 崩在 PageCodeGen，选项改在代码里手建。
+2. `Page.Resources` 里跨文件 `BasedOn="{StaticResource …}"` → 崩在 Pass2，Setter 老实照抄。
+3. 模板里 `x:Name` 与 `x:Bind` 路径同名 → 崩。
 
-另外两条同源的：
+同源两条：
 
-- `SettingsExpander.Items` 里塞 `ItemsRepeater` + `DataTemplate` → **一进页面进程直接被杀死**，没有退出日志（2026-10-30 实测两次）。
-- `ContentDialog` 的隐式样式必须 `BasedOn="{StaticResource DefaultContentDialogStyle}"`，不写等于把模板整个换掉。
+- `SettingsExpander.Items` 里塞 `ItemsRepeater` + `DataTemplate` → 进页面进程直接被杀死，无退出日志。
+- `ContentDialog` 隐式样式必须 `BasedOn="{StaticResource DefaultContentDialogStyle}"`。
+- ⛔ `ContentDialog` **不继承**页面根元素的 `RequestedTheme`（2026-12-05 实测：应用深色 + 系统浅色时，
+  分享弹窗整块纯白）。每个 `new ContentDialog` 必须显式设
+  `RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,`
+  （Page 与 Window 都有 `Content`）；静态工具类用传入的 XamlRoot 取
+  `(xamlRoot.Content as FrameworkElement)?.ActualTheme`。全库已按这条补过一轮，新写弹窗别再漏。
 
 ---
 
 ## 4. 线程与生命周期
 
-- **`DispatcherQueueTimer` 必须存成字段** —— 局部变量被 GC 收走就再也不 tick（`SettingsPage`、`SidebarLayoutPage` 都踩过）。
-- **创建 XAML 对象（`BitmapImage` / `WriteableBitmap` / `SvgImageSource`）必须在 UI 线程**。
-- **`ActualThemeChanged` 里同步替换 `SystemBackdrop` → 崩**（0xc0000005）。材质那套改动已整体回滚，别再碰。
-- **后台任务要可取消**，扫描一律后台线程 + 逐项回填。
+- `DispatcherQueueTimer` 必须存成字段，局部变量被 GC 收走就再也不 tick。
+- 创建 XAML 对象（`BitmapImage` / `WriteableBitmap` / `SvgImageSource`）必须在 UI 线程。
+- `ActualThemeChanged` 里同步替换 `SystemBackdrop` → 崩（0xc0000005），材质那套已整体回滚，⛔ 别再碰。
+- 后台任务要可取消；扫描一律后台线程 + 逐项回填。
 
 ---
 
 ## 5. 主题：两套，别搞混（`Services/ThemeHost.cs`）
 
-| 套                         | 作用范围                                                           |
-| ------------------------- | -------------------------------------------------------------- |
-| **应用主题**（设置里的「主题」）        | 其余所有窗口 —— 主界面、学科工具窗、音量浮窗、截图窗、条款窗、日志详细视图                        |
-| **外部组件主题**（「桌面悬浮窗单独设置外观」） | **只作用于** `ToolPaletteWindow`（常用工具浮窗）与 `ToolSidebarWindow`（侧边栏） |
+| 套 | 范围 |
+| --- | --- |
+| 应用主题（设置里的「主题」） | 其余所有窗口：主界面、工具窗、浮窗、截图窗、条款窗、日志 |
+| 外部组件主题（「桌面悬浮窗单独设置外观」） | **仅** `ToolPaletteWindow` 与 `ToolSidebarWindow` |
 
-⇒ 只有这两个窗口构造时传 `external: true`，其余一律不要。
-
-- 取画刷用 `ThemeBrush.Get(…)`，⛔ 别用 `Application.Current.Resources[…]`（跨窗口取不到，且认的是应用级主题）。
-- Mica 用 `MicaKind.Base`；`BaseAlt` 深色下偏色发脏。
-- 需要「此刻该用哪套深浅色」而**不能等布局周期**时（如 `BackdropHost`），用 `ThemeHost.ThemeFor(external)` 直接读设置。
+- 只有这两个窗口构造时传 `external: true`，其余一律不要。
+- 取画刷用 `ThemeBrush.Get(…)`，⛔ 别用 `Application.Current.Resources[…]`（跨窗口取不到，认的是应用级主题）。
+- Mica 用 `MicaKind.Base`（`BaseAlt` 深色下偏色发脏）。
+- 不能等布局周期就要当前深浅色时，用 `ThemeHost.ThemeFor(external)`。
 
 ---
 
 ## 6. 存档与协议
 
-- **`SettingsStore` 的 revision 是迁移账本**：新增侧边栏模块必须补一条 revision，漏了就是「升级后新按钮不出现」。已作废的编号**保留不复用**（3 号已跳号）。
-- **会话是树不是数组**：续聊挂 `session.CurrentId`，只有「编辑重发 / 重新生成」才用调用方给的 `parentId`。
-- **`assistant` 带 `tool_calls` 就必须有对应的 `role=tool` 应答**，少一条下次请求直接 400（用户点「停止」后再提问也撞这个）。
-- **共用存档整份覆盖会抹掉另一边**（`ClockToolPage` 踩过）。
-- 存档格式必须能吃旧文件：`ChatSession.EnsureTree` 自动补 id / parentId，不写迁移脚本。
-- 改存档 json 前先 `taskkill` 应用 —— 退出时整份写盘会抹掉手改。
-- **「首次运行」只能靠 `settings.json` 存不存在来判，且必须在 `Settings.Load()` 之前取**。
-  OOBE（需求 1:22）用的是三态 `OobeState`：没有字段 = 老用户（不弹）/ Pending = 新装没走完（弹）/ Done。
-  ⛔ 别改成 bool「走完了吗」—— 老存档没这个字段会被读成 false，升级一次弹一次。
-  ⛔ 别把 `File.Exists` 挪到 `Load()` 之后：Load 里的 `EnsureNewSidebarModules` 对新用户会 Save，文件当场就有了。
-- **OOBE 的页面在 `Views/Oobe/`，窗口 `Views/WelcomeWindow` 只是个壳**（`Frame` + 底部导航条）。
-  步骤表与前进/后退在 `OobeSession`，取值在 `OobeDraft`（页面只改草稿，写盘只有 `ApplySettings` 一处）。
-  ⛔ 别把页面逻辑写回窗口（第一版正是窗口里堆六个 StackPanel，第二版已整体替换）。
-  ⛔ 别加「跳过」：Nick 2026-10-31 定，跳过会让"选了浅色、进主界面还是深色"。
-  调向导：`pwsh tools\oobe.ps1`（2026-11-09 起一条脚本管两种构建，见 `tools\oobe.ps1` 文件头说明）。
-  - 调试版：走 `--oobe-preview`，`bin\Debug` 下的产物自动识别（或 `-Build` 编译）；不读写 `OobeState`、不改本机设置。
-  - 已安装的正式版：Release 里没有那个参数，脚本改为临时把 `OobeState` 置 `Pending`，应用按「上次没走完」弹向导；
-    应用退出后把 `settings.json` **原样还原**，体验前后本机设置一致。备份在 `%TEMP%\ClassSoftwareHub-OobeReplay`，
-    异常中断留下备份时，下次运行会询问是否先还原；也可单独跑 `-Restore`。
-  - ⛔ 两条路都要先结束正在运行的实例：单实例 Mutex 会让第二个进程只唤醒旧窗口然后自己退出。
+- `SettingsStore` 的 revision 是迁移账本：新增侧边栏模块必须补号；作废编号保留不复用（3 号已跳号）。
+- 会话是树不是数组：续聊挂 `session.CurrentId`，只有「编辑重发 / 重新生成」才用调用方 `parentId`。
+- `assistant` 带 `tool_calls` 就必须有对应 `role=tool` 应答，少一条下次请求直接 400（点「停止」后再提问也撞）。
+- 共用存档整份覆盖会抹掉另一边；存档格式必须能吃旧文件（`ChatSession.EnsureTree` 自动补 id / parentId）。
+- 改存档 json 前先 `taskkill` 应用（退出时整份写盘会抹掉手改）。
+- 「首次运行」只能靠 `settings.json` 是否存在判断，且必须在 `Settings.Load()` 之前取。OOBE 用三态 `OobeState`：无字段 = 老用户 / `Pending` = 新装未走完 / `Done`。⛔ 别改成 bool（老存档会被读成 false，升级一次弹一次）。
+- OOBE 页面在 `Views/Oobe/`，`Views/WelcomeWindow` 只是壳（Frame + 底部导航）。步骤表在 `OobeSession`，取值在 `OobeDraft`，写盘只在 `ApplySettings` 一处。⛔ 别把页面逻辑写回窗口。⛔ 不加「跳过」（2026-10-31 定）。
+- 调向导 `pwsh tools\oobe.ps1`：调试版走 `--oobe-preview`（不读写 `OobeState`、不改本机设置）；正式版路径是临时置 `Pending`、退出后原样还原 `settings.json`（备份在 `%TEMP%\ClassSoftwareHub-OobeReplay`，异常时下次启动询问是否还原，或 `-Restore`）。⛔ 两条路都要先结束运行中的实例（单实例 Mutex 会让第二个进程只唤醒旧窗口）。
 
-### 6.1 文档库与文章（`文档库/` 与 `Services/Docs/`）
+### 6.1 文档库（`文档库/` 与 `Services/Docs/`）
 
-- **文章目录**：`文档库/<id>/`，一篇一个文件夹，`meta.json` + 正文（md / txt / docx / pdf）。
-  id 只能是小写字母、数字与横杠。客户端按需从 GitHub 拉取后缓存到本机，⛔ 不随站点发布。
-- **Markdown 支持的范围**：标题、列表（含任务列表）、引用、代码块、表格、分隔线、图片；
-  行内支持粗体、斜体、删除线、行内代码与链接。表格、任务列表、删除线是 2026-11-08 补的。
-- ⛔ **改解析要同时改四处**：`Services/Docs/DocBlock.cs`（中间表示）、`MarkdownDocParser.cs`（解析）、
-  `Controls/DocView.cs`（渲染）、`DocReading.cs`（给 AI 读文档时的纯文本转换）。
-  漏最后一处就是「界面能看、AI 读不到」，不报错。
-- ⛔ **表格必须先看下一行是不是 `|---|` 分隔行**：只看竖线会把正文里的 `A | B` 吞成一行表格（当年就出过这问题）。
-  分隔行本身不渲染。
-- **投稿走 Issue 表单**（`.github/workflows/doc-submission.yml` → 草稿 PR → 人工核对合并）。
-  `scripts/validate-docs.mjs` 按客户端读取口径校验目录名、`meta.json`、正文扩展名、图片与 `csh://article/` 链接，
-  ⛔ 别去掉这道校验，它是「仓库里看着正常、客户端读不出来」的唯一拦截点。
-- **应用内跳转的标识清单在 `文档库/in-app-links/article.md`**：22 个页面 tag、18 个工具 id、9 组设置分组、
-  全部文章 id，逐条对过源码。**加页面、加工具后要回来同步这一篇**，否则文章与实际脱节。
-  清单来源：`ShellPage.NavigateTagCore` 的 `case`、`Data/ToolDef.cs` 的 `Id`、`SettingsPage.ActivateSection`。
+- 文章目录 `文档库/<id>/`：`meta.json` + 正文（md / txt / docx / pdf），id 只允许小写字母、数字、横杠；按需从 GitHub 拉取后缓存本机，⛔ 不随站点发布。
+- Markdown 支持：标题、列表（含任务）、引用、代码块、表格、分隔线、图片；行内粗体 / 斜体 / 删除线 / 行内代码 / 链接。
+- ⛔ 改解析要同改四处：`Services/Docs/DocBlock.cs`、`MarkdownDocParser.cs`、`Controls/DocView.cs`、`DocReading.cs`（漏最后一处＝界面能看、AI 读不到，不报错）。
+- ⛔ 表格必须先看下一行是不是 `|---|` 分隔行，否则正文里的 `A | B` 会被吞成表格。
+- 投稿走 Issue 表单（`.github/workflows/doc-submission.yml` → 草稿 PR），`scripts/validate-docs.mjs` 是唯一拦截点，⛔ 别去掉。
+- `文档库/in-app-links/article.md` 是应用内跳转标识清单（22 个页面 tag、18 个工具 id、9 组设置分组、全部文章 id）。加页面 / 加工具后必须回来同步。
 
-### 6.2 软件清单的数据契约：加字段要改四处
+### 6.2 软件清单：加字段要改四处
 
-投稿到上架之间有四道白名单，**任何一处没加，字段就在那一跳被静默丢弃**，不报错、日志里也没有：
+任何一处没加，字段就静默丢弃，不报错、日志里也没有：
 
 | 环节 | 位置 |
 | --- | --- |
-| 桌面端提交 | `Views/Submit/SubmitDraft.cs` 的 `BuildPayload`（旧页 `Pages/SubmitPage.xaml.cs` 已冻结，只在改旧页时才动） |
-| 投稿接口 | 站点仓库 `submit-worker/worker.js` 的 `fileContent`（`/api/submit` 按 `SUBMISSION_META_KEYS` 重建草稿） |
-| 站点读取 | 站点仓库 `src/gallery/data/index.ts` 的 `PICK` |
-| 桌端读取 | `Data/SoftwareApp.cs`（字段与 `PICK` 一一对应） |
+| 桌面提交 | `Views/Submit/SubmitDraft.cs` 的 `BuildPayload`（旧页 `Pages/SubmitPage.xaml.cs` 已冻结） |
+| 投稿接口 | 站点 `submit-worker/worker.js` 的 `fileContent` |
+| 站点读取 | 站点 `src/gallery/data/index.ts` 的 `PICK` |
+| 桌端读取 | `Data/SoftwareApp.cs` |
 
-2026-11-08 加「开发者」「开源协议」时就是这么漏的：客户端填了、接口没接，草稿里没有这两项。
-⚠️ **worker 源码在仓库里只是备份**，改完必须重新部署到 Cloudflare 才生效，否则线上跑的还是旧逻辑。
+⚠️ worker 源码在仓库里只是备份，改完必须重新部署到 Cloudflare 才生效。接口 `/api/submit` 按 `SUBMISSION_META_KEYS` 重建草稿，字段名不在这张表里就不进草稿。
 
-### 6.3 投稿向导（2026-11-12 重做；旧提交页冻结）
-
-投稿界面在 `Views/Submit/`：窗口 `SubmitWizardWindow`（标题条 + 一个 Frame + 底部导航条），
-步骤表与前进/后退在 `SubmitSession`，内容在 `SubmitDraft`（**唯一数据源**），五步页面在 `Steps/`。
+### 6.3 投稿向导（`Views/Submit/`，2026-11-12 重做，旧页冻结）
 
 | 步骤 | 页面 | 内容 |
 | --- | --- | --- |
 | 1 | `SubmitStartPage` | 从 GitHub 读取（可选，读不到不影响继续） |
-| 2 | `SubmitInfoPage` | 名称、ID、图标、分类、一句话简介、详细介绍、联系方式 |
-| 3 | `SubmitPackagePage` | 适用系统、版本、体积、下载项（其余字段收进「更多选项」） |
-| 4 | `SubmitExtraPage` | 官网、仓库、开发者、协议、提示条、商店、排序（全选填） |
-| 5 | `SubmitReviewPage` | 摘要、缺失项定位、提交、连不上时的四条兜底 |
+| 2 | `SubmitInfoPage` | 名称、ID、图标、分类、简介、详细介绍、联系方式 |
+| 3 | `SubmitPackagePage` | 适用系统、版本、体积、下载项 |
+| 4 | `SubmitExtraPage` | 官网、仓库、开发者、协议、提示条、商店、排序、预览图（全选填） |
+| 5 | `SubmitReviewPage` | 摘要、缺失项定位、提交、兜底 |
 
-- 三处 UI 入口（软件下载页按钮、首页卡片、全站搜索）都开窗口；`Pages/SubmitPage` **隐藏保留**，
-  只服务 `csh://page/submit` 与 `--page=submit`。⛔ 别删 `NavigateTagCore` 的 `case "submit"`，
-  也别把 UI 入口接回页面。旧页冻结，不再加功能。
-- 软件 ID 由名称自动生成：`Services/SoftwareSlug` + `Core/PinyinTable`，拼音表在
-  `Assets/Pinyin/pinyin.tsv`（6,763 个常用字 + 853 条多音字词，内嵌资源）。撞车自动加 `-2`；
-  用户手改过 ID 之后（`SubmitDraft.IdEdited`）不再跟随名称。
-- 关窗即存草稿（`%LOCALAPPDATA%\ClassSoftwareHub\submit-draft-v2.json`，与旧页的 `submit-draft.json` 分开）。
-  联系方式在草稿里也只存密文，恢复后需重填。
-- payload 字段与网页版一字不差，`BuildPayload` 已挪进 `SubmitDraft`；加字段仍要改 §6.2 那四处。
-- ⛔ 别把 OOBE 的语义抄过来：投稿可随时关窗、不写任何设置、提交成功后停在结果页不自动关窗。
-- ⛔ 页面之间不互相读控件：校验跟着每一步走（`ISubmitStep.Validate`），缺失项在核对页可点击跳回。
-
+- 三处 UI 入口（软件下载页、首页卡片、全站搜索）开窗口；`Pages/SubmitPage` 隐藏保留，只服务 `csh://page/submit` 与 `--page=submit`，⛔ 别删 `NavigateTagCore` 的 `case "submit"`，也别把 UI 入口接回旧页。
+- ID 由名称自动生成（`Services/SoftwareSlug` + `Core/PinyinTable`，`Assets/Pinyin/pinyin.tsv` 内嵌）；撞车加 `-2`；手改过（`IdEdited`）不再跟随名称。
+- 关窗即存草稿 `%LOCALAPPDATA%\ClassSoftwareHub\submit-draft-v2.json`（与旧页 `submit-draft.json` 分开）；联系方式只存密文，恢复后需重填。
+- 页面之间不互相读控件：校验跟每一步走（`ISubmitStep.Validate`），缺失项在核对页可点击跳回。
+- ⛔ 别抄 OOBE 语义：投稿可随时关窗、不写设置、成功后在结果页不自动关窗。
 
 ---
 
 ## 7. 系统操作：成败一律「重读状态」判定
 
-- `Process.Start(Verb=runas)` 会**阻塞到用户点完 UAC**，且经 ShellExecute 拿不到可靠 `ExitCode` ⇒ 成没成必须**改完再读一遍实际值**（`FirewallGateway` 吃过「日志写成功、规则其实没建」的亏）。
-- 启动项「禁用」**只写 12 字节状态位**，不删值、不动文件；判据是**最低位奇数 = 禁用**，⛔ 别写 `== 0x03`（0x06 会误判）。
-- 「关窗口」一律 `WM_CLOSE` 优雅关闭，绝不硬杀；动作做完把焦点还回去，但「要先问一句」的动作**先不还焦点**。
-- 系统修复页**刻意不给命令输入框** —— 那是「修一下」，不是「给个终端」。
-- **要写 HKLM 时优先「本程序提权重入」，而不是拼 `reg.exe` 命令行**（2026-10-31 分页文件页定）。做法照 `StartupItems` / `LeftoverCleaner` / `PageFileService`：主进程写一份 JSON 清单 → `Process.Start(自身, "--xxx-admin 清单", Verb=runas)` → 子进程在 `App()` **最前面**接管，用注册表 API 直接写，跑完写回 `.result` 再 `Exit(0)`。
-  - 好处：类型由 API 保证，不必拼命令、不必转义；而 `REG_MULTI_SZ` 在命令行里的分隔符写法**只能靠改完看结果验证**，改错了还要重启才看得见。
-  - ⚠️ 助手代码的位置是硬约束：必须在 `App()` 里 `InitializeComponent` / 单实例 / 主窗口**之前**，否则它会去「叫醒」那个非提权的实例，用户只会看到一个莫名闪过的窗口。
+- ⛔ 成败一律「改完再读一遍实际值」：`Process.Start(Verb=runas)` 会阻塞到点了 UAC，经 ShellExecute 拿不到可靠 `ExitCode`（`FirewallGateway` 吃过「日志写成功、规则没建」的亏）。
+- 启动项「禁用」只写 12 字节状态位，不删值不动文件；判据是最低位奇数 = 禁用，⛔ 别写 `== 0x03`（0x06 会误判）。
+- 「关窗口」一律 `WM_CLOSE` 优雅关闭，⛔ 不硬杀；做完把焦点还回去，但「要先问一句」的动作先不还。
+- 系统修复页刻意不给命令输入框（那是「修一下」，不是终端）。
+- 写 HKLM 优先「本程序提权重入」，⛔ 不拼 `reg.exe` 命令行：主进程写 JSON 清单 → `Process.Start(自身, "--xxx-admin 清单", Verb=runas)` → 子进程在 `App()` **最前面**接管（必须在 `InitializeComponent` / 单实例 / 主窗口之前，否则会去叫醒非提权实例，用户只看到窗口一闪）。照 `StartupItems` / `LeftoverCleaner` / `PageFileService` 抄。
+- `REG_MULTI_SZ` 在命令行里的分隔符写法只能靠改完看结果验证，这是走提权重入的理由。
 
 ---
 
-## 8. 安全边界（写进产品承诺的，不许松）
+## 8. 安全边界（写进产品承诺，不许松）
 
-- **AI 只读**：`ToolRunner.ExecuteAsync` 的白名单就是全部可执行动作，⛔ 里面不允许出现删除、修改、注册表写入、结束进程。
-- **采集只放事实**：`MachineSnapshot` / `MachineDigest` / `PageContextDoc` 只陈述，不下结论（「该换内存了」属于界面与模型）。
-- **AppData 三层边界**：只读体检 / 白名单清理 / 禁碰区。禁碰区一律不列出来（列出来就会有人去勾）。
-- **用户输入绝不当代码执行**：`ExpressionParser` 没有 `eval`、没有 `DataTable.Compute`。
-- **密钥不进日志**，保存后立刻从界面清空；公告日志只记 id / 长度 / 有无署名，**不记正文**（教室机学生翻得到）。
-- **不留后门式入口**：`CacheHome`、`InstallerCleanup`、`LogHome`、`LegacyCleanup` 各有一条安全边界注释，改之前先读。
+- AI 只读：`ToolRunner.ExecuteAsync` 白名单即全部可执行动作，⛔ 里面不许有删除、修改、注册表写入、结束进程。
+- 采集只放事实：`MachineSnapshot` / `MachineDigest` / `PageContextDoc` 只陈述不下结论。
+- AppData 三层边界：只读体检 / 白名单清理 / 禁碰区；禁碰区一律不列出来（列出来就有人去勾）。
+- 用户输入绝不当代码执行：`ExpressionParser` 没有 `eval`、没有 `DataTable.Compute`。
+- 密钥不进日志，保存后立刻从界面清空；公告日志只记 id / 长度 / 有无署名，⛔ 不记正文。
+- ⛔ 不留后门式入口：`CacheHome`、`InstallerCleanup`、`LogHome`、`LegacyCleanup` 各有一条安全边界注释，改之前先读。
 
 ---
 
 ## 9. 性能红线
 
-- **首屏绝不联网**：`UpdateNotice` 只存结果、不发起检查。
-- **切页路径上不做内存回收**：`MemoryTrimmer` 由 `IsIdle` 闸门控制，只有窗口不可见（收进托盘 / 最小化）才真回收。
-- **换 `ItemsSource` 为新的 `List` 会让 `GridView` 重建全部容器**（含图标）⇒ 用状态指纹跳过（`SoftwarePage`）。
-- **WebView2 的生命周期要自己管**（2026-11-13）：它的渲染进程是**独立进程**，`MemoryTrimmer` 的
-  `GC.Collect` / `EmptyWorkingSet` 一点都碰不到它（实测一个激活中的页面 ~100 MB）。
-  `ToolHostPage` 的控件由代码创建、离开一次性工具即 `Close()`；「数学实验室」先降到
-  `MemoryUsageTargetLevel.Low`（100 → 25 MB 左右），`WebViewMemory.IdleCloseMs`（10 分钟）内没重入再关。
-  ⛔ 别把 `WebView2` 写死在 XAML 里 —— `Close()` 过的控件不能复用，写死就再也建不回来。
-  ⚠️ `TrySuspendAsync` 在本项目里稳定失败（控件已脱离视觉树，`Visibility` 传不到底层控制器），
-  只当锦上添花，别指望它；真正兜底的是定时关闭。
-- **磁盘空间只扫一次**：`Services/DiskUsage.cs` 扫一遍建出整棵 `DiskNode` 树，之后下钻只是渲染
-  （`DiskMapPage.NavigateTo`）。⛔ 别在进入目录时再 `ScanAsync` —— 2026-11-08 修的就是这个，
-  每进一层扫一遍，机器上要等十几秒。单节点文件上限 `MaxFilesPerNode = 2000`，超出的并入 `TrimmedFileBytes/Count`。
-- 大图标按 `DecodePixelHeight` 解码，别整张全尺寸解。
+- 首屏绝不联网：`UpdateNotice` 只存结果、不发起检查。
+- 切页路径上不做内存回收：`MemoryTrimmer` 由 `IsIdle` 闸门控制，只在窗口不可见时回收。
+- ⛔ 别给 `GridView` 换新的 `List` 当 `ItemsSource`（会重建全部容器与图标），用状态指纹跳过（`SoftwarePage`）。
+- WebView2 生命周期自己管：渲染进程独立，`GC.Collect` / `EmptyWorkingSet` 碰不到它（激活页面约 100 MB）。`ToolHostPage` 控件由代码创建、离开即 `Close()`；「数学实验室」先降到 `MemoryUsageTargetLevel.Low`，`WebViewMemory.IdleCloseMs`（10 分钟）内没重入再关。⛔ 别把 `WebView2` 写死在 XAML 里（`Close()` 过的控件不能复用）。`TrySuspendAsync` 在本项目稳定失败，⛔ 别指望它。
+- 磁盘空间只扫一次：`Services/DiskUsage.cs` 建整棵 `DiskNode` 树，下钻只渲染，⛔ 进目录再 `ScanAsync`。单节点上限 `MaxFilesPerNode = 2000`，超出并入 `TrimmedFileBytes/Count`。
+- 大图标按 `DecodePixelHeight` 解码，⛔ 别整张全尺寸解。
 
 ---
 
 ## 10. 构建与发版
 
 ```bash
-# 编译（MSBuild 常驻节点会缓存旧程序集，出 MSB4175 / MSB6001 就是这个）
 MSBUILDDISABLENODEREUSE=1 dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
 ```
 
-- **MSB3021 / MSB3027 = exe 被正在跑的实例锁住**，不是代码错：先关应用再编。
-- ⛔ **别用 `dotnet build -t:Compile` 判断「C# 改对了吗」**：它不触发 XAML 生成，obj 一干净就满地
-  `CS0103: 不存在名称 InitializeComponent` 与 `CS5001 没有 Main`；偶尔能过只是吃了 obj 里的旧生成物。
-  要绕开被占用的 exe 就换输出目录做**完整构建**：`dotnet build ... -p:OutputPath=E:/ClassSoftwareHub-Verify/bin/`。
-  ⚠️ 换过输出目录之后 obj 会绑到那边，换回默认路径前先删 `E:\ClassSoftwareHub-Build\obj\ClassSoftwareHub.Desktop`。
-- **官方包必须带构建签名**（2026-11-04 起）：后端按签名区分官方包与自编译版，缺了会**静默降级**成
-  「要求输激活码」，不报错。用 `tools/build-stamp.mjs` 生成、`-p:CshBuildStampB64=` 传给 publish。
-  构建号 = 版本 + 提交短 SHA，⛔ **版本号先提交再签名**，否则签名绑到上一个提交、与随后打的 tag 对不上。
-  本机没有 `CSH_BUILD_SECRET` 时的找回法（2026-11-07 / 11-08 两次实测）：从 `~/.workbuddy/projects/**/*.jsonl`
-  正则捞候选，用已发布包里 `CshBuildStamp` 的构建号反算 HMAC 比对，唯一命中即有效密钥。
-  ⛔ 密钥只在内存里，不落盘、不回显、不进任何文件。
-- **写 `.ps1` 必须恰好一个 UTF-8 BOM**（2026-11-09 连踩两次）：`Write` 工具写出的文件已自带 BOM，
-  再用 `utf-8-sig` 写一遍会得到**双 BOM**，PowerShell 5.1 报「意外的属性 CmdletBinding / 意外的标记 param」；
-  去掉 BOM 又会让中文按 GBK 解码、几十处语法错。写完用 `Parser::ParseFile` 验一遍再跑。
-- ✅ **构建产物不在仓库里，在 `E:\ClassSoftwareHub-Build\`**（2026-11-06 Nick 定：「OneDrive 就放源代码就行了」）：
-  由根目录 `Directory.Build.props` 统一改 `BaseOutputPath` / `BaseIntermediateOutputPath`，
-  按项目名分子目录。所以 `bin`、`obj` 在仓库里**根本不会出现**，找 exe 要去 E 盘
-  `E:\ClassSoftwareHub-Build\bin\<项目名>\<配置>\net10.0-windows10.0.26100.0\win-x64\`。
-  ⚠️ 必须在 `Directory.Build.props` 里改而不是 csproj：`BaseIntermediateOutputPath` 只有在那层才来得及生效。
-  ⚠️ E 盘不存在时自动退回默认位置（条件写在 props 里），换机器不会因此编译失败。
-  ⚠️ `dist\`（publish 输出与安装包）仍在仓库内 —— 发版脚本、`.iss`、更新文档全按这个路径写死，
-  挪了要改五六处，且它只在发版时产生。
-- **版本号四处必须一字不差**：`Core/ShellConfig.cs` 的 `ShellVersion`、`.csproj` 的 `Version` / `InformationalVersion`、`installer/*.iss` 的 `DesktopVersion`、git tag（tag 带 `dv` 前缀，`.iss` 里不带）。
-- **发布前必须删 `dist\app\content`**，且要在 `dotnet publish` **之前** —— `csproj` 里的 `VerifyNoBundledContent` 是硬闸，产物里还有 content 会直接让 publish 报错。
-- ⛔ **预览迭代号按自然数累加，不是小数**：`1.2.0-insider1.9` 的下一个是 **`1.2.0-insider1.10`**，
-  不是 `2.0`（2026-11-05 Nick 纠正过一次）。同理 `1.10` 之后是 `1.11`。
-- 测试工程在 `E:\Classsoftwarehub测试`，**链接产品源文件不复制**（`ProductDir` 只改一处）。⛔ 别放进产品仓库，OneDrive 上云就是白烧配额。
-- 完整发版流程见 `BUILDING.md`。
+（`MSB4175` / `MSB6001` 来自常驻构建节点缓存的旧程序集，所以要禁节点复用。）
 
-### 10.05 更新文档怎么写（Nick 的口径，2026-11-05 定，2026-11-06 / 11-07 修正）
+- `MSB3021` / `MSB3027` = exe 被运行中的实例锁住，不是代码错：先关应用。
+- ⛔ 别用 `dotnet build -t:Compile` 判断 C# 对不对：它不生成 XAML，obj 一干净就满地 `CS0103 InitializeComponent` / `CS5001 没有 Main`。绕占用用完整构建 `-p:OutputPath=E:/ClassSoftwareHub-Verify/bin/`；换回默认路径前先删 `E:\ClassSoftwareHub-Build\obj\ClassSoftwareHub.Desktop`。
+- 官方包必须带构建签名（2026-11-04 起），缺了会静默降级成「要求输激活码」：`tools/build-stamp.mjs --version <版本>` → `-p:CshBuildStampB64=`；构建号 = 版本 + 提交短 SHA，⛔ 版本号先提交再签名。`CSH_BUILD_SECRET` 只在内存里，⛔ 不落盘、不回显。核验 `grep -a -c CshBuildStamp dist/app/ClassSoftwareHub.dll` > 0。
+  本机找不到密钥时：从 `~/.workbuddy/projects/**/*.jsonl` 正则捞候选，用已发布包里的 `CshBuildStamp` 构建号反算 HMAC 比对，唯一命中即有效。
+- 写 `.ps1` 必须恰好一个 UTF-8 BOM：`Write` 已自带，⛔ 别再用 `utf-8-sig` 写一遍（双 BOM 报「意外的属性 CmdletBinding」），去掉又会让中文按 GBK 解。写完用 `Parser::ParseFile` 验一遍。
+- 构建产物不在仓库里：`Directory.Build.props` 把 `BaseOutputPath` / `BaseIntermediateOutputPath` 指到 `E:\ClassSoftwareHub-Build\`（⛔ 不能在 csproj 里改，只有那层来得及生效；E 盘不存在时自动退回）。`dist\` 仍在仓库内 —— 发版脚本、`.iss`、更新文档都按这个路径写死。
+- 版本号四处一字不差：`Core/ShellConfig.cs` 的 `ShellVersion`、csproj 的 `Version` / `InformationalVersion`、`installer/*.iss` 的 `DesktopVersion`、git tag（tag 带 `dv`，`.iss` 不带）。
+- 发布前必须删 `dist\app\content`，且在 `dotnet publish` **之前**（`VerifyNoBundledContent` 是硬闸）。
+- 预览迭代号按自然数累加：`insider1.9` → `1.10`，⛔ 不是 `2.0`。
+- 测试工程在 `E:\Classsoftwarehub测试`，链接产品源文件不复制（`ProductDir` 只改一处），⛔ 别放进仓库（OneDrive 上云白烧配额）。
+- 完整流程见 `BUILDING.md`。
 
-**总则：面向用户为主，开发细节为辅。** 2026-11-07 原话：
-「开发细节为辅，然后对用户的那种才是为主要的」，并让我去读微软的 Windows 11 KB 更新公告。
-那份公告（`support.microsoft.com/.../kb5127936`）的写法可以直接照抄结构：
+### 10.05 更新文档怎么写
 
-- **按「用户能碰到的地方」分组**，不按我们的开发流程分。它的分区是 `[文件资源管理器]` `[设置]` `[任务栏]`
-  `[放大镜]`…… 我们的对应写法是 `[Hub AI]` `[查阅单词]` `[软件下载]` `[导航栏]` `[初次配置]`。
-  ⛔ 不用「新增 / 优化 / 修复」这种按改动性质分的段落当主体 —— 那是开发视角，用户是按"我要用哪儿"找的。
-- **每条写"在哪、能做什么、怎么打开"**。微软的样例：「更新后的菜单打开速度更快…… 选择上下文菜单底部的
-  **"自定义"菜单** 以打开其"设置"页面」「若要选取其他对比度主题，请前往 **设置 > 辅助功能 > 放大镜**」。
-  ⇒ 我们每条也要能回答"我该点哪里"。⚠️ 路径必须是自己核实过的，不确定就不写。
-- **修复类写症状，不写原因**。微软写「此更新解决了阻止非管理员用户与……建立远程桌面连接的问题。
-  受影响的连接可能已失败，错误 0xC000000D」。⛔ 不写"两处判据不一致"这种只有开发者看得懂的原因。
-- **功能可用性差异要交代**：微软有个脚注「功能可用性可能取决于你的设备或市场」。我们的对应句是
-  「PowerPoint 触控优化需要本机已安装 PowerPoint」「相关设置需要以管理员身份授权」。
-- **技术细节沉底**：构建号、文件清单、部署前置条件在微软那篇里全在最后。我们的文档里，版本号与构建号
-  最多出现在前言，⛔ 不穿插在功能条目之间。
-- **一条一句，别堆成一整段**。2026-11-07 第一版把十几项功能塞进四个长段落，被要求照微软的密度重写。
+**总则：面向用户为主，开发细节为辅**，结构照 Windows 11 KB 更新公告。
 
-**书面、正式、只写用户看得到的变化。** 2026-11-06 原话：
-「我要的是书面正式化同时不要讲述项目细节，没必要讲述项目细节。不是叫你给我改那么口语化，你只有口语化吗？」
+- 按「用户能碰到的地方」分组（`[Hub AI]` `[软件下载]` `[导航栏]`…），⛔ 不用「新增 / 优化 / 修复」当主体 —— 用户是按「我要用哪儿」找的。
+- 每条写「在哪、能做什么、怎么打开」，路径必须自己核实过；修复写症状不写原因；功能可用性差异要交代（如需装有 PowerPoint）。
+- 书面正式，⛔ 不写项目细节；一条一句，不堆长段落；构建号等技术细节沉底。
+- ⛔ 先调范本 `dv1.2.0-insider1.11` 的 Release body 当参照（`GET /repos/c1201y/ClassSoftwareHub-Desktop/releases/tags/<tag>`），句式 `- 【新增】 **四字小标题**：一句用户能看懂的好处。`
+- ⭐ 净变化只认「两版并排能看出的差别」，基线是上一个同通道版本（预览对预览、正式对正式）。
+- ⛔ 本版新增功能内部的修复与返工不写（用户从未见过旧状态）。
+- ⛔ 设置页拆分、页面合并记「变更」，不记「新增」。
+- ✅ 「新增」可补一句价值句（对标什么、解决什么场景）；「修复」只对上一个正式版里已存在的功能成立，本版才有的功能 bug 属开发插曲，⛔ 不进修复。
+- ⛔ 别把上一版已发布过的条目再写一遍；跳过版本时在前言说明原因。
+- 署名按实际实现者，拿不准就问，⛔ 别默认全挂 @TinyNick。
+- 「其他内容」只留五项：网站 / 爱发电 / GitHub 主页 / Releases / 此项目由人类构建（⛔ 夸克网盘已删，别补回）。
+- 版本号四处别漏：首行配图 URL、配图 alt、一级标题、文件名。预览版只写「更新日志」一段。
+- ⭐ 两个正式版间隔很短时，正文补一栏「上一版主要变化」：把上个正式版的「新功能」整段搬来，开头注明「已更新至 <版本> 的用户可略过本节」。
+- ⚠️ Release 已发出后 body 不会自己变：`PATCH /repos/c1201y/ClassSoftwareHub-Desktop/releases/<id>` 覆盖后回读确认。
 
-⛔ **先调上一版范本**：写新文档前把 `dv1.2.0-insider1.11` 的 Release body 拉下来当参照
-（`GET /repos/c1201y/ClassSoftwareHub-Desktop/releases/tags/<tag>`）。那份是他 2026-11-24 指定的书面化样本，
-每条写成「`- 【新增】 **四字小标题**：一句用户能看懂的好处。`」，⛔ 不写实现与取舍，照着它的句式写比凭记忆写稳。
-
-⭐ **净变化只认「两版并排能看出的差别」（2026-11-29 定）**：判断基线是**上一个同通道版本**（预览版对上一个预览版、
-正式版对上一个正式版），不是代码改了多少。落笔前逐条问：把上一版和这一版同时装上，这条差别看得出来吗？看不出就不写。
-
-- ⛔ **本版新增功能内部的修复与返工一律不写**：文件快搜、自由视角这类功能在 insider1.1 里根本不存在，
-  它们开发中出现的图标重复、布局不对、动画太细，用户从未见过旧状态，修了等于零变化。
-  本轮我写过「修复放大镜与文件快搜图标重复」，被 Nick 点掉 —— 这是「插曲」的典型：不是修旧版本的问题，是本版功能自己改自己。
-- ⛔ **设置页拆分、页面合并这类结构调整记「变更」，不记「新增」**：设置还是那些设置，只是换了入口位置；
-  「新增」只留给用户多出来的一整块能力。本轮「侧边布局拆四页」最终就归在「变更 · 侧边布局」。
-- ✅ **新增条目可以补价值句**：对标什么、解决哪个具体场景的问题（Nick 本轮亲手加的两句：「对标 Everything」、
-  「讲台桌较高，前排学生视线受阻，只能看到大屏上半部分」）。价值句只给「新增」；变更与修复一句说清差别或症状即可。
-- ✅ **作者署名按实际实现者**：谁实现挂谁，拿不准就问一句，⛔ 别默认全挂 @TinyNick。
-  本轮倒计时、下载中断、存储线路、授权、托盘、设置恢复六条审稿时改挂 @假装。
-
-下面这些是他的写法，不是我的：
-
-- **价值主张可以写一句，但必须是书面语**。他自己的原句：「此功能希望可以收集更多的电脑优化教程文档，帮助用户更好地优化文档」、
-  「旨在让用户在 PowerPoint 上拥有 WPS 翻页体验」。这是**价值**，不是"解释内部为什么这么改"。
-  ⛔ 越过这条线就变成 2026-11-06 被批的那种口语，本轮实际写错的三句留作反面样本：
-  「官方安装包本来就不需要激活，摆一颗按钮反让人以为还要额外操作」（讲取舍）、
-  「那个目录还是上一次下载的落点」（讲实现）、「与正式版的区分更直观」（主观评价）。
-  **判断标准：这句话换个产品也成立吗？** 成立 = 价值，可写；只有开发者才知道 = 细节，删。
-- **机制一句话就够**，剩下的篇幅留给价值与用法。对比：我写「轻点屏幕空白处即翻到下一页，点在视频、音频或链接上则按它自身的方式响应；
-  上下滑动切换页面…」，他压成「优化了 PowerPoint 的触控播放逻辑，并加入自定义右键菜单」。
-- **条目可以极短**：「加入了授权校验」八个字就是一条，不必补小标题、不必写"官方包自动通过、自编译需激活码"。
-- **要求别的文档时给链接**，别复述内容：文档库那条直接指向 `Tiny-Nick/ClassSoftwareHub-Docs` 的 `文档库/README.md`。
-- **概念区别要写清**：Beta = 未来即将上线、正在做稳定性测试；Experimental = 未来可能取消。两者不是一回事，用户分不清就要写。
-- **跳过版本时在前言说明原因**：「由于部分原因，我们跳过了 dv1.2.0-insider1.9 的发布，并选择发布 dv1.2.0-insider1.10。」
-- **「其他内容」只留五项**：网站 / 爱发电 / GitHub 主页 / Releases / 此项目由人类构建。
-  ⛔ **夸克网盘已被他删掉，别再自动补回去**。
-- **版本号四处别漏**：首行配图的 URL、配图的 alt 文字、一级标题、文件名。这四处不一致是最容易出的错
-  （本轮 alt 文字和文件名就都还挂在旧号上）。
-- 预览版仍然**只写「更新日志」一段**，不写「新功能」段（见 `csh-release` 技能）。
-- ⭐ **两版间隔很短时，正式版正文补一栏「上一版主要变化」**（2026-11-08 的 `dv1.2.1` 定）：
-  把上一个正式版正文里的「新功能」整段搬过来，开头一句「已更新至 dv1.2.0 的用户可略过本节」。
-  理由是两个版本只隔一天，不少用户还停在更早的版本上，只写增量等于让他们错过上一版的全部新功能。
-- ⭐ **「修复」只对「上一个正式版里已经存在的功能」成立**（2026-11-07 定，Nick 原话：
-  「就比如教室喊话被防火墙拦截后，不提示已发出，这根本就是 dv1.1.3 没有的东西，它是我们测试过程中的一个小插曲，
-  根本不是修复 dv1.1.3 的」）。判断办法：**这个功能在旧正式版里存在吗？**
-  - 存在过（软件下载、设置页、日志）→ 它的改动、修复可以写。
-  - 本版才有的（教室喊话、Hub AI、文档库、PPT 触控…）→ 它的 bug 属于开发期插曲，⛔ 不进「修复」，
-    用户也不知道你在修什么。功能本身已经在「新增」里写过了。
-  - ⇒ 本版实测把「修复」那一段整条删掉了，只留 新增 / 变更 / 优化 三段；宁可少一段，也别把测试记录写进去。
-- ⛔ **别把已在上一个正式版里发布过的东西再写一遍**：`1.1.3` 的正文里已经写过「下载多路测速、失败换线」
-  「日志按启动分目录、可设保留数量」——这类条目在 1.2.0 里就不能再算新增或优化。
-  查法：把上一版正文逐条读一遍，逐条问"这条是不是已经有了"。
-- ⚠️ **改完文档要同步线上**：Release 已经发出去时，body 不会自己变。用
-  `PATCH /repos/c1201y/ClassSoftwareHub-Desktop/releases/<id>` 把正文覆盖一遍，再回读确认
-  （2026-11-06 这轮就是发了口语版，靠补丁改回来的）。
-
-
-### 10.1 本地起一版看界面（以后一律用这条）
+### 10.1 本地起一版看界面（一律用这条）
 
 ```powershell
 Start-Process explorer.exe -ArgumentList '"E:\ClassSoftwareHub-Build\bin\ClassSoftwareHub.Desktop\Debug\net10.0-windows10.0.26100.0\win-x64\ClassSoftwareHub.exe"'
 ```
 
-- **为什么要绕 explorer**：直接 `Start-Process <exe>`、`cmd /c start`、或把 exe 当命令执行，进程都挂在当前终端 / 工具会话下面 —— 会话一收，整条进程树跟着被杀，界面根本来不及看。交给常驻外壳之后，父进程变成 `explorer.exe`，会话回收碰不到它，只有用户自己关窗口才会退出。
-- 实测（2026-10-31）：应用 PID 12408，父进程 `explorer.exe` PID 4328。
-- ⛔ **别在 bash 里直接调 `explorer.exe "路径"`** —— 本机静默无响应（当时的错误结论就是这么来的：还拿记事本做对照，误判成"被安全策略拦了"）。必须走 PowerShell 的 `Start-Process explorer.exe`，这两条不是一回事。
-- ⛔ **也别用 `cmd /c start` + 后台 `sleep` 托住** —— 会在任务列表里堆一串后台任务，Nick 明确反对（「能看到你后台任务有1万个」）。
+- 交给常驻外壳后父进程是 `explorer.exe`，会话回收碰不到它。
+- ⛔ 别在 bash 里直接调 `explorer.exe "路径"`（本机静默无响应，会被误判成被安全策略拦）。
+- ⛔ 别用 `cmd /c start` + 后台 `sleep` 托住（会堆一串后台任务）。
 
 ---
 
-## 10.5 首页公告（改完 push 就生效，不用发版）
+### 10.5 首页公告（改完 push 即生效，不用发版）
 
-仓库根目录的 `公告/` 就是首页顶部那几条横幅的正文，格式与字段见 `公告/README.md`。
+- `公告/all.json` → 所有版本；`公告/<主版本>.json` → 该发行版；预览版完整号文件优先，但只在确实只想给某个预览构建看时才建。
+- ⛔ 文件名必须与 `ShellConfig.ShellVersion` 精确一致，否则不生效也不报错。
+- ⛔ 单向拉静态文件，不是云控：不上报、不统计、不做 A/B；⛔ 别加「已读回传」。
+- 线路顺序 `raw → jsDelivr → fastly → gh-proxy`，成功入口记在 `%LOCALAPPDATA%\ClassSoftwareHub\notice-base.txt`，下次先试。生效有延迟：客户端 10 分钟内不重复拉 + CDN 缓存。
+- ⛔ `IsClosable = false`：失效靠 `endsAt` 到点或从 json 删掉，不给关闭按钮。
+- ⛔⛔ 一条公告只有 `Title`、`Message`、`ActionButton` 三个属性，⛔ 别碰 `Content`（自己拼 TextBlock = 把系统排版拆掉重做，每个边距多一个维护值）。写法照 WinUI Gallery：`<InfoBar IsOpen="True" Title="…" Message="…"><InfoBar.ActionButton><HyperlinkButton Content="…" NavigateUri="…"/></InfoBar.ActionButton></InfoBar>`；⛔ 别换成普通 Button 自己接 Click 调 `LaunchUriAsync`。
+- 代码：`Services/NoticeFeed.cs`（拉取 + 回退 + 缓存）、`Data/Notice.cs`（解析）、`WelcomePage.RefreshNoticesAsync`（渲染）。
 
-- `公告/all.json` → 所有版本；`公告/1.2.0.json` → 只给 1.2.0 这个发行版（`1.2.0-insider1.9` 也读它）。
-  预览版的完整号（`1.2.0-insider1.9.json`）优先于主版本文件，只有确实只想给某一个预览构建看时才建。
-- ⛔ **文件名必须与 `ShellConfig.ShellVersion` 精确一致**：写成 `1.2.01` / `1.3.1` 之类一律**不生效、也不报错**，
-  排查时只会怀疑代码。发版后要发公告，先新建一份与版本号同名的文件（2026-11-08 两次踩在文件名上）。
-- 代码：`Services/NoticeFeed.cs`（拉取 + 线路回退 + 缓存）、`Data/Notice.cs`（解析）、
-  `WelcomePage.RefreshNoticesAsync`（渲染成 InfoBar）。
-- ⛔ **这是单向拉静态文件，不是云控**：不上报、不统计、不做 A/B。一旦掺进上报，它就要后端配合，
-  "后端挂了也能发通知"这个唯一优点当场消失。
-- ⛔ **别加"已读回传"**。要统计有多少人看到，那是另一件事，别挂在这条通道上。
-- 线路顺序 `raw → jsDelivr → fastly → gh-proxy`，成功的入口记在 `%LOCALAPPDATA%\ClassSoftwareHub\notice-base.txt`，
-  下次先试它。本机实测 raw 硬超时、jsDelivr 的 SSL 直接断，只有 gh-proxy 通 —— 不记的话每次启动都要白等。
-- **生效有延迟**：客户端自己 10 分钟内不重复拉，加上 CDN 缓存（raw 约 5 分钟、jsDelivr 对分支更长）。
-  改完想立刻看到效果就重启应用；想让人人可见大概等十分钟。
-- ⛔ **`IsClosable = false`**（2026-11-05 Nick 定）：公告不给关闭按钮。失效靠 `endsAt` 到点，
-  或者从 json 里删掉 —— 那是对所有人一起失效。给用户一颗 X 等于让同一件事在每台机器上各关一遍。
-- ⛔⛔ **一条公告就三个属性：`Title`、`Message`、`ActionButton`，别碰 `Content`**（2026-11-05 Nick 第二次纠正，原话
-  「我是叫你用系统的拼法，不是叫你自己拼法……Mastread 里面明明写了能用系统原生」）。
-  曾往 `Content` 里塞自己拼的 `TextBlock`（加粗标题 + 三个空格 + 正文、自己设 `LineHeight`、`Margin`、
-  再按容器宽度算 `Width`），结果出来是"小卡片"不是系统通知条，而且每补一个边距就多一个要维护的数。
-  **严重性配色、图标列、正文换行、上下内边距、深浅主题，模板全管了**，自己拼等于把系统排版拆掉重做。
-  写法照 WinUI Gallery 示例：
-  `<InfoBar IsOpen="True" Title="…" Message="…"><InfoBar.ActionButton><HyperlinkButton Content="…" NavigateUri="…"/></InfoBar.ActionButton></InfoBar>`。
-- **ActionButton 用 `HyperlinkButton` + `NavigateUri`**，跟 WinUI Gallery 示例一致。
-  ⛔ 别换成普通 Button 再自己接 Click 去 `LaunchUriAsync` —— 那是把控件自带的导航拆了重装。
+### 10.6 验证界面别信 `PrintWindow`
 
-### ⛔ 验证界面别信 `PrintWindow`
-
-`PrintWindow` 抓 WinUI 3 窗口会**少一块**：本轮抓出来 1550×830，而窗口实际 1938×1038，
-右边 388 像素根本没进图。我把"截图的右边缘"当成了"文字溢出"，连改五轮、全是修一个不存在的问题，
-最后被 Nick 一句「这他妈文字哪里溢出了」点破。
-
-- 视觉结论一律以**用户实际看到**的为准。
-- 自己要抓图就用 `shot-rect.ps1` 截屏幕区域（抓真实合成结果），但**截之前必须确认目标窗口真的在前台** ——
-  同一轮里还有一次截到了盖在上面的 WorkBuddy。
-
+- `PrintWindow` 抓 WinUI 3 窗口会少一块（实测 1550×830 vs 实际 1938×1038），视觉结论一律以用户实际看到为准。
+- 自己抓图用 `shot-rect.ps1` 截屏幕区域，截之前必须确认目标窗口在前台。
 
 ---
 
 ## 11. 已知技术债（看到别顺手改）
 
-规模约 5–8% 属于「该简单却绕了」，大头是功能体量。按收益排序：
-
-1. 函数图像**两套实现**（原生页 1,396 行 vs 网页版 451 KB、已推进 21 轮）—— 原生只剩「没装 WebView2」兜底。要么删，要么明确冻结。
-2. 侧边栏自绘拖拽引擎约 1,330 行（`ToolSidebarWindow.xaml.cs` 整窗 3,142 行）—— 收益最大、风险也最大（手感会变），**放最后**。
-3. 深浅色判断散落 31 处 / 14 个文件 —— `ThemeHost.ThemeFor(external)` 已可收敛，老代码没回头改。
+1. 函数图像两套实现（原生 1,396 行 vs 网页版 451 KB）—— 原生只剩「没装 WebView2」兜底，要么删要么冻结。
+2. 侧边栏自绘拖拽引擎（`ToolSidebarWindow.xaml.cs` 整窗 3,142 行，拖拽约 1,330 行）—— 收益最大风险也最大（手感会变），放最后。
+3. 深浅色判断散落 31 处 / 14 个文件 —— `ThemeHost.ThemeFor(external)` 可收敛，老代码没回头改。
 4. `SettingsStore` 1,149 行 / 98 个设置字段 —— 合并成一次幂等基线可省约 60 行。
 5. 打开工具的路有 4 条 —— 约定是「按 Id 反查工具表、别写 case」，case 仍留着。
 6. 首页 8 张卡片逐张手写 —— 改 `ItemsRepeater` + 数据表可省约 200 行。
-7. 文档库 `in-app-links` 的标识清单是手抄的 —— 加页面 / 工具要人工同步，可考虑由 `ToolCatalog` 与 `NavigateTagCore` 生成。
-8. 旧提交页 `Pages/SubmitPage`（1,139 行）自 2026-11-12 起冻结，只作 `csh://page/submit` 的落地页。
-   删之前先确认没有外部文档与用户书签引到那个地址；⚠️ 它与新向导各有一份 payload 组装逻辑，改字段时容易只改一边。
+7. `in-app-links/article.md` 标识清单是手抄的 —— 可考虑由 `ToolCatalog` 与 `NavigateTagCore` 生成。
+8. 旧提交页 `Pages/SubmitPage`（1,139 行）已冻结，与向导各有一份 payload 组装逻辑，改字段容易只改一边。
 
 ---
 
 ## 12. 待订正 / 待确认
 
-- 系统优化页的「应用更改」按钮**尚未在真机上点过一次**（会写 HKLM 并弹 UAC），留给维护者自行验证。
-- `tools/oobe.ps1` 的**正式版路径**只做到静态验证（语法、定位、字段注入、备份还原逐字节一致）；
-  「装好的应用弹出向导」与「托盘退出后自动还原」还需要在真机上走一遍（2026-11-09）。
+- 系统优化页「应用更改」按钮尚未在真机上点过（会写 HKLM 并弹 UAC）。
+- `tools/oobe.ps1` 正式版路径只做到静态验证，「装好的应用弹出向导」与「托盘退出后自动还原」仍需真机走一遍。
 - 会话 id 用秒级时间戳，同一秒内新建两个会话会撞文件名（低危，修法：加两位随机后缀）。

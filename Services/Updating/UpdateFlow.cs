@@ -514,13 +514,17 @@ public static class UpdateFlow
     ///    （通知还可能被免打扰/专注助手吃掉）。现在改成开工前先在「任务进行」页挂一张卡片
     ///    （<see cref="DownloadManager.TrackUpdate"/>），进度、体积、速度、取消、装不装全在那儿看得见。
     /// </summary>
-    public static bool StartBackgroundDownload(UpdateService service, UpdateRelease release)
+    /// <param name="navigate">
+    /// 是否在开始后把界面切到「任务进行」页。用户主动点「后台下载」时要切（否则像点了没反应）；
+    /// 启动时自动下载时**不能**切 —— 用户正在别的页面做事，突然跳页就是打扰。
+    /// </param>
+    public static bool StartBackgroundDownload(UpdateService service, UpdateRelease release, bool navigate = true)
     {
         if (release.Primary is not { } package) return false;
         if (Interlocked.Exchange(ref _bgBusy, 1) == 1)
         {
             AppLog.Info("update", $"已有一个后台下载在进行，这次的「后台下载」请求忽略 · {release.Tag}");
-            GoToDownloads();    // 已经在下着了 —— 把人领到任务页去看那一条，别让他以为点了没用
+            if (navigate) GoToDownloads();    // 已经在下着了 —— 把人领到任务页去看那一条，别让他以为点了没用
             return false;
         }
 
@@ -550,7 +554,7 @@ public static class UpdateFlow
             try { cts.CancelAfter(TimeSpan.FromSeconds(IdleSeconds)); } catch { /* 已取消 */ }
         });
 
-        GoToDownloads();
+        if (navigate) GoToDownloads();
 
         _ = Task.Run(async () =>
         {
@@ -571,6 +575,14 @@ public static class UpdateFlow
                 {
                     DownloadManager.Current.CompleteExternal(task, downloaded.FilePath, SizeOfFile(downloaded.FilePath));
                     App.MainWindow?.NotifyUpdateReady(release.Tag);
+
+                    // 选「下载完成后自动安装」的，到这里就直接装 —— 不再弹任何确认。
+                    // 装的过程中应用会退出，装完由安装包自己拉起新版本（只进托盘，见 TryInstallOnNextLaunch 的说明）。
+                    if (UpdateInstallModes.Parse(App.Settings.Current.UpdateInstallMode) == UpdateInstallModes.AfterDownload)
+                    {
+                        AppLog.Info("update", $"安装时机=下载完成后自动安装，直接进入静默安装 · {release.Tag}");
+                        _ = InstallPendingNowAsync(auto: true);
+                    }
                 });
             }
             catch (OperationCanceledException)
@@ -662,7 +674,11 @@ public static class UpdateFlow
     }
 
     /// <summary>立即安装待装的更新（首页横幅按钮 / 通知「现在安装」都走这里）。须在 UI 线程调用。</summary>
-    public static async Task InstallPendingNowAsync()
+    /// <param name="auto">
+    /// true = 用户没点任何按钮，是「下载完成后自动安装」触发的。
+    /// 这时安装过程不显示任何窗口（<c>/VERYSILENT</c>），装完重开只进托盘、不抢前台。
+    /// </param>
+    public static async Task InstallPendingNowAsync(bool auto = false)
     {
         var path = App.Settings.Current.UpdatePendingPath;
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
@@ -672,11 +688,125 @@ public static class UpdateFlow
             return;
         }
 
-        AppLog.Begin("update", $"安装待装更新 · {path}");
+        AppLog.Begin("update", auto
+            ? $"自动安装待装更新（无窗口）· {path}"
+            : $"安装待装更新 · {path}");
 
-        UpdateService.RunInstaller(path);
+        if (auto)
+        {
+            WriteTrayRelaunchFlag();
+
+            // 自动装也先清存档：装失败时不要每次启动都再自动装一遍，
+            // 失败提示交给启动时的退出码检查（ConsumeInstallOutcome）。
+            App.Settings.Current.UpdatePendingPath = "";
+            App.Settings.Current.UpdatePendingTag = "";
+            App.Settings.Save();
+        }
+
+        UpdateService.RunInstaller(path, quiet: auto);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();
+    }
+
+    // ── 自动更新的两处接续（2026-12-05）──────────────────────────────────────
+    // ① 下载完自动装：装完由安装包拉起新版本，这一趟用户没主动点过任何东西，
+    //    所以新实例只进托盘，不把窗口顶到前台（见 ConsumeTrayRelaunchFlag）。
+    // ② 下次启动时装：在显示主界面之前装掉，装完自动重开。
+
+    private static string TrayRelaunchFlag => Path.Combine(UpdateService.UpdatesDir, "relaunch-to-tray.flag");
+
+    private static void WriteTrayRelaunchFlag()
+    {
+        try
+        {
+            Directory.CreateDirectory(UpdateService.UpdatesDir);
+            File.WriteAllText(TrayRelaunchFlag, "1");
+        }
+        catch (Exception ex)
+        {
+            // 写不进去只是"重开后窗口会正常显示"，不影响安装本身，不拦。
+            AppLog.Warn("update", $"写「重开进托盘」标记失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 吃一次「重开进托盘」标记：读到即删，返回 true 表示这一趟是自动更新后的重启。
+    /// 只认一次 —— 用户手动再开应用时必须是正常界面。
+    /// </summary>
+    public static bool ConsumeTrayRelaunchFlag()
+    {
+        try
+        {
+            if (!File.Exists(TrayRelaunchFlag)) return false;
+            File.Delete(TrayRelaunchFlag);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 启动时安装待装包（设置里选了「下次启动时安装」）。返回 true = 已安排安装并退出应用。
+    ///
+    /// <para>
+    /// ⚠️⚠️ 必须在显示主界面之前调用，且**先清掉存档再装**：安装失败（包损坏、被杀软拦）时，
+    /// 存档要是还在，下次启动又会退一次 —— 应用从此打不开。清了之后最多失败一次，
+    /// 用户照常进主界面，退出码提示由 <see cref="UpdateService.ConsumeInstallOutcome"/> 给出。
+    /// </para>
+    /// </summary>
+    public static bool TryInstallOnNextLaunch()
+    {
+        var s = App.Settings.Current;
+        if (UpdateInstallModes.Parse(s.UpdateInstallMode) != UpdateInstallModes.OnNextLaunch) return false;
+
+        var path = s.UpdatePendingPath ?? "";
+        if (path.Length == 0) return false;
+
+        // 存档指向的版本就是当前版本 —— 说明已经装过了，清掉别重复装。
+        if (s.UpdatePendingTag == Core.ShellConfig.VersionPrefix + Core.ShellConfig.ShellVersion)
+        {
+            s.UpdatePendingPath = "";
+            s.UpdatePendingTag = "";
+            App.Settings.Save();
+            return false;
+        }
+
+        if (!File.Exists(path))
+        {
+            AppLog.Warn("update", $"启动时安装：待装包已不在（{path}），清掉存档照常进入");
+            s.UpdatePendingPath = "";
+            s.UpdatePendingTag = "";
+            App.Settings.Save();
+            return false;
+        }
+
+        AppLog.Begin("update", $"启动时安装待装更新（无窗口）· {path}");
+
+        // 先清存档：安装失败也不会在下次启动时再退一次。
+        s.UpdatePendingPath = "";
+        s.UpdatePendingTag = "";
+        App.Settings.Save();
+
+        try
+        {
+            // 这一趟是用户自己开的应用，装完要看到界面，所以**不**写「进托盘」标记。
+            UpdateService.RunInstaller(path, quiet: true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Fail("update", ex, "启动时安装没能拉起安装程序（照常进入应用）");
+            return false;
+        }
+
+        ExitAppNow();
+
+        // 这条路在启动早期跑，此时还没有主窗口，Application.Exit 要等回到消息循环才生效；
+        // 而安装器 3 秒后就会检查 AppMutex，应用没退安装就被静默取消。
+        // 应用刚启动、没有未保存的状态，日志也是同步写的，直接结束进程是安全的。
+        Environment.Exit(0);
+        return true;
     }
 
     /// <summary>

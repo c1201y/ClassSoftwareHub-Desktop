@@ -586,7 +586,18 @@ public sealed partial class PickNumberToolPage : Page
         if (size <= 1) { Toast.Text = "请先填写有效的号码范围"; return; }
 
         var buckets = Math.Min(10, size);
+
+        // 号码范围不一定能被桶数整除（1-57 分 10 格，每格 5 或 6 个号），所以每桶的理论次数
+        // 必须按它实际覆盖的号码数算（2026-12-05 修）。原来统一用 FairTotal / buckets，
+        // 桶小的必然偏低、桶大的必然偏高，卡方因此恒偏大 —— 用户看到的就是"总是略有偏差"。
+        var limits = new int[buckets + 1];
+        for (var i = 0; i <= buckets; i++)
+            limits[i] = Lo + (int)Math.Round((double)i * size / buckets);
+
         var counts = new int[buckets];
+        var span = new int[buckets];
+        for (var i = 0; i < buckets; i++) span[i] = limits[i + 1] - limits[i];
+
         for (var i = 0; i < FairTotal; i++)
         {
             var v = Lo + RandInt(size);
@@ -594,9 +605,17 @@ public sealed partial class PickNumberToolPage : Page
             counts[bi]++;
         }
 
-        var expect = FairTotal / (double)buckets;
-        double chi = 0;
-        foreach (var c in counts) chi += Math.Pow(c - expect, 2) / expect;
+        var expect = new double[buckets];
+        for (var i = 0; i < buckets; i++) expect[i] = FairTotal * span[i] / (double)size;
+
+        var chi = 0.0;
+        var maxDev = 0.0;
+        for (var i = 0; i < buckets; i++)
+        {
+            chi += Math.Pow(counts[i] - expect[i], 2) / expect[i];
+            maxDev = Math.Max(maxDev, Math.Abs(counts[i] - expect[i]) / expect[i]);
+        }
+
         var max = counts.Max();
 
         // 图是每次现搭的：桶数跟着号码范围走，没法预先钉在 XAML 上
@@ -606,8 +625,8 @@ public sealed partial class PickNumberToolPage : Page
 
         for (var i = 0; i < buckets; i++)
         {
-            var start = Lo + (int)Math.Round((double)i * size / buckets);
-            var end = Lo + (int)Math.Round((double)(i + 1) * size / buckets) - 1;
+            var start = limits[i];
+            var end = limits[i + 1] - 1;
             var label = start == end ? start.ToString() : $"{start}-{end}";
             var pct = max > 0 ? counts[i] / (double)max : 0;
 
@@ -627,17 +646,18 @@ public sealed partial class PickNumberToolPage : Page
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
-            ToolTipService.SetToolTip(col, $"{label}：{counts[i]} 次");
+            ToolTipService.SetToolTip(col, $"{label}：{counts[i]} 次（理论 {expect[i]:0}）");
             Grid.SetColumn(col, i);
             chart.Children.Add(col);
         }
 
-        var normal = chi < 27.9;
+        var normal = chi < ChiCritical(buckets - 1);
         var note = new TextBlock
         {
-            Text = $"实抽 {FairTotal:N0} 次，分成 {buckets} 格，每格理论约 {Math.Round(expect)} 次；" +
-                   $"实际 {counts.Min()} ~ {counts.Max()} 次（卡方 {chi:0.0}，" +
-                   (normal ? "分布正常" : "本次分布略有偏差，可再次抽取") + "）",
+            Text = $"实抽 {FairTotal:N0} 次，分成 {buckets} 格（每格 {span.Min()}~{span.Max()} 个号），" +
+                   $"理论 {expect.Min():0}~{expect.Max():0} 次；实际 {counts.Min()} ~ {counts.Max()} 次，" +
+                   $"最大偏差 {maxDev * 100:0.0}%。" +
+                   (normal ? "分布正常" : "本次分布略有偏差，可再次抽取"),
             FontSize = 12,
             Opacity = 0.75,
             MaxWidth = 420,
@@ -934,6 +954,22 @@ public sealed partial class PickNumberToolPage : Page
     }
 
     private Brush Res(string key, Color? fallback = null) => Services.ThemeBrush.Get(this, key);
+
+    /// <summary>
+    /// 卡方 0.001 显著性的临界值（自由度 = 桶数 - 1）。
+    /// 桶数跟着号码范围走（最多 10），所以阈值不能写死一个 27.9 —— 那是 df=9 才成立的数。
+    /// </summary>
+    private static double ChiCritical(int df) => df switch
+    {
+        <= 4 => 18.5,
+        5 => 20.5,
+        6 => 22.5,
+        7 => 24.3,
+        8 => 26.1,
+        9 => 27.9,
+        10 => 29.6,
+        _ => 29.6 + (df - 10) * 1.6,
+    };
 
     private Brush AccentBrush() => Services.ThemeBrush.Get(this, "AccentFillColorDefaultBrush");
 

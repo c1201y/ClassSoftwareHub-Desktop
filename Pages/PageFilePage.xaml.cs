@@ -864,6 +864,7 @@ public sealed partial class PageFilePage : Page
         {
             var dialog = new ContentDialog
             {
+                RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                 XamlRoot = XamlRoot,
                 Title = title,
                 Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },

@@ -121,6 +121,9 @@ public static class NavLayout
         ToolCatalog.All
             .Where(t => !t.Standalone)
             .Where(t => !t.Hidden)
+            // 窗口型工具不进导航与工具页（2026-12-05）：点了不切页面，夹在页面列表里显得空。
+            // 入口统一走侧边栏 / 托盘 / 右键；搜索仍能命中（SearchIndex 直接读 ToolCatalog）。
+            .Where(t => t.WindowType is null)
             .Where(t => !Pages.Any(p => Same(p.Tag, t.Id)))
             .Select(t => new NavPlaceable
             {

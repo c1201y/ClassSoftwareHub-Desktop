@@ -1839,6 +1839,7 @@ public sealed partial class HubAiPage : Page
 
                 var dialog = new ContentDialog
                 {
+                    RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
                     XamlRoot = XamlRoot,
                     Title = "允许这次操作？",
                     Content = content,

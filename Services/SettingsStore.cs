@@ -445,6 +445,24 @@ public sealed class AppSettings
     
     public bool AutoCheckUpdate { get; set; } = true;
 
+    /// <summary>
+    /// 发现更新后在后台静默下载，不再弹询问窗（2026-12-05）。
+    /// 下载仍然走「任务进行」页，可随时取消；下完是否自动装由 <see cref="UpdateInstallMode"/> 决定。
+    /// </summary>
+    public bool AutoDownloadUpdate { get; set; } = true;
+
+    /// <summary>
+    /// 下载完成后的安装时机，取值见 <see cref="Updating.UpdateInstallModes"/>（2026-12-05）。
+    /// 默认下次启动时安装（2026-12-06 定）：装的时候不显示窗口，也不打断正在做的事。
+    /// </summary>
+    public string UpdateInstallMode { get; set; } = Updating.UpdateInstallModes.OnNextLaunch;
+
+    /// <summary>
+    /// 「自动下载 / 安装时机」的新默认值是否已经种过（2026-12-06）。
+    /// 老配置里写的是旧默认（关 / 手动），靠这个标记只改一次；用户之后自己改的不再覆盖。
+    /// </summary>
+    public bool UpdateAutoPrefsSeeded { get; set; }
+
     
     
     
@@ -761,7 +779,32 @@ public sealed class SettingsStore
         {
             EnsureNewSidebarModules();
             MigrateSidebarFooter();
+            SeedUpdateAutoPrefs();
         }
+    }
+
+    /// <summary>
+    /// 2026-12-06：把「自动下载更新」和「安装时机」的默认值改成 开 / 下次启动时安装。
+    ///
+    /// <para>
+    /// 只种一次。老配置里已经写死了旧默认（关 / 手动），光改属性初始值对它们不生效；
+    /// 而用户之后自己改过的值不能再被覆盖，所以靠 <see cref="Current"/> 的
+    /// <c>UpdateAutoPrefsSeeded</c> 标记区分「从没设过」和「用户选过」。
+    /// </para>
+    /// </summary>
+    private void SeedUpdateAutoPrefs()
+    {
+        if (Current.UpdateAutoPrefsSeeded) return;
+
+        Current.UpdateAutoPrefsSeeded = true;
+
+        if (!Current.AutoDownloadUpdate) Current.AutoDownloadUpdate = true;
+
+        if (Updating.UpdateInstallModes.Parse(Current.UpdateInstallMode) == Updating.UpdateInstallModes.Manual)
+            Current.UpdateInstallMode = Updating.UpdateInstallModes.OnNextLaunch;
+
+        try { Save(); }
+        catch (Exception ex) { Log($"写入更新选项默认值失败: {ex.Message}"); }
     }
 
     

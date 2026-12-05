@@ -398,6 +398,20 @@ public sealed partial class MainWindow : Window
     private async Task CheckUpdateOnStartupAsync()    {
         try
         {
+            // 上次「静默安装」的退出码（由 UpdateService.RunInstaller 让 cmd 写下来的）。
+            // 安装失败时应用已经退出，用户下次启动仍停在旧版本、且完全不知情 —— 这里补一句。
+            // ⚠️ 必须放在「自动检查更新」开关之前：用户关掉自动检查，不代表他不关心上次装失败了。
+            // ⚠️ 只在拿到**非 0** 退出码时提示；读不到记录一律当没有（宁可漏报，不要误报）。
+            // ⚠️ 该方法有消费语义（读完即删），整个启动流程只能调一次。
+            var installOutcome = Services.Updating.UpdateService.ConsumeInstallOutcome();
+            if (installOutcome is { } exitCode && exitCode != 0)
+            {
+                Core.AppLog.Warn("update", $"上次静默安装未成功｜退出码={exitCode}｜当前版本=dv{ShellConfig.ShellVersion}");
+                ShowBalloon("上次更新可能没有成功",
+                    $"安装程序返回了退出码 {exitCode}，本机仍是 dv{ShellConfig.ShellVersion}。\n" +
+                    "可到「设置 → 检查更新」再试一次。", null);
+            }
+
             if (!_settings.Current.AutoCheckUpdate)
             {
                 Core.AppLog.Debug("update", "跳过启动检查：设置里关掉了「自动检查更新」");
@@ -424,6 +438,15 @@ public sealed partial class MainWindow : Window
             
             
             Services.Updating.UpdateNotice.Set(release);
+
+            // 设置里选了「发现更新后台静默下载」：不弹询问窗、不切页面，直接下。
+            // 窗口在托盘里也照下 —— 这正是这个选项的用处（2026-12-05）。
+            if (_settings.Current.AutoDownloadUpdate && release.Primary is not null)
+            {
+                Core.AppLog.Info("update", $"启动检查发现 {release.Tag}，按设置直接后台下载（不询问）");
+                Services.Updating.UpdateFlow.StartBackgroundDownload(service, release, navigate: false);
+                return;
+            }
 
             
             
@@ -1588,7 +1611,7 @@ public sealed partial class MainWindow : Window
 
             // 2026-11-29：侧边栏里最常用的几件搬到托盘，讲台上不必先开主界面。
             case "tool-markdown":
-                Views.Markdown.MarkdownWindow.Show();
+                Views.Markdown.MarkdownStudioWindow.Show();
                 break;
             case "file-search":
                 Views.FileSearchWindow.Show();
@@ -2635,6 +2658,8 @@ public sealed partial class MainWindow : Window
         try { Views.QuickLookupWindow.CloseForExit(); } catch { }
         try { Views.FileSearchWindow.CloseForExit(); } catch { }
         try { Views.FreeViewWindow.CloseForExit(); } catch { }
+        try { Views.Markdown.TypedownWindow.CloseForExit(); } catch { }
+        try { Views.Markdown.MarkdownStudioWindow.CloseForExit(); } catch { }
         try { Close(); } catch { }
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 

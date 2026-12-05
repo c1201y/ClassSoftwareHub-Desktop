@@ -674,11 +674,32 @@ public sealed partial class ShellPage : UserControl
 
     private void NavigateTagCore(string tag)
     {
+        var previousTag = CurrentTag;
         CurrentTag = tag;   
 
         
         
         var toolDef = ToolCatalog.All.FirstOrDefault(t => t.Id == tag);
+
+        // 工具即窗口（2026-12-05）：Markdown 工作台是独立窗口，点导航只开窗口，不切内容区。
+        // 不切页面就得把选中竖条退回原处，否则导航停在「Markdown 工具」而右边还是上一页。
+        if (toolDef?.WindowType is { } windowType)
+        {
+            try
+            {
+                if (!SidebarWindowLauncher.TryShow(windowType))
+                    AppLog.Warn("nav", $"打开窗口失败：{windowType.Name}");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Exception("nav", ex, $"打开窗口 {windowType.Name}");
+            }
+
+            CurrentTag = previousTag;
+            SelectTag(previousTag);
+            return;
+        }
+
         if (toolDef?.Page is not null)
         {
             

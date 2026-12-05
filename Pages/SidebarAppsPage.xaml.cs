@@ -294,6 +294,7 @@ public sealed partial class SidebarAppsPage : Page
 
         var dialog = new ContentDialog
         {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             XamlRoot = XamlRoot,
             Title = "编辑快捷应用",
             Content = content,

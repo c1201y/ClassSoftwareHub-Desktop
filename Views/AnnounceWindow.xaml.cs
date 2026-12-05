@@ -308,9 +308,12 @@ public sealed partial class AnnounceWindow : Window
         // 然后「化开」成压暗的桌面 —— 这才是「屏幕暗下来」的手感。
         // ⛔ 别改回 0→0.30：那是从透明淡到半透明，开场一两帧会直接透出软件界面。
         Fade(DimLayer, 1, 0.30, 420);
-        Fade(AccentBar, 0, 1, 260);
+        Fade(RemainBar, 0, 1, 260);
         Fade(TopBar, 0, 1, 320, beginMs: 140);
         Fade(Footer, 0, 1, 320, beginMs: 220);
+
+        // 底栏从下往上收 10px：只淡入会显得"贴"在屏幕上，加一点位移才有落位感（2026-12-05）。
+        Animate(FooterShift, "Y", 10, 0, 380, 220, null);
 
         var preset = (App.Settings.Current.AnnounceAnimation ?? "none").ToLowerInvariant();
 
@@ -435,7 +438,8 @@ public sealed partial class AnnounceWindow : Window
         Fade(FromText, FromText.Opacity, 0, 220);
         Fade(TopBar, TopBar.Opacity, 0, 200);
         Fade(Footer, Footer.Opacity, 0, 200);
-        Fade(AccentBar, AccentBar.Opacity, 0, 200);
+        Fade(RemainBar, RemainBar.Opacity, 0, 200);
+        Animate(FooterShift, "Y", FooterShift.Y, 10, 200, 0, null);
 
         await Task.Delay(300);
         Fade(DimLayer, DimLayer.Opacity, 0, 420);
@@ -618,7 +622,6 @@ public sealed partial class AnnounceWindow : Window
     private void ApplyAccent()
     {
         var accent = AccentColor();
-        AccentBar.Background = new SolidColorBrush(accent);
         AccentIcon.Foreground = new SolidColorBrush(accent);
         RemainBar.Foreground = new SolidColorBrush(accent);
     }
@@ -656,7 +659,7 @@ public sealed partial class AnnounceWindow : Window
 
     private void UpdateCountText()
     {
-        CountText.Text = $"{_remainSec} 秒后自动关闭　·　按 Esc 或右上角按钮可提前关闭";
+        CountNumber.Text = _remainSec.ToString();
         RemainBar.Value = _durationSec > 0
             ? Math.Clamp(_remainSec * 100.0 / _durationSec, 0, 100)
             : 0;

@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.3-insider1.3"
+   #define DesktopVersion "1.2.3-insider1.4"
 #endif
 
 #define AppName "ClassSoftwareHub"
@@ -51,6 +51,11 @@ DisableProgramGroupPage=yes
 DisableDirPage=no
 AllowNoIcons=yes
 PrivilegesRequired=lowest
+
+; .md 文件关联：装完通知资源管理器刷新图标缓存。
+; ⚠️ Windows 10/11 不允许安装包静默把自己设成「默认打开方式」，这里只注册类型 + 进「打开方式」列表，
+;    用户第一次双击 .md 时系统会问一次；应用内另有「设为默认」的引导（设置 → Markdown）。
+ChangesAssociations=yes
 OutputDir=..\dist\installer
 OutputBaseFilename=ClassSoftwareHub-Setup-dv{#DesktopVersion}
 Compression=lzma2/max
@@ -103,6 +108,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Markdown 文件关联（2026-12-05）：注册 ProgId + 图标 + 打开命令，并挂进 .md 的「打开方式」。
+; 卸载时把写入的项一起删掉；用户手动选过默认程序的话，选择会留在 UserChoice 里（系统行为，不碰）。
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.md"; ValueType: string; ValueName: ""; ValueData: "ClassSoftwareHub.Markdown"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: string; ValueName: "ClassSoftwareHub.Markdown"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown"; ValueType: string; ValueName: ""; ValueData: "Markdown 文档"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Assets\MarkdownFile.ico"
+Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""--md"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "TinyNick.ClassSoftwareHub.Desktop"

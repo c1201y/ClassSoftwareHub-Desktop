@@ -166,6 +166,12 @@ public sealed class SubmitDraft : INotifyPropertyChanged
     /// </summary>
     public List<string> Platforms { get; } = new();
 
+    /// <summary>应用预览图（本站 /api/preview 托管地址）。</summary>
+    public ObservableCollection<string> Previews { get; } = new();
+
+    /// <summary>与站点 MAX_PREVIEWS 保持一致。</summary>
+    public const int MaxPreviews = 5;
+
     /// <summary>下载项。至少一条，最多 <see cref="MaxDownloads"/> 条。</summary>
     public ObservableCollection<DownloadDraft> Downloads { get; } = new();
 
@@ -207,6 +213,7 @@ public sealed class SubmitDraft : INotifyPropertyChanged
         IdEdited = false;
 
         Platforms.Clear();
+        Previews.Clear();
         Downloads.Clear();
         Downloads.Add(new DownloadDraft { Number = 1 });
     }
@@ -307,6 +314,8 @@ public sealed class SubmitDraft : INotifyPropertyChanged
             ["_联系方式"] = EncryptContact(),
         };
 
+        if (Previews.Count > 0) payload["previews"] = Previews.ToList();
+
         var sortText = Sort.Trim();
         if (sortText.Length > 0 && long.TryParse(sortText, out var sort)) payload["sort"] = sort;
 
@@ -373,6 +382,7 @@ public sealed class SubmitDraft : INotifyPropertyChanged
                 GitHubRepo = GitHubRepo,
                 PreferPrerelease = PreferPrerelease,
                 IdEdited = IdEdited,
+                Previews = Previews.ToList(),
                 Downloads = Downloads.Select(item => new DraftDownload
                 {
                     Platform = item.Platform,
@@ -430,6 +440,9 @@ public sealed class SubmitDraft : INotifyPropertyChanged
 
             foreach (var key in file.Platforms ?? new List<string>())
                 if (key.Length > 0) draft.Platforms.Add(key);
+
+            foreach (var preview in file.Previews ?? new List<string>())
+                if (!string.IsNullOrWhiteSpace(preview) && draft.Previews.Count < MaxPreviews) draft.Previews.Add(preview);
 
             foreach (var item in file.Downloads ?? new List<DraftDownload>())
             {
@@ -501,6 +514,7 @@ public sealed class SubmitDraft : INotifyPropertyChanged
         public string? GitHubRepo { get; set; }
         public bool PreferPrerelease { get; set; }
         public bool IdEdited { get; set; }
+        public List<string>? Previews { get; set; }
         public List<DraftDownload>? Downloads { get; set; }
     }
 

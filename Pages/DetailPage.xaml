@@ -94,6 +94,41 @@
                         <TextBlock x:Name="AppDescription" TextWrapping="Wrap" FontSize="14"
                                    LineHeight="27" Opacity="0.88" />
 
+                        <!-- 屏幕截图（2026-12-05，与后端 /api/preview 配套）：横向一条，可翻页，点开看大图。
+                             没有预览图的旧应用整块隐藏，不留空标题。 -->
+                        <StackPanel x:Name="PreviewSection" Visibility="Collapsed" Margin="0,30,0,0" Spacing="10">
+                            <Grid>
+                                <TextBlock x:Name="PreviewTitle" FontSize="17" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="PreviewCount" FontSize="12" Opacity="0.6"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <Button x:Name="PreviewPrevButton" Width="32" Height="32" Padding="0"
+                                            Click="PreviewPrev_Click"
+                                            ToolTipService.ToolTip="上一张"
+                                            AutomationProperties.Name="上一张">
+                                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                                    </Button>
+                                    <Button x:Name="PreviewNextButton" Width="32" Height="32" Padding="0"
+                                            Click="PreviewNext_Click"
+                                            ToolTipService.ToolTip="下一张"
+                                            AutomationProperties.Name="下一张">
+                                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <Border Padding="12" CornerRadius="8"
+                                    Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                <ScrollViewer x:Name="PreviewScroller"
+                                              ViewChanged="PreviewScroller_ViewChanged"
+                                              SizeChanged="PreviewScroller_SizeChanged"
+                                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                              HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                                    <StackPanel x:Name="PreviewStrip" Orientation="Horizontal" Spacing="12" />
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+
                         <!-- 分享：一条网页链接 + 二维码，放在应用介绍与详细信息之间（2026-11-22 Nick 定） -->
                         <Border x:Name="ShareCard" Style="{StaticResource CshCardStyle}" Margin="0,30,0,0">
                             <Grid ColumnSpacing="16">
@@ -317,5 +352,34 @@
                 </Grid>
             </Grid>
         </ScrollViewer>
+
+        <!-- 放大查看层：铺满整个页面，黑底是为了看清图片本身，不跟深浅色走。 -->
+        <Grid x:Name="PreviewLightbox" Visibility="Collapsed" Background="#E6000000">
+            <Image x:Name="PreviewLightboxImage" Margin="88,64,88,56"
+                   Stretch="Uniform" IsHitTestVisible="False" />
+            <Button x:Name="PreviewLightboxClose" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Margin="18" Width="40" Height="40" Padding="0" CornerRadius="20"
+                    Background="#99000000" Foreground="White"
+                    Click="PreviewLightboxClose_Click"
+                    ToolTipService.ToolTip="关闭" AutomationProperties.Name="关闭">
+                <FontIcon Glyph="&#xE711;" FontSize="14" />
+            </Button>
+            <TextBlock x:Name="PreviewLightboxCount" HorizontalAlignment="Center" VerticalAlignment="Top"
+                       Margin="0,28,0,0" Foreground="White" FontSize="13" Opacity="0.8" />
+            <Button x:Name="PreviewLightboxPrev" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Margin="24,0,0,0" Width="40" Height="40" Padding="0" CornerRadius="20"
+                    Background="#99000000" Foreground="White"
+                    Click="PreviewLightboxPrev_Click"
+                    ToolTipService.ToolTip="上一张" AutomationProperties.Name="上一张">
+                <FontIcon Glyph="&#xE76B;" FontSize="14" />
+            </Button>
+            <Button x:Name="PreviewLightboxNext" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Margin="0,0,24,0" Width="40" Height="40" Padding="0" CornerRadius="20"
+                    Background="#99000000" Foreground="White"
+                    Click="PreviewLightboxNext_Click"
+                    ToolTipService.ToolTip="下一张" AutomationProperties.Name="下一张">
+                <FontIcon Glyph="&#xE76C;" FontSize="14" />
+            </Button>
+        </Grid>
     </Grid>
 </Page>

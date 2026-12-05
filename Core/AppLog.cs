@@ -136,6 +136,26 @@ public static class AppLog
     /// </summary>
     public static void Warn(string module, string what) => Warning(module, "⚠ " + what);
 
+    /// <summary>
+    /// 可降级的失败：记下"对什么做了什么失败 + 异常类型与消息"，<b>不带堆栈</b>。
+    ///
+    /// <para>与 <see cref="Exception"/> 的分界 = 这个失败是不是"可预期"的。网络超时、文件被占用、
+    /// 目录不存在这类频繁且堆栈同质的失败走这里；堆栈只会淹没其它条目。</para>
+    ///
+    /// <para><paramref name="what"/> 写"对什么做了什么"、带上关键入参，不要自带"失败"二字（本方法会补）。</para>
+    /// </summary>
+    /// <param name="level">默认 <see cref="LogLevel.Warning"/>：功能可降级或已回退。
+    /// 完全做不成时传 <see cref="LogLevel.Error"/>。</param>
+    public static void Catch(string module, string what, Exception ex, LogLevel level = LogLevel.Warning)
+    {
+        try
+        {
+            var head = string.IsNullOrWhiteSpace(what) ? "操作" : what.Trim();
+            Write(module, level, $"{head}失败｜{ex.GetType().Name}: {ex.Message}");
+        }
+        catch { /* 记日志本身不能抛 */ }
+    }
+
     /// <summary>耗时可读化：不到 1 秒给毫秒，超过给秒。</summary>
     public static string Secs(TimeSpan t) =>
         t.TotalSeconds < 1 ? $"{t.TotalMilliseconds:0}ms" : $"{t.TotalSeconds:0.##}s";

@@ -32,7 +32,7 @@ public static class ShellConfig
     
     
     
-    public const string ShellVersion = "1.2.3-insider1.3";
+    public const string ShellVersion = "1.2.3-insider1.4";
 
     
     public static bool IsInsider =>
@@ -72,6 +72,12 @@ public static class ShellConfig
 
     
     public const string UpdateRepoName = "ClassSoftwareHub-Desktop";
+
+    /// <summary>
+    /// 更新 tag 的前缀（Win7 版用来区分同仓库里的两套发布；桌面版没有前缀，留空）。
+    /// 共享层 <c>Services.Updating</c> 读这个常量，缺失会编译失败 —— 加回来时保持空串。
+    /// </summary>
+    public const string UpdateTagPrefix = "";
 
     
     public const string UpdateToken = "";

@@ -51,6 +51,24 @@
                 <TextBox Header="排序值（选填）" PlaceholderText="数字越小越靠前，留空排最后"
                          InputScope="Number" Width="200" HorizontalAlignment="Left"
                          Text="{x:Bind Draft.Sort, Mode=TwoWay}" />
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="应用预览图（选填，最多 5 张）" FontSize="13" FontWeight="SemiBold" />
+                    <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                               Text="仅支持 PNG、JPEG、WebP、GIF、BMP；单张不超过 5 MB、最长边 8192px、总像素不超过 4000 万。上传后请在 15 分钟内提交。" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="PreviewUploadButton" Content="上传预览图" Click="PreviewUpload_Click" />
+                        <ProgressBar x:Name="PreviewBar" Grid.Column="1" Height="4" Maximum="1"
+                                     VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <TextBlock x:Name="PreviewHint" FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+                    <StackPanel x:Name="PreviewList" Spacing="6" />
+                </StackPanel>
             </StackPanel>
         </Grid>
     </ScrollViewer>

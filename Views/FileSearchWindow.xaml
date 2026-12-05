@@ -25,8 +25,9 @@
 
         <!-- 搜索框一行：关闭键放在右上角，和系统窗口按钮同一位置。
              输入框就是默认 TextBox，只给全圆角（半径 = 半高 16），形状对齐系统设置页的搜索框；
-             ⛔ 不再写死 Height —— Nick 2026-11-28：「为什么要加 Height="44"？」 -->
-        <Grid x:Name="HeaderBar" Margin="18,12,10,12" ColumnSpacing="8">
+             ⛔ 不再写死 Height —— Nick 2026-11-28：「为什么要加 Height="44"？」
+             2026-12-05：四周留白统一 10，外框圆角取 16 + 10 = 26，矮形态下与搜索框同心。 -->
+        <Grid x:Name="HeaderBar" Margin="10,10,10,10" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -51,7 +52,7 @@
             </Button>
         </Grid>
 
-        <Grid x:Name="BodyHost" Grid.Row="1" Margin="8,0,8,0" Visibility="Collapsed">
+        <Grid x:Name="BodyHost" Grid.Row="1" Margin="10,0,10,0" Visibility="Collapsed">
             <ListView x:Name="ResultList" SelectionMode="Single"
                       ItemContainerStyle="{StaticResource CshResultRowStyle}"
                       SelectionChanged="List_SelectionChanged"
@@ -91,7 +92,7 @@
                        Text="输入文件名或路径片段开始搜索，多个关键词用空格分开" />
         </Grid>
 
-        <Grid x:Name="FooterBar" Grid.Row="2" Margin="18,8,18,12" ColumnSpacing="8"
+        <Grid x:Name="FooterBar" Grid.Row="2" Margin="10,8,10,10" ColumnSpacing="8"
               Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />

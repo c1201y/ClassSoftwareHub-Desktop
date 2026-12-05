@@ -144,6 +144,10 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
 
     public string Notice { get; set; } = "";
     public string Store { get; set; } = "";
+
+    /// <summary>本站托管的预览图地址（最多 5 张，形如 /api/preview?k=…）。</summary>
+    public List<string> Previews { get; set; } = new();
+
     public List<DownloadItem> Downloads { get; set; } = new();
 
     /// <summary>

@@ -5,11 +5,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      全屏喊话窗（2026-10-25 第三版：动画与音效）。
-      结构：变暗层 → 强调色顶条 → 顶栏标记 → 正文（单块 / 分行两种载体）→ 右下署名 → 底部进度。
+      全屏喊话窗（2026-12-05 第四版版面）。
+      结构：变暗层 → 顶部剩余时间进度 → 顶栏标记 → 居中上部署名 → 正文 → 底部关闭与倒计时。
       ⚠️ 底色带 alpha：窗口挂 DesktopAcrylicBackdrop，半透明深色盖在模糊的桌面上，
          观感就是「屏幕变暗」；取不到亚克力时退化成接近纯黑，不影响可读性。
       出场方式见设置项 AnnounceAnimation：none / typewriter / slide / pop。
+
+      2026-12-05 Nick：进度条移到最上方、署名移到屏幕居中上部、关闭键移到下方。
     -->
     <Grid x:Name="Root" IsTabStop="True" KeyDown="Root_KeyDown" Background="Transparent">
 
@@ -19,26 +21,29 @@
              开场时由 PlayIntro 从 1 淡到 0.30，视觉上就是「屏幕慢慢暗下来」。 -->
         <Border x:Name="DimLayer" Background="#000000" Opacity="1" />
 
-        <!-- 顶部强调色窄条 -->
-        <Border x:Name="AccentBar" VerticalAlignment="Top" Height="8" Opacity="0" />
+        <!-- 顶部：剩余时间进度条（贴顶全宽，代替原来底部的 460 短条） -->
+        <ProgressBar x:Name="RemainBar" VerticalAlignment="Top" Height="3" Opacity="0"
+                     Minimum="0" Maximum="100" Value="100"
+                     Background="#22FFFFFF" BorderThickness="0" CornerRadius="0" />
 
-        <!-- 顶栏：身份标记 + 关闭 -->
-        <Grid x:Name="TopBar" VerticalAlignment="Top" Margin="40,30,26,0" Opacity="0">
+        <!-- 顶栏：只剩身份标记。关闭键已移到底部，和自由视角的工具栏同一思路。 -->
+        <Grid x:Name="TopBar" VerticalAlignment="Top" Margin="40,24,40,0" Opacity="0">
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left" VerticalAlignment="Center">
                 <FontIcon x:Name="AccentIcon" Glyph="&#xE720;" FontSize="17" VerticalAlignment="Center" />
                 <TextBlock Text="远程喊话" FontSize="18" Foreground="#D9F2F4F7"
                            CharacterSpacing="180" VerticalAlignment="Center" />
             </StackPanel>
-            <Button x:Name="CloseButton" Click="Close_Click" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    MinWidth="38" MinHeight="38" Padding="0" Background="#26FFFFFF" BorderThickness="0" CornerRadius="9"
-                    ToolTipService.ToolTip="关闭喊话（Esc）">
-                <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="#CCF2F4F7" />
-            </Button>
         </Grid>
+
+        <!-- 署名：屏幕居中上部（2026-12-05 从右下角移来） -->
+        <TextBlock x:Name="FromText" FontSize="24" Foreground="#CCF7F8FA" Opacity="0"
+                   FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Light.ttf#HarmonyOS Sans SC"
+                   HorizontalAlignment="Center" VerticalAlignment="Top"
+                   Margin="0,104,0,0" TextAlignment="Center" />
 
         <!-- 正文：一个宿主，两种载体 —— 单块（打字机/弹入/无动画）或分行（交错划入） -->
         <Grid x:Name="BodyHost" HorizontalAlignment="Center" VerticalAlignment="Center"
-              Margin="140,120,140,150">
+              Margin="140,150,140,150">
             <TextBlock x:Name="BodyText" FontSize="88" Foreground="#FFF7F8FA"
                        FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Medium.ttf#HarmonyOS Sans SC"
                        HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
@@ -46,19 +51,29 @@
                         VerticalAlignment="Center" Visibility="Collapsed" />
         </Grid>
 
-        <!-- 署名：右下角（2026-10-25 Nick：直接显示「教务处」，不要「教务处说」） -->
-        <TextBlock x:Name="FromText" FontSize="26" Foreground="#CCF7F8FA" Opacity="0"
-                   FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Light.ttf#HarmonyOS Sans SC"
-                   HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                   Margin="0,0,64,58" TextAlignment="Right" />
-
-        <!-- 底部：剩余时间进度 + 说明 -->
+        <!-- 底部：关闭键 + 倒计时（2026-12-05 关闭键从右上角移来） -->
         <StackPanel x:Name="Footer" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                    Spacing="12" Margin="0,0,0,52" Opacity="0">
-            <ProgressBar x:Name="RemainBar" Width="460" Height="4" Minimum="0" Maximum="100" Value="100"
-                         CornerRadius="2" Background="#2EFFFFFF" BorderThickness="0" />
-            <TextBlock x:Name="CountText" FontSize="14" Foreground="#8CF2F4F7" HorizontalAlignment="Center"
-                       FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Light.ttf#HarmonyOS Sans SC" />
+                    Spacing="14" Margin="0,0,0,42" Opacity="0">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="FooterShift" Y="10" />
+            </StackPanel.RenderTransform>
+
+            <Button x:Name="CloseButton" Content="关闭" Click="Close_Click"
+                    HorizontalAlignment="Center" MinWidth="92" Padding="18,7"
+                    Background="#26FFFFFF" BorderThickness="0" CornerRadius="9"
+                    Foreground="#E6F2F4F7" FontSize="14"
+                    ToolTipService.ToolTip="关闭喊话（Esc）"
+                    AutomationProperties.Name="关闭喊话" />
+
+            <!-- 秒数单独一个定宽文本块：14 → 9 时后面那句不会跟着左右晃 -->
+            <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Center">
+                <TextBlock x:Name="CountNumber" Width="26" TextAlignment="Right"
+                           FontSize="14" Foreground="#8CF2F4F7"
+                           FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Light.ttf#HarmonyOS Sans SC" />
+                <TextBlock x:Name="CountHint" FontSize="14" Foreground="#8CF2F4F7"
+                           Text=" 秒后自动关闭　·　Esc 可提前关闭"
+                           FontFamily="ms-appx:///Assets/Fonts/HarmonyOS_Sans_SC_Light.ttf#HarmonyOS Sans SC" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </Window>

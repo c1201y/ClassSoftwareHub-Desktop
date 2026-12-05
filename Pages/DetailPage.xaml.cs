@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -30,6 +31,12 @@ public sealed partial class DetailPage : Page
 {
     private string _storeUrl = "";
     private string _shareLink = "";
+
+    /// <summary>屏幕截图：卡片里已经建出来的图，和放大层当前停在第几张。</summary>
+    private readonly List<Uri> _previewUris = new();
+    private readonly List<Border> _previewZoomBadges = new();
+    private int _previewIndex = -1;
+
     private Button? _lastCopyButton;
     private DispatcherQueueTimer? _copyTimer;
     private SoftwareApp? _app;
@@ -37,6 +44,12 @@ public sealed partial class DetailPage : Page
     public DetailPage()
     {
         InitializeComponent();
+
+        // 放大角标跟着指针走：进到图片条就显形，离开就收起。
+        PreviewScroller.PointerEntered += (_, _) => SetPreviewZoomBadges(true);
+        PreviewScroller.PointerMoved += (_, _) => SetPreviewZoomBadges(true);
+        PreviewScroller.PointerExited += (_, _) => SetPreviewZoomBadges(false);
+
         Unloaded += (_, _) =>
         {
             
@@ -112,6 +125,11 @@ public sealed partial class DetailPage : Page
             SecondaryButtonText = "保存二维码",
             CloseButtonText = "关闭",
             DefaultButton = ContentDialogButton.Primary,
+
+            // ⚠️ ContentDialog 不继承页面根元素的 RequestedTheme（2026-12-05 实测：
+            //    应用深色 + 系统浅色时，弹窗整块是白的）。必须显式指定，
+            //    否则分享弹窗在深色界面里像一张贴上去的白纸。
+            RequestedTheme = ActualTheme,
         };
 
         // 复制后留在弹窗里，方便接着保存；按钮文字临时反馈一下。
@@ -213,6 +231,7 @@ public sealed partial class DetailPage : Page
             HeroMeta.Visibility = Visibility.Collapsed;
             IntroTitle.Visibility = Visibility.Collapsed;
             AppDescription.Visibility = Visibility.Collapsed;
+            PreviewSection.Visibility = Visibility.Collapsed;
             ShareCard.Visibility = Visibility.Collapsed;
             InfoTitle.Visibility = Visibility.Collapsed;
             DownloadsTitle.Visibility = Visibility.Collapsed;
@@ -246,6 +265,8 @@ public sealed partial class DetailPage : Page
         AppDescription.Text = app.Description;
         AppDescription.Visibility = app.Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         IntroTitle.Visibility = AppDescription.Visibility;
+
+        BuildPreviewStrip(app, ui);
 
         
         
@@ -842,6 +863,141 @@ public sealed partial class DetailPage : Page
         }
 
         try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url)); } catch {  }
+    }
+
+    // ── 屏幕截图 ───────────────────────────────────────────────────────────
+    // 图片地址由服务端 /api/preview 给出（本站托管，带 token），不要存 OSS 公网直链。
+    // 卡片是横排图，WinUI 没有现成的横向图廊控件，所以手工拼 Border + Image。
+
+    /// <summary>翻页按钮一次挪多远：一张卡 380 + 间隔 12。</summary>
+    private const double PreviewStep = 392;
+
+    private void ShowPreviewLightbox(int index)
+    {
+        if (index < 0 || index >= _previewUris.Count) return;
+
+        _previewIndex = index;
+        PreviewLightboxImage.Source = new BitmapImage(_previewUris[index]);
+        PreviewLightboxCount.Text = $"{index + 1} / {_previewUris.Count}";
+        PreviewLightboxPrev.IsEnabled = index > 0;
+        PreviewLightboxNext.IsEnabled = index < _previewUris.Count - 1;
+        PreviewLightbox.Visibility = Visibility.Visible;
+    }
+
+    private void ClosePreviewLightbox()
+    {
+        _previewIndex = -1;
+        PreviewLightbox.Visibility = Visibility.Collapsed;
+        PreviewLightboxImage.Source = null;
+    }
+
+    private void PreviewLightboxClose_Click(object sender, RoutedEventArgs e) => ClosePreviewLightbox();
+
+    private void PreviewLightboxPrev_Click(object sender, RoutedEventArgs e)
+        => ShowPreviewLightbox(_previewIndex - 1);
+
+    private void PreviewLightboxNext_Click(object sender, RoutedEventArgs e)
+        => ShowPreviewLightbox(_previewIndex + 1);
+
+    private void PreviewPrev_Click(object sender, RoutedEventArgs e)
+        => PreviewScroller.ChangeView(Math.Max(0, PreviewScroller.HorizontalOffset - PreviewStep), null, null, false);
+
+    private void PreviewNext_Click(object sender, RoutedEventArgs e)
+        => PreviewScroller.ChangeView(
+            Math.Min(PreviewScroller.ScrollableWidth, PreviewScroller.HorizontalOffset + PreviewStep), null, null, false);
+
+    private void PreviewScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+        => UpdatePreviewArrows();
+
+    private void PreviewScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdatePreviewArrows();
+
+    private void SetPreviewZoomBadges(bool visible)
+    {
+        foreach (var badge in _previewZoomBadges)
+            badge.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdatePreviewArrows()
+    {
+        var multiple = PreviewStrip.Children.Count > 1;
+
+        PreviewPrevButton.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
+        PreviewNextButton.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
+        PreviewPrevButton.IsEnabled = multiple && PreviewScroller.HorizontalOffset > 0.5;
+        PreviewNextButton.IsEnabled = multiple && PreviewScroller.HorizontalOffset < PreviewScroller.ScrollableWidth - 0.5;
+    }
+
+    private void BuildPreviewStrip(SoftwareApp app, UiText ui)
+    {
+        PreviewTitle.Text = ui.T("detail.previews", "屏幕截图");
+
+        PreviewStrip.Children.Clear();
+        _previewUris.Clear();
+        _previewZoomBadges.Clear();
+        ClosePreviewLightbox();
+
+        foreach (var url in app.Previews.Take(5))
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) continue;
+            if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) continue;
+
+            var index = _previewUris.Count;
+
+            var image = new Image
+            {
+                Width = 380,
+                Height = 214,
+                Stretch = Stretch.UniformToFill,
+                Source = new BitmapImage(uri),
+            };
+
+            var zoomBadge = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(17),
+                Background = new SolidColorBrush(Color.FromArgb(0xCC, 0, 0, 0)),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(8),
+                Visibility = Visibility.Collapsed,
+                Child = new FontIcon
+                {
+                    Glyph = "\uE8A3",
+                    FontSize = 14,
+                    Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+                },
+            };
+
+            // 命中层必须有个笔刷才收得到指针，用近乎全透明的黑不算视觉元素。
+            var hit = new Grid { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
+            hit.Children.Add(zoomBadge);
+            hit.PointerEntered += (_, _) => zoomBadge.Visibility = Visibility.Visible;
+            hit.PointerMoved += (_, _) => zoomBadge.Visibility = Visibility.Visible;
+            hit.PointerExited += (_, _) => zoomBadge.Visibility = Visibility.Collapsed;
+            hit.Tapped += (_, _) => ShowPreviewLightbox(index);
+
+            var card = new Grid { Width = 380, Height = 214 };
+            card.Children.Add(image);
+            card.Children.Add(hit);
+
+            PreviewStrip.Children.Add(new Border
+            {
+                Width = 380,
+                Height = 214,
+                CornerRadius = new CornerRadius(8),
+                Child = card,
+            });
+
+            _previewUris.Add(uri);
+            _previewZoomBadges.Add(zoomBadge);
+        }
+
+        PreviewSection.Visibility = PreviewStrip.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewCount.Text = PreviewStrip.Children.Count > 0 ? $"共 {PreviewStrip.Children.Count} 张" : "";
+        PreviewScroller.UpdateLayout();
+        UpdatePreviewArrows();
     }
 
     
