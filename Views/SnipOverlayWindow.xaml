@@ -51,7 +51,7 @@
                             Background="#FF2B7CD3" BorderThickness="0" Foreground="White">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE73E;" FontSize="13" />
-                            <TextBlock Text="完成" FontSize="14" />
+                            <TextBlock x:Name="DoneText" Text="完成" FontSize="14" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="BtnCancelSel" Click="CancelSel_Click" Padding="12,8" MinWidth="0"

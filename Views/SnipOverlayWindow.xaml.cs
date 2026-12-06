@@ -260,14 +260,14 @@ public sealed partial class SnipOverlayWindow : Window
             SnipMode.Rect => "拖动框选 · 松手后仍可拖把手调整 · 方向键微调 · 回车完成 · Esc 取消",
             SnipMode.Window => "将鼠标移至目标窗口后单击 · Esc 取消",
             SnipMode.Full => "正在截取全屏",
-            SnipMode.Scroll => "移到要长截的窗口上单击 · 之后会自动滚动，期间请勿操作鼠标 · Esc 取消",
+            SnipMode.Scroll => "拖动框选要长截的区域 · 松手后可调整 · 回车或「开始」后，自己用滚轮滚，随时点完成",
             _ => "选择截取方式：矩形 / 窗口 / 全屏 / 长截屏 · Esc 取消",
         };
 
         // 矩形方式给个十字光标，框起来才有"对准了"的手感（2026-12-06）。
         try
         {
-            Root.SetCursor(mode == SnipMode.Rect
+            Root.SetCursor(mode is SnipMode.Rect or SnipMode.Scroll
                 ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Cross)
                 : null);
         }
@@ -277,6 +277,9 @@ public sealed partial class SnipOverlayWindow : Window
         Highlight(ModeWindow, mode == SnipMode.Window);
         Highlight(ModeFull, mode == SnipMode.Full);
         Highlight(ModeScroll, mode == SnipMode.Scroll);
+
+        // 长截屏模式下这颗按钮是「开始」，点了才进入滚动截取
+        try { DoneText.Text = mode == SnipMode.Scroll ? "开始" : "完成"; } catch { }
 
         Redraw();
     }
@@ -311,17 +314,13 @@ public sealed partial class SnipOverlayWindow : Window
         switch (_mode)
         {
             case SnipMode.Rect:
+            case SnipMode.Scroll:
                 BeginDrag(pt, e.Pointer);
                 break;
 
             case SnipMode.Window:
                 UpdateHover(pt);
                 CommitHover();
-                break;
-
-            case SnipMode.Scroll:
-                UpdateHover(pt);
-                CommitScroll(_hoverDip);
                 break;
 
             default:
@@ -377,13 +376,13 @@ public sealed partial class SnipOverlayWindow : Window
         if (_frame is null) return;
         var pt = e.GetCurrentPoint(Root).Position;
 
-        if (_mode == SnipMode.Window || _mode == SnipMode.Scroll)
+        if (_mode == SnipMode.Window)
         {
             UpdateHover(pt);
             return;
         }
 
-        if (_mode != SnipMode.Rect) return;
+        if (_mode is not (SnipMode.Rect or SnipMode.Scroll)) return;
 
         if (_drag != DragKind.None)
         {
@@ -397,7 +396,7 @@ public sealed partial class SnipOverlayWindow : Window
 
     private void Root_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (_mode != SnipMode.Rect || _drag == DragKind.None) return;
+        if (_mode is not (SnipMode.Rect or SnipMode.Scroll) || _drag == DragKind.None) return;
 
         var wasNew = _drag == DragKind.New;
         _drag = DragKind.None;
@@ -452,7 +451,6 @@ public sealed partial class SnipOverlayWindow : Window
             case Windows.System.VirtualKey.Space:
                 e.Handled = true;
                 if (sel is Rect r && r.Width >= 4 && r.Height >= 4) CommitRect(r);
-                else if (_mode == SnipMode.Scroll && _hoverDip is Rect hover) CommitScroll(hover);
                 break;
         }
     }
@@ -632,7 +630,7 @@ public sealed partial class SnipOverlayWindow : Window
     private void Redraw()
     {
         // 「窗口」和「长截屏」都靠悬停高亮告诉用户"点下去会截哪个窗口"
-        var rect = _mode is SnipMode.Window or SnipMode.Scroll ? _hoverDip : _sel;
+        var rect = _mode == SnipMode.Window ? _hoverDip : _sel;
 
         if (rect is not Rect r || r.Width <= 0 || r.Height <= 0)
         {
@@ -675,7 +673,7 @@ public sealed partial class SnipOverlayWindow : Window
         Canvas.SetTop(SizeBadge, badgeTop);
 
         // 把手：只在矩形方式、且真的有选区时显示
-        var showHandles = _mode == SnipMode.Rect;
+        var showHandles = _mode is SnipMode.Rect or SnipMode.Scroll;
         for (var i = 0; i < _handles.Length; i++)
         {
             var h = _handles[i];
@@ -692,7 +690,7 @@ public sealed partial class SnipOverlayWindow : Window
         }
 
         // 收尾按钮：贴在选区右下角外，放不下就翻到内侧
-        if (_mode == SnipMode.Rect)
+        if (_mode is SnipMode.Rect or SnipMode.Scroll)
         {
             ActionBar.Visibility = Visibility.Visible;
             ActionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -926,6 +924,13 @@ public sealed partial class SnipOverlayWindow : Window
         var py = (int)Math.Round(selDip.Y * _scale);
         var pw = Math.Max(1, (int)Math.Round(selDip.Width * _scale));
         var ph = Math.Max(1, (int)Math.Round(selDip.Height * _scale));
+
+        if (_mode == SnipMode.Scroll)
+        {
+            CommitScrollRegion(px, py, pw, ph);
+            return;
+        }
+
         CommitRegion(px, py, pw, ph, "矩形");
     }
 
@@ -947,81 +952,40 @@ public sealed partial class SnipOverlayWindow : Window
     }
 
     /// <summary>
-    /// 长截屏（2026-12-06）：记住光标底下那个窗口，关掉框选层，交给 <see cref="ScrollCapture"/>
-    /// 自己滚自己截。
+    /// 长截屏（2026-12-06 重做）：框一块**任意区域**，交出屏幕坐标，之后由用户自己滚。
     ///
     /// <para>
-    /// 必须在**关掉框选层之后**才滚 —— 这层铺满全屏还置顶，留着它会把自己截进去，
-    /// 也会把滚轮消息吃掉。
+    /// ⚠️ 必须**先关掉框选层**再交给会话：这一层铺满全屏还置顶，
+    /// 留着它会吃掉滚轮消息，也会把自己照进每一帧里。
     /// </para>
     /// </summary>
-    private void CommitScroll(Rect? dip)
+    private void CommitScrollRegion(int px, int py, int pw, int ph)
     {
         var frame = _frame;
         if (frame is null) { Cancel(); return; }
 
-        if (dip is null)
-        {
-            Log("长截屏：光标下没找到窗口");
-            return;
-        }
+        var screenX = frame.X + px;
+        var screenY = frame.Y + py;
 
-        var px = frame.X + (int)Math.Round(dip.Value.X * _scale);
-        var py = frame.Y + (int)Math.Round(dip.Value.Y * _scale);
-
-        var hwnd = ScreenCapture.WindowHandleUnderPoint(px, py);
-        if (hwnd == IntPtr.Zero)
-        {
-            Log("长截屏：光标下没找到可截的窗口");
-            return;
-        }
-
-        var bounds = ScreenCapture.WindowFrameOf(hwnd);
-        if (bounds is null)
-        {
-            Log("长截屏：取窗口边界失败");
-            return;
-        }
-
-        var (wx, wy, ww, wh) = bounds.Value;
-        if (ww < 64 || wh < 64)
-        {
-            Log($"长截屏：窗口太小（{ww}×{wh}）");
-            return;
-        }
-
-        Log($"长截屏开始：hwnd={hwnd} {ww}×{wh} @{wx},{wy}");
+        Log($"长截屏区域：{pw}×{ph} @{screenX},{screenY}");
         Close();
 
-        _ = RunScrollAsync(hwnd, wx, wy, ww, wh);
+        _ = StartScrollAsync(screenX, screenY, pw, ph);
     }
 
-    private static async Task RunScrollAsync(IntPtr hwnd, int x, int y, int w, int h)
+    private static async Task StartScrollAsync(int x, int y, int w, int h)
     {
         try
         {
-            // 等框选层真的消失。180ms 不够：WinUI 关窗有个淡出动画，
-            // 首帧要是带着半透明的遮罩，页头/页脚就判不出来（2026-12-06 实测）。
-            await Task.Delay(420);
-
-            var result = await ScrollCapture.RunAsync(hwnd, x, y, w, h);
-            var shot = result.Frame;
-
-            if (shot is null)
-            {
-                Log("长截屏没拿到结果：" + result.Note);
-                return;
-            }
-
-            SnipEditorWindow.Open(shot, 0, 0, shot.Width, shot.Height, result.Note);
-            TeachingActions.RefocusPrevious();
+            // 等框选层真的消失（WinUI 关窗有淡出，首帧带着遮罩会把固定条判错）
+            await Task.Delay(400);
+            ScrollCaptureBar.Show(x, y, w, h);
         }
         catch (Exception ex)
         {
-            Log("长截屏收尾失败: " + ex);
+            Log("长截屏启动失败: " + ex);
         }
     }
-
 
     private void CommitFullscreen()
     {
