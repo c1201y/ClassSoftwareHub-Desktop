@@ -58,6 +58,10 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 - 更新器选包时优先瘦包，但**先过 `Shared/Updating/SlimPackageGate.CanRunSlim()`** ——
   本机跑不了就自动退回完整包。只上传一个完整包时也能正常更新。
 - 发版脚本传瘦包：`--slim dist\installer\...-slim.exe`（文件名必须以 `-slim.exe` 结尾）。
+  上传时脚本会把它改名成 `ClassSoftwareHub-Setup-slim-dv<版本>.exe`：GitHub 的资产列表按**字母序**返回，
+  原来的 `…-slim.exe`（`-` 0x2D）会排在 `….exe`（`.` 0x2E）前面，1.3 及更早的客户端「取第一个含 md5 的资产」
+  就会把**瘦包的 md5 配给完整包**，校验永远不过。改到版本号前面后两个名字都以 `…Setup-` 开头，`d` < `s`，
+  完整包与它的 .md5 稳定排在前面。客户端仍按「名字里含 `-slim`」识别瘦包，不受位置影响。
 - ⛔ MSYS/Git Bash 里给 ISCC 传 `/D` 参数必须 `export MSYS_NO_PATHCONV=1`，否则会被当路径改写、
   报 `You may not specify more than one script filename`。
 
