@@ -151,8 +151,130 @@ public sealed partial class DictionaryPage : Page
 
         ExampleBlock.Visibility = entry.Examples.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        RenderForms(entry);
+        RenderDerivatives(entry);
+        RenderPhrases(entry);
+
         WordBlock.Visibility = Visibility.Visible;
         WordEmpty.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>词形变化：一行一个「名称 → 写法」，写法可点复制（2026-12-06）。</summary>
+    private void RenderForms(DictEntry entry)
+    {
+        FormsPanel.Children.Clear();
+
+        foreach (var form in entry.Forms)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+
+            row.Children.Add(new TextBlock
+            {
+                Text = form.Name,
+                FontSize = 12.5,
+                Opacity = 0.6,
+                MinWidth = 84,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+
+            var link = new HyperlinkButton
+            {
+                Content = form.Value,
+                FontSize = 13.5,
+                Padding = new Thickness(0),
+            };
+            link.Click += (_, _) => CopyText(form.Value, WordNotice, "已复制「" + form.Value + "」。");
+            row.Children.Add(link);
+
+            FormsPanel.Children.Add(row);
+        }
+
+        FormsBlock.Visibility = entry.Forms.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>派生词：词性标签 + 单词（可点查询）+ 中文意思（2026-12-06）。</summary>
+    private void RenderDerivatives(DictEntry entry)
+    {
+        DerivativePanel.Children.Clear();
+
+        foreach (var item in entry.Derivatives)
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            if (item.Pos.Length > 0)
+            {
+                var pos = new TextBlock
+                {
+                    Text = item.Pos,
+                    FontSize = 12.5,
+                    Opacity = 0.6,
+                    MinWidth = 30,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(pos, 0);
+                row.Children.Add(pos);
+            }
+
+            // 点派生词直接查它 —— 派生词正是学生的下一个疑问点，省一次手输。
+            var word = new HyperlinkButton
+            {
+                Content = item.Word,
+                FontSize = 13.5,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            word.Click += (_, _) => _ = SearchWordAsync(item.Word);
+            Grid.SetColumn(word, 1);
+            row.Children.Add(word);
+
+            if (item.Meaning.Length > 0)
+            {
+                var meaning = new TextBlock
+                {
+                    Text = item.Meaning,
+                    FontSize = 12.5,
+                    Opacity = 0.62,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(meaning, 2);
+                row.Children.Add(meaning);
+            }
+
+            DerivativePanel.Children.Add(row);
+        }
+
+        DerivativeBlock.Visibility = entry.Derivatives.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>短语搭配：英文短语 + 中文意思，整条可点复制（2026-12-06）。</summary>
+    private void RenderPhrases(DictEntry entry)
+    {
+        PhrasePanel.Children.Clear();
+
+        foreach (var phrase in entry.Phrases)
+        {
+            var stack = new StackPanel { Spacing = 2 };
+            stack.Children.Add(new TextBlock
+            {
+                Text = phrase.En,
+                FontSize = 13,
+                IsTextSelectionEnabled = true,
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = phrase.Zh,
+                FontSize = 12.5,
+                Opacity = 0.62,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            PhrasePanel.Children.Add(stack);
+        }
+
+        PhraseBlock.Visibility = entry.Phrases.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private UIElement BuildSense(DictSense sense, bool zhToEn)
@@ -261,6 +383,31 @@ public sealed partial class DictionaryPage : Page
         {
             if (sense.Pos.Length > 0) sb.Append(sense.Pos).Append(' ');
             sb.AppendLine(sense.Text);
+        }
+
+        // 词形变化 / 派生词 / 短语也一并带上（2026-12-06），粘进教案就齐了。
+        if (entry.Forms.Count > 0)
+        {
+            sb.AppendLine();
+            foreach (var f in entry.Forms) sb.AppendLine(f.Name + "：" + f.Value);
+        }
+
+        if (entry.Derivatives.Count > 0)
+        {
+            sb.AppendLine().AppendLine("派生词");
+            foreach (var d in entry.Derivatives)
+            {
+                if (d.Pos.Length > 0) sb.Append(d.Pos).Append(' ');
+                sb.Append(d.Word);
+                if (d.Meaning.Length > 0) sb.Append(' ').Append(d.Meaning);
+                sb.AppendLine();
+            }
+        }
+
+        if (entry.Phrases.Count > 0)
+        {
+            sb.AppendLine().AppendLine("短语");
+            foreach (var p in entry.Phrases) sb.AppendLine(p.En + "  " + p.Zh);
         }
 
         foreach (var example in entry.Examples)

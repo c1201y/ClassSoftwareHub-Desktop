@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -213,6 +214,9 @@ public static class OnlineDictionary
         var phonetic = "";
         var senses = new List<DictSense>();
 
+        // 词形变化挂在 ec.word[0] 上，块外还要用，所以在这里留一份引用。
+        JsonElement? ecWord = null;
+
         // ① 英汉词条：ec.word[0] 下面 trs[] → tr[] → l.i[] 是一串 "词性. 释义"
         if (root.TryGetProperty("ec", out var ec)
             && ec.TryGetProperty("word", out var ecWords)
@@ -220,6 +224,7 @@ public static class OnlineDictionary
             && ecWords.GetArrayLength() > 0)
         {
             var w = ecWords[0];
+            ecWord = w;
 
             try
             {
@@ -292,8 +297,168 @@ public static class OnlineDictionary
             Phonetic = phonetic.Length > 0 ? "/" + phonetic.Trim('/') + "/" : "",
             Source = DictSources.Youdao,
             Senses = senses,
-            Examples = examples
+            Examples = examples,
+            Forms = ReadYoudaoForms(ecWord),
+            Derivatives = ReadYoudaoDerivatives(root),
+            Phrases = ReadYoudaoPhrases(root),
         };
+    }
+
+    /// <summary>
+    /// 词形变化：<c>ec.word[0].wfs[]</c> → <c>{ wf: { name: "过去式", value: "ran" } }</c>（2026-12-06）。
+    /// 名字是中文，直接用；超过 8 条就截断（一般就 5 条）。
+    /// </summary>
+    private static List<DictForm> ReadYoudaoForms(JsonElement? ecWord)
+    {
+        var list = new List<DictForm>();
+        if (ecWord is not { } w) return list;
+
+        try
+        {
+            if (!w.TryGetProperty("wfs", out var wfs) || wfs.ValueKind != JsonValueKind.Array) return list;
+
+            foreach (var item in wfs.EnumerateArray())
+            {
+                if (!item.TryGetProperty("wf", out var wf) || wf.ValueKind != JsonValueKind.Object) continue;
+
+                var name = GetStr(wf, "name");
+                var value = GetStr(wf, "value");
+                if (name.Length == 0 || value.Length == 0) continue;
+                if (list.Any(f => f.Value == value)) continue;      // 复数与第三人称单数常常同为 runs
+
+                list.Add(new DictForm { Name = name, Value = value });
+                if (list.Count >= 8) break;
+            }
+        }
+        catch
+        {
+            // 词形是锦上添花，结构对不上就算了
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// 派生词：<c>rel_word.rels[]</c> → <c>{ rel: { pos: "n.", words: [{ word, tran }] } }</c>（2026-12-06）。
+    /// 按词性分组给出，同一词性下可能好几个（running / runner）；同一单词只保留一次。
+    /// </summary>
+    private static List<DictDerivative> ReadYoudaoDerivatives(JsonElement root)
+    {
+        var list = new List<DictDerivative>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            if (!root.TryGetProperty("rel_word", out var rel) || rel.ValueKind != JsonValueKind.Object) return list;
+
+            // 老接口是 rels[]，个别词直接给 rels 对象；两种都试
+            if (!rel.TryGetProperty("rels", out var rels)) return list;
+
+            IEnumerable<JsonElement> items = rels.ValueKind == JsonValueKind.Array
+                ? rels.EnumerateArray()
+                : rels.ValueKind == JsonValueKind.Object ? new[] { rels } : Array.Empty<JsonElement>();
+
+            foreach (var item in items)
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                if (!item.TryGetProperty("rel", out var one) || one.ValueKind != JsonValueKind.Object) continue;
+
+                var pos = GetStr(one, "pos");
+                if (!one.TryGetProperty("words", out var words) || words.ValueKind != JsonValueKind.Array) continue;
+
+                foreach (var w in words.EnumerateArray())
+                {
+                    if (w.ValueKind != JsonValueKind.Object) continue;
+
+                    var word = GetStr(w, "word");
+                    if (word.Length == 0 || !seen.Add(word)) continue;
+
+                    list.Add(new DictDerivative
+                    {
+                        Pos = pos,
+                        Word = word,
+                        Meaning = GetStr(w, "tran").Trim(),
+                    });
+
+                    if (list.Count >= 12) return list;
+                }
+            }
+        }
+        catch
+        {
+            // 同上，取不到就不显示这一块
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// 短语搭配：<c>phrs.phrs[]</c> → <c>{ phr: { headword: { l: { i } }, trs[] } }</c>（2026-12-06）。
+    /// 只有英文短语 + 中文意思，正好塞进 <see cref="DictExample"/>。
+    /// </summary>
+    private static List<DictExample> ReadYoudaoPhrases(JsonElement root)
+    {
+        var list = new List<DictExample>();
+
+        try
+        {
+            if (!root.TryGetProperty("phrs", out var phrs) || phrs.ValueKind != JsonValueKind.Object) return list;
+            if (!phrs.TryGetProperty("phrs", out var arr) || arr.ValueKind != JsonValueKind.Array) return list;
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                if (!item.TryGetProperty("phr", out var phr) || phr.ValueKind != JsonValueKind.Object) continue;
+
+                var head = "";
+                if (phr.TryGetProperty("headword", out var hw)
+                    && hw.TryGetProperty("l", out var hl)
+                    && hl.TryGetProperty("i", out var hi))
+                {
+                    head = hi.ValueKind == JsonValueKind.String ? hi.GetString() ?? "" : "";
+                }
+
+                if (head.Length == 0) continue;
+
+                var meaning = "";
+                if (phr.TryGetProperty("trs", out var trs) && trs.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var tr in trs.EnumerateArray())
+                    {
+                        if (!tr.TryGetProperty("tr", out var t1)) continue;
+                        if (!t1.TryGetProperty("l", out var l)) continue;
+                        if (!l.TryGetProperty("i", out var i)) continue;
+                        if (i.ValueKind == JsonValueKind.String) { meaning = i.GetString() ?? ""; break; }
+                    }
+                }
+
+                if (meaning.Length == 0) continue;
+
+                list.Add(new DictExample { En = head, Zh = meaning.Trim() });
+                if (list.Count >= 8) break;
+            }
+        }
+        catch
+        {
+            // 短语是附加信息
+        }
+
+        return list;
+    }
+
+    /// <summary>从 JSON 对象里读一个字符串字段，缺失或类型不对都返回空串。</summary>
+    private static string GetStr(JsonElement obj, string name)
+    {
+        try
+        {
+            return obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? ""
+                : "";
+        }
+        catch
+        {
+            return "";
+        }
     }
 
     /// <summary>双语例句：sentence（原文）+ sentence-translation（译文）。最多取五条。</summary>

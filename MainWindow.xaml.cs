@@ -778,6 +778,11 @@ public sealed partial class MainWindow : Window
                 presenter.PreferredMinimumHeight = 600;
                 presenter.IsAlwaysOnTop = _settings.Current.AlwaysOnTop;
             }
+
+            // 启动时恢复置顶守卫（2026-12-06）：只在用户开了「始终置于最前」时登记本窗口。
+            TopmostGuard.Apply(_settings.Current.TopmostGuardMode);
+            if (_settings.Current.AlwaysOnTop)
+                TopmostGuard.Track(WinRT.Interop.WindowNative.GetWindowHandle(this));
         }
         catch { }
 
@@ -1467,9 +1472,26 @@ public sealed partial class MainWindow : Window
 
     public void SetAlwaysOnTop(bool value)
     {
-        _settings.Current.AlwaysOnTop = value;
+        var s = _settings.Current;
+        s.AlwaysOnTop = value;
         if (_appWindow?.Presenter is OverlappedPresenter p) p.IsAlwaysOnTop = value;
         _settings.Save();
+
+        // 置顶守卫（2026-12-06）：置顶打开时登记本窗口，关闭时摘掉 —— 否则会被守卫硬塞回置顶。
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (value)
+            {
+                TopmostGuard.Apply(s.TopmostGuardMode);
+                TopmostGuard.Track(hwnd);
+            }
+            else
+            {
+                TopmostGuard.Untrack(hwnd);
+            }
+        }
+        catch { }
     }
 
     public void SetTelemetryEnabled(bool value)

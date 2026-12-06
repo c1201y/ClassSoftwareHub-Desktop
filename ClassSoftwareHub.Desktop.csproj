@@ -74,6 +74,30 @@
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
 
+  <!--
+    剔除 Windows App SDK 自带的 AI 推理组件（2026-12-06）。
+    WindowsAppSDK 2.5 的运行时负载里带了 onnxruntime + DirectML 共 40 MB，
+    自包含发布会原样拷进安装包；本项目没有任何 AI 调用（代码里搜不到 onnx / Windows.AI），
+    留着纯属白胖。没有官方开关（PackageReference 的 ExcludeAssets 挡不住，文件在运行时 MSIX 里），
+    只能在发布后删。
+    ⛔ 别顺手删别的 dll：只清这四个已确认无人引用的。
+       onnxruntime.dll              ← 仅被 AI.MachineLearning.dll 引用
+       DirectML.dll                 ← 同上
+       Microsoft.Windows.AI.MachineLearning.dll
+       Microsoft.Windows.AI.MachineLearning.Projection.dll
+    将来要用 Windows AI 时把这段整个删掉即可。
+  -->
+  <Target Name="TrimWindowsAiPayload" AfterTargets="Publish">
+    <ItemGroup>
+      <WindowsAiPayload Include="$(PublishDir)onnxruntime.dll" />
+      <WindowsAiPayload Include="$(PublishDir)DirectML.dll" />
+      <WindowsAiPayload Include="$(PublishDir)Microsoft.Windows.AI.MachineLearning.dll" />
+      <WindowsAiPayload Include="$(PublishDir)Microsoft.Windows.AI.MachineLearning.Projection.dll" />
+    </ItemGroup>
+    <Delete Files="@(WindowsAiPayload)" ContinueOnError="true" />
+    <Message Importance="high" Text="已剔除 Windows AI 推理组件（onnxruntime / DirectML）。" />
+  </Target>
+
   
   <ItemGroup>
     <EmbeddedResource Include="Web\shell-shim.js" />

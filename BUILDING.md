@@ -36,6 +36,34 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss
 ```
 
+### 双轨包：含运行时 / 不含运行时（2026-12-06）
+
+同一个版本出两份安装包。完整包自包含 .NET 与 Windows App SDK，新机器直接能跑；
+瘦包是框架依赖发布，体积约三分之一，给已经装好运行时的机器升级用。
+
+```powershell
+# 瘦包所需的应用负载（框架依赖）
+Remove-Item -Recurse -Force dist\app-slim -ErrorAction SilentlyContinue
+dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform=x64 `
+  -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -p:PublishTrimmed=false `
+  --ignore-failed-sources -o dist\app-slim -p:CshBuildStampB64="$stamp"
+
+# 分别打包（产物名带不带 -slim 由 /DSlim 决定）
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss
+& "$env:LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
+```
+
+- 瘦包要求本机已装 **.NET 10 桌面运行时** 与 **Windows App Runtime 2.5+**；安装器会先查，
+  缺了就提示改用完整包。
+- 更新器选包时优先瘦包，但**先过 `Shared/Updating/SlimPackageGate.CanRunSlim()`** ——
+  本机跑不了就自动退回完整包。只上传一个完整包时也能正常更新。
+- 发版脚本传瘦包：`--slim dist\installer\...-slim.exe`（文件名必须以 `-slim.exe` 结尾）。
+- ⛔ MSYS/Git Bash 里给 ISCC 传 `/D` 参数必须 `export MSYS_NO_PATHCONV=1`，否则会被当路径改写、
+  报 `You may not specify more than one script filename`。
+
+> 构建时会自动剔除 Windows App SDK 自带的 AI 推理组件（`onnxruntime.dll` / `DirectML.dll` 共 40 MB，
+> 本项目没有 AI 调用），见 csproj 的 `TrimWindowsAiPayload`。将来要用 Windows AI 时删掉那一段。
+
 构建签名（`tools/build-stamp.mjs`）做的事：`hex(HMAC-SHA256(CSH_BUILD_SECRET, "v1|" + 构建号))`，
 连同构建号和签发时间一起 base64 进程序集元数据 `CshBuildStamp`，运行时由 `Core/BuildIdentity.cs` 读回来
 放进 `X-CSH-Sig` 请求头。构建号形如 `dv1.2.0-insider1.9+f788dd5`（版本 + 提交短 SHA，与 Win7 版同一套口径：同一提交重跑得到同一份签名）。

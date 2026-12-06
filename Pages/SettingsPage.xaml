@@ -74,18 +74,23 @@
                     </StackPanel>
                     <TextBlock x:Name="AboutVersion" FontSize="28" FontWeight="Bold" Margin="0,6,0,0"
                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                    <TextBlock x:Name="AboutSiteVersion" FontSize="12" Opacity="0.75" />
                 </StackPanel>
 
-                
+                <!--
+                  快速入口：五颗图标始终排在同一行（2026-12-06）。
+                  原先 ItemsWrapGrid 写死 ItemWidth=192，窗口一窄就折成 2-2-1，
+                  最后一行孤零零一颗、看着像错位。改为按容器实际宽度均分（见 SizeChanged 里的
+                  FitQuickLinksToWidth），条目数由数据决定，不写死。窄到 960 以下也保持一行。
+                -->
                 <GridView x:Name="SettingsQuickGrid" Margin="0,6,0,0" Padding="0" SelectionMode="None"
                           IsItemClickEnabled="True" ItemClick="Quick_ItemClick"
                           ItemTemplate="{StaticResource QuickLinkNormal}"
+                          SizeChanged="SettingsQuickGrid_SizeChanged"
                           ScrollViewer.HorizontalScrollMode="Disabled"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <GridView.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <ItemsWrapGrid Orientation="Horizontal" ItemWidth="192" ItemHeight="88" />
+                            <ItemsWrapGrid Orientation="Horizontal" ItemHeight="88" />
                         </ItemsPanelTemplate>
                     </GridView.ItemsPanel>
                 </GridView>
@@ -215,6 +220,22 @@
                         </controls:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="TopMostSwitch" OnContent="开" OffContent="关" MinWidth="0"
                                       Toggled="TopMostSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <!-- 2026-12-06：Windows 会把置顶窗口挤下去（别的程序抢顶层、全屏程序、shell 重启），
+                         这里按四档监听时机把窗口重新拉回最前。默认「窗口层级变化时」。 -->
+                    <controls:SettingsCard x:Name="GuardModeCard" Header="置顶守卫"
+                                           Description="被其他窗口压下去时自动拉回最前。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE840;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="GuardModeCombo" MinWidth="200"
+                                  SelectionChanged="GuardModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="不启用" Tag="off" />
+                            <ComboBoxItem Content="窗口层级变化时" Tag="zorder" />
+                            <ComboBoxItem Content="前台窗口变化时" Tag="foreground" />
+                            <ComboBoxItem Content="每 1000 毫秒" Tag="timer" />
+                        </ComboBox>
                     </controls:SettingsCard>
 
                     <controls:SettingsCard x:Name="StartupCard" Header="开机自动启动"
@@ -713,24 +734,10 @@
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE896;" />
                         </controls:SettingsCard.HeaderIcon>
-                        <StackPanel Spacing="10" MaxWidth="420" HorizontalAlignment="Left">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="CheckButton" Content="检查更新" Click="CheckUpdate_Click"
-                                        Style="{ThemeResource AccentButtonStyle}" />
-                            </StackPanel>
-                            <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed" />
-                            <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            
-
-
-
-
-
-
-
-                        </StackPanel>
+                        <!-- 2026-12-06：结果不再在按钮下方堆文字 —— 那样会撑高卡片、挪动按钮，把整页排版带歪。
+                             检查过程只让按钮转入忙碌态，结论一律走弹窗（SettingsPage.xaml.cs 的 CheckUpdate_Click）。 -->
+                        <Button x:Name="CheckButton" Content="检查更新" Click="CheckUpdate_Click"
+                                Style="{ThemeResource AccentButtonStyle}" />
                     </controls:SettingsCard>
 
                     

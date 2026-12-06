@@ -762,6 +762,16 @@ public sealed partial class ToolSidebarWindow : Window
             var ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex | WsExToolWindow));
 
+            // 侧边栏永远置顶，也永远要守卫（2026-12-06）：上课时被别的窗口压住就失去意义。
+            // 关闭时摘掉登记，避免守卫往已销毁的句柄发消息。
+            try
+            {
+                Services.TopmostGuard.Apply(App.Settings.Current.TopmostGuardMode);
+                Services.TopmostGuard.Track(hwnd);
+                Closed += (_, _) => Services.TopmostGuard.Untrack(hwnd);
+            }
+            catch { }
+
             
             
             

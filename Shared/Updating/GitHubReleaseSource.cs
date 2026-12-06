@@ -199,19 +199,43 @@ public sealed class GitHubReleaseSource : IUpdateSource
         var current = CurrentArch();
         var sameArch = pool
             .Where(a => ArchOf(a.Name) == current)
-            .OrderByDescending(a => a.Size)
+            .OrderBy(a => SlimRank(a.Name))                // 2026-12-06：瘦包优先（本机装不了则靠后）
+            .ThenByDescending(a => a.Size)
             .ToList();
         if (sameArch.Count > 0) return sameArch;
 
         // 没有标明架构的单架构发布：优先于「明确是别的架构」的包
         var neutral = pool
             .Where(a => ArchOf(a.Name) == PkgArch.Unknown)
-            .OrderByDescending(a => a.Size)
+            .OrderBy(a => SlimRank(a.Name))
+            .ThenByDescending(a => a.Size)
             .ToList();
         if (neutral.Count > 0) return neutral;
 
         // 只剩别的架构的包：退回体积最大者（至少比随机挑一个好）
         return pool.OrderByDescending(a => a.Size).Take(1);
+    }
+
+    /// <summary>
+    /// 是不是「不含运行时」的瘦包（2026-12-06）。
+    ///
+    /// <para>
+    /// 同一个版本可能同时上传含运行时与不含运行时两份安装包。更新场景下**优先下瘦包**
+    /// —— 省一次 40 MB 下载。但不能无脑优先：瘦包要求本机已经装好 .NET 10 桌面运行时
+    /// 与 Windows App Runtime 2.5+，缺了就成"更新完打不开"。所以这里还要过一道
+    /// <see cref="SlimPackageGate"/>，本机跑不了就不优先（排序自然回到完整包）。
+    /// </para>
+    /// <para>
+    /// Release 里只有完整包时（比如只发了一个包），排序同样自然回到完整包。
+    /// </para>
+    /// <para>认的是文件名里的 <c>-slim</c>；打包脚本按这个约定命名，两边必须一致。</para>
+    /// </summary>
+    private static int SlimRank(string name)
+    {
+        if (!name.Contains("-slim", StringComparison.OrdinalIgnoreCase)) return 1;
+
+        // 瘦包本身排前面；本机装不了就排后面（等于放弃它，选完整包）。
+        return SlimPackageGate.CanRunSlim() ? 0 : 2;
     }
 
     private enum PkgArch { Unknown, X86, X64, Arm64 }

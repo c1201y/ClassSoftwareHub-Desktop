@@ -77,11 +77,14 @@
                             <controls:SettingsCard.HeaderIcon>
                                 <FontIcon Glyph="&#xE774;" />
                             </controls:SettingsCard.HeaderIcon>
+                            <!-- 2026-12-06 加官网与文档站。六颗纯文字链接约 450 DIP，窗口最小 900 时仍在卡内。 -->
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                 <HyperlinkButton Content="项目仓库" Padding="6,0" Click="OpenRepo_Click" />
                                 <HyperlinkButton Content="作者主页" Padding="6,0" Click="OpenAuthor_Click" />
                                 <HyperlinkButton Content="加入群聊" Padding="6,0" Click="OpenGroup_Click" />
                                 <HyperlinkButton Content="赞助作者" Padding="6,0" Click="OpenSponsor_Click" />
+                                <HyperlinkButton Content="官网" Padding="6,0" Click="OpenOfficialSite_Click" />
+                                <HyperlinkButton Content="文档站" Padding="6,0" Click="OpenDocsSite_Click" />
                             </StackPanel>
                         </controls:SettingsCard>
 

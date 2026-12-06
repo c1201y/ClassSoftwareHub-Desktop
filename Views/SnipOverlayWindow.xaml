@@ -2,7 +2,8 @@
 <Window
     x:Class="ClassSoftwareHub.Desktop.Views.SnipOverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClassSoftwareHub.Desktop.Views">
 
     <!--
       框选层，照抄 Windows 自带「截图工具」的套路：
@@ -15,7 +16,7 @@
         看不清角落里的那排小字。中间 + 大字号才是给"全班一起看"用的。
         选中方式后由代码把整条工具栏收掉（ApplyMode），别让它挡住要框的区域。
     -->
-    <Grid x:Name="Root" Background="Black">
+    <local:CursorGrid x:Name="Root" Background="Black">
 
         <!-- 冻屏背景（整屏截图，1:1 铺满） -->
         <Image x:Name="Frozen" Stretch="Fill" />
@@ -85,5 +86,5 @@
 
         <!-- 隐形按钮：只为了让键盘事件有地方落（Esc 取消） -->
         <Button x:Name="KeyCatcher" Width="0" Height="0" Opacity="0" IsTabStop="True" />
-    </Grid>
+    </local:CursorGrid>
 </Window>

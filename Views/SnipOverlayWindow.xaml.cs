@@ -54,6 +54,13 @@ public sealed partial class SnipOverlayWindow : Window
     private Point _startDip;
     private Point _currentDip;
 
+    /// <summary>
+    /// 拖动中按住 Shift 画正方形、按住 Alt 以起点为中心扩展（2026-12-06）。
+    /// 截图工具里这两条是通用手势，老师画个方框圈住一道题的图时特别省事。
+    /// </summary>
+    private bool _squareLock;
+    private bool _centerOut;
+
     /// <summary>「窗口」方式下，光标底下那个窗口的框（DIP，相对本窗口）。</summary>
     private Rect? _hoverDip;
 
@@ -191,11 +198,20 @@ public sealed partial class SnipOverlayWindow : Window
 
         HintText.Text = mode switch
         {
-            SnipMode.Rect => "拖动以选择截取区域　·　Esc 取消",
+            SnipMode.Rect => "拖动以选择截取区域　·　Shift 正方形　·　Alt 从中心展开　·　Esc 取消",
             SnipMode.Window => "将鼠标移至目标窗口后单击　·　Esc 取消",
             SnipMode.Full => "正在截取全屏",
             _ => "选择截取方式：矩形 / 窗口 / 全屏　·　Esc 取消",
         };
+
+        // 矩形方式给个十字光标，框起来才有"对准了"的手感（2026-12-06）。
+        try
+        {
+            Root.SetCursor(mode == SnipMode.Rect
+                ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Cross)
+                : null);
+        }
+        catch { }
 
         Highlight(ModeRect, mode == SnipMode.Rect);
         Highlight(ModeWindow, mode == SnipMode.Window);
@@ -241,6 +257,11 @@ public sealed partial class SnipOverlayWindow : Window
                 _dragging = true;
                 _startDip = pt;
                 _currentDip = pt;
+
+                // Shift = 正方形；Alt = 以起点为中心（2026-12-06，截图工具的通用手势）。
+                _squareLock = IsDown(Windows.System.VirtualKey.Shift);
+                _centerOut = IsDown(Windows.System.VirtualKey.Menu);
+
                 try { Root.CapturePointer(e.Pointer); } catch { }
                 Redraw();
                 SelBorder.Visibility = Visibility.Collapsed;
@@ -280,9 +301,17 @@ public sealed partial class SnipOverlayWindow : Window
         try { Root.ReleasePointerCapture(e.Pointer); } catch { }
 
         var sel = SelectionDip();
-        if (sel is null || sel.Value.Width < 4 || sel.Value.Height < 4)
+        if (sel is null || Math.Abs(_currentDip.X - _startDip.X) < 4 && Math.Abs(_currentDip.Y - _startDip.Y) < 4)
         {
             Log($"框选太小({sel?.Width:0}x{sel?.Height:0})，当取消");
+            Cancel();
+            return;
+        }
+
+        // 释放后若框小得离谱（宽或高不足 4 DIP），同样当误触。
+        if (sel.Value.Width < 4 || sel.Value.Height < 4)
+        {
+            Log($"框选太小({sel.Value.Width:0}x{sel.Value.Height:0})，当取消");
             Cancel();
             return;
         }
@@ -348,16 +377,61 @@ public sealed partial class SnipOverlayWindow : Window
 
     private Rect? SelectionDip()
     {
-        var x = Math.Min(_startDip.X, _currentDip.X);
-        var y = Math.Min(_startDip.Y, _currentDip.Y);
-        var w = Math.Abs(_currentDip.X - _startDip.X);
-        var h = Math.Abs(_currentDip.Y - _startDip.Y);
+        var dx = _currentDip.X - _startDip.X;
+        var dy = _currentDip.Y - _startDip.Y;
+
+        // Shift：边长取两轴较大者，方向不变 —— 拖出来的始终是正方形。
+        if (_squareLock)
+        {
+            var side = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            dx = dx < 0 ? -side : side;
+            dy = dy < 0 ? -side : side;
+        }
+
+        double x, y, w, h;
+
+        if (_centerOut)
+        {
+            // Alt：起点在中心，向两侧同时长。
+            var hw = Math.Abs(dx);
+            var hh = Math.Abs(dy);
+            x = _startDip.X - hw;
+            y = _startDip.Y - hh;
+            w = hw * 2;
+            h = hh * 2;
+        }
+        else
+        {
+            x = Math.Min(_startDip.X, _startDip.X + dx);
+            y = Math.Min(_startDip.Y, _startDip.Y + dy);
+            w = Math.Abs(dx);
+            h = Math.Abs(dy);
+        }
+
         if (w <= 0 || h <= 0) return null;
+
+        // 贴到窗口边界内，别让框跑到负坐标或屏幕外。
         x = Math.Clamp(x, 0, Root.ActualWidth);
         y = Math.Clamp(y, 0, Root.ActualHeight);
         w = Math.Min(w, Root.ActualWidth - x);
         h = Math.Min(h, Root.ActualHeight - y);
+
+        if (w <= 0 || h <= 0) return null;
         return new Rect(x, y, w, h);
+    }
+
+    /// <summary>当前是否按下某个修饰键（2026-12-06）。取不到就按未按下处理。</summary>
+    private static bool IsDown(Windows.System.VirtualKey key)
+    {
+        try
+        {
+            var state = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key);
+            return state.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>「窗口」方式：找光标底下那个窗口的框（DIP）。</summary>

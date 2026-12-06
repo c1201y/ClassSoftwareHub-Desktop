@@ -81,6 +81,36 @@ public sealed partial class SettingsPage : Page
                 link.IconSource = QuickLinkIconLoader.GetIcon(link.IconSvg, color);
     }
 
+    /// <summary>
+    /// 让快速入口按当前可用宽度均分，始终排在同一行（2026-12-06）。
+    ///
+    /// <para>
+    /// 原先是 <c>ItemsWrapGrid ItemWidth="192"</c> 写死，窗口一窄就折行、最后一行只剩一颗，
+    /// 看着像错位。这里按 <c>宽度 / 条目数</c> 重算 <see cref="ItemsWrapGrid.ItemWidth"/>，
+    /// 条目数从数据源取，以后加减入口不用改代码。只在变化超过 1 DIP 时才写，避免尺寸抖动。
+    /// </para>
+    /// </summary>
+    private void SettingsQuickGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        => FitQuickLinksToWidth();
+
+    /// <summary>把快速入口的条目宽度调成「容器宽度 / 条目数」，保证始终单行（2026-12-06）。</summary>
+    private void FitQuickLinksToWidth()
+    {
+        if (SettingsQuickGrid.ItemsPanelRoot is not ItemsWrapGrid panel) return;
+
+        var count = (SettingsQuickGrid.ItemsSource as System.Collections.ICollection)?.Count ?? 0;
+        if (count == 0) return;
+
+        var width = SettingsQuickGrid.ActualWidth - SettingsQuickGrid.Padding.Left - SettingsQuickGrid.Padding.Right;
+        if (width <= 0) return;
+
+        // 均分即保证单行：条目宽度乘条数恰好等于容器宽度，不会有剩余空间把某一项挤到下一行。
+        var itemWidth = Math.Max(48, Math.Floor(width / count));
+
+        if (Math.Abs(panel.ItemWidth - itemWidth) > 1)
+            panel.ItemWidth = itemWidth;
+    }
+
     
     
     
@@ -189,6 +219,14 @@ public sealed partial class SettingsPage : Page
             _ => 0,
         };
         TopMostSwitch.IsOn = s.AlwaysOnTop;
+        GuardModeCombo.SelectedIndex = TopmostGuardModes.Normalize(s.TopmostGuardMode) switch
+        {
+            TopmostGuardModes.ZOrder => 1,
+            TopmostGuardModes.Foreground => 2,
+            TopmostGuardModes.Timer => 3,
+            _ => 0,
+        };
+        UpdateGuardModeAvailability();
         AutoStartSwitch.IsOn = s.AutoStart;
         MinimizeSwitch.IsOn = s.MinimizeOnStart;
         TraySwitch.IsOn = s.CloseToTray;
@@ -261,6 +299,7 @@ public sealed partial class SettingsPage : Page
         BuildAboutHeader();
         SettingsQuickGrid.ItemsSource = Core.QuickLinks.Build(App.Content.Ui);
         ApplyQuickLinkIcons();
+        FitQuickLinksToWidth();
         _loading = false;
 
         
@@ -321,11 +360,7 @@ public sealed partial class SettingsPage : Page
         AboutApp.Text = ShellConfig.AppName;
         AboutVersion.Text = ShellConfig.VersionPrefix + ShellConfig.DisplayVersion;
 
-        
-        
-        
-        AboutSiteVersion.Text = $"站点版本：{ShellConfig.SiteVersionDisplay}";
-
+        // 「站点版本：v2.3.4-Tangram」这行 2026-12-06 撤下：对用户没有意义，还占一行。
     }
 
     private void UpdateMinimizeAvailability()
@@ -402,6 +437,28 @@ public sealed partial class SettingsPage : Page
         App.Settings.Current.AlwaysOnTop = TopMostSwitch.IsOn;
         App.Settings.Save();
         App.MainWindow?.SetAlwaysOnTop(TopMostSwitch.IsOn);
+        UpdateGuardModeAvailability();
+    }
+
+    /// <summary>
+    /// 置顶守卫档位（2026-12-06）。四档存在设置里，切换后立即生效，不用重启。
+    /// 没开「窗口始终置于最前」时这颗下拉置灰 —— 不置顶就没有层要守。
+    /// </summary>
+    private void GuardModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (GuardModeCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+
+        App.Settings.Current.TopmostGuardMode = TopmostGuardModes.Normalize(mode);
+        App.Settings.Save();
+        TopmostGuard.Apply(App.Settings.Current.TopmostGuardMode);
+    }
+
+    private void UpdateGuardModeAvailability()
+    {
+        var on = TopMostSwitch.IsOn;
+        GuardModeCombo.IsEnabled = on;
+        GuardModeCard.Opacity = on ? 1 : 0.55;
     }
 
     private void AutoStartSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -667,10 +724,6 @@ public sealed partial class SettingsPage : Page
         App.Settings.Current.UpdateChannel = channel;
         App.Settings.Current.UpdateChannelSetByUser = true;
         App.Settings.Save();
-
-        UpdateStatus.Text = channel == UpdateChannels.Insider
-            ? "Insider 通道：优先收 Pre-release；正式版发出来比当前还新时，也会自动跟上。"
-            : "稳定通道：只收 Latest（正式发布）的版本。";
     }
 
     private void AutoCheckSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -701,8 +754,11 @@ public sealed partial class SettingsPage : Page
     {
         if (_updateBusy) return;
         _updateBusy = true;
+
+        // 检查期间只让按钮转入忙碌态，不在页面上堆文字 —— 布局不动，结论走弹窗（2026-12-06）。
+        var original = CheckButton.Content;
         CheckButton.IsEnabled = false;
-        UpdateStatus.Text = "正在检查更新…";
+        CheckButton.Content = "正在检查…";
 
         try
         {
@@ -712,41 +768,63 @@ public sealed partial class SettingsPage : Page
             App.Settings.Current.LastUpdateCheck = DateTimeOffset.Now.ToUnixTimeSeconds();
             App.Settings.Save();
 
-            UpdateStatus.Text = result.Message;
+            CheckButton.IsEnabled = true;
+            CheckButton.Content = original;
 
+            // 有新版本：先问「是否安装」，再按用户的选择继续；没有新版本或检查失败才直接弹结论。
             if (result is { HasUpdate: true, Release: { } release })
             {
-                
-                
-                
-                UpdateStatus.Text = $"发现新版本 {release.Tag}，可自行选择是否安装。";
-
-                
                 var choice = await UpdateFlow.AskAsync(XamlRoot, release);
                 if (choice == UpdateFlow.UpdateChoice.Later) return;
 
                 if (choice == UpdateFlow.UpdateChoice.Background)
                 {
-                    if (UpdateFlow.StartBackgroundDownload(_updater, release))
-                        UpdateStatus.Text = $"已转入「任务进行」页下载 {release.Tag}，可在该页查看进度并安装。";
-                    else
-                        UpdateStatus.Text = "已有一个更新正在后台下载，可在「任务进行」页查看。";
+                    var started = UpdateFlow.StartBackgroundDownload(_updater, release);
+                    await ShowUpdateResultAsync(
+                        started ? "已开始下载" : "已有下载在进行",
+                        started
+                            ? $"正在后台下载 {release.Tag}，可在「任务进行」页查看进度并安装。"
+                            : "已有一个更新正在后台下载，可在「任务进行」页查看。");
                     return;
                 }
 
                 if (!await UpdateFlow.RunAsync(XamlRoot, _updater, release))
-                    UpdateStatus.Text = "更新失败：可稍后重试，或前往发布页手动下载新版本。";
+                    await ShowUpdateResultAsync("更新未完成", "可稍后重试，或前往发布页手动下载新版本。");
+                return;
             }
+
+            await ShowUpdateResultAsync("检查更新", result.Message);
         }
         catch (Exception ex)
         {
-            UpdateStatus.Text = "检查失败：" + ex.Message;
+            CheckButton.IsEnabled = true;
+            CheckButton.Content = original;
+            await ShowUpdateResultAsync("检查失败", ex.Message);
         }
         finally
         {
             _updateBusy = false;
             CheckButton.IsEnabled = true;
+            CheckButton.Content = original;
         }
+    }
+
+    /// <summary>
+    /// 检查更新的结论统一走弹窗（2026-12-06）。原先在按钮下方常驻一行文字，写什么都改卡片高度、
+    /// 挪按钮位置，一改就把整页排版带歪，所以收进弹窗。
+    /// </summary>
+    private async Task ShowUpdateResultAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
+        {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "关闭",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        await dialog.ShowAsync();
     }
 
     

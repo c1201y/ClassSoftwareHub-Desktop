@@ -585,89 +585,101 @@ public sealed partial class PickNumberToolPage : Page
         var size = PoolSize;
         if (size <= 1) { Toast.Text = "请先填写有效的号码范围"; return; }
 
-        var buckets = Math.Min(10, size);
-
-        // 号码范围不一定能被桶数整除（1-57 分 10 格，每格 5 或 6 个号），所以每桶的理论次数
-        // 必须按它实际覆盖的号码数算（2026-12-05 修）。原来统一用 FairTotal / buckets，
-        // 桶小的必然偏低、桶大的必然偏高，卡方因此恒偏大 —— 用户看到的就是"总是略有偏差"。
-        var limits = new int[buckets + 1];
-        for (var i = 0; i <= buckets; i++)
-            limits[i] = Lo + (int)Math.Round((double)i * size / buckets);
-
-        var counts = new int[buckets];
-        var span = new int[buckets];
-        for (var i = 0; i < buckets; i++) span[i] = limits[i + 1] - limits[i];
-
+        // 2026-12-06：不再分 10 格。号码数不能被 10 整除时（1-57 → 每格 5 或 6 个号），
+        // 各格期望值天生不等，柱高看着就"有偏差"，而那是分组造成的、不是抽号造成的。
+        // 改成逐号码统计：每个号一根柱，期望值统一 FairTotal / size，偏差才是真偏差。
+        var counts = new int[size];
         for (var i = 0; i < FairTotal; i++)
-        {
-            var v = Lo + RandInt(size);
-            var bi = Math.Min(buckets - 1, (int)Math.Floor((v - Lo) / (double)size * buckets));
-            counts[bi]++;
-        }
+            counts[RandInt(size)]++;
 
-        var expect = new double[buckets];
-        for (var i = 0; i < buckets; i++) expect[i] = FairTotal * span[i] / (double)size;
+        var expect = FairTotal / (double)size;
 
         var chi = 0.0;
         var maxDev = 0.0;
-        for (var i = 0; i < buckets; i++)
+        for (var i = 0; i < size; i++)
         {
-            chi += Math.Pow(counts[i] - expect[i], 2) / expect[i];
-            maxDev = Math.Max(maxDev, Math.Abs(counts[i] - expect[i]) / expect[i]);
+            chi += Math.Pow(counts[i] - expect, 2) / expect;
+            maxDev = Math.Max(maxDev, Math.Abs(counts[i] - expect) / expect);
         }
 
-        var max = counts.Max();
+        var maxCount = counts.Max();
+        var minCount = counts.Min();
+        var normal = chi < ChiCritical(size - 1);
 
-        // 图是每次现搭的：桶数跟着号码范围走，没法预先钉在 XAML 上
+        // 柱高按「最高柱 = 78」归一，理论均值画一条横线做参照 —— 用户一眼就能看出各柱是否贴着它。
+        var scale = 78.0 / Math.Max(1, maxCount);
+
         var chart = new Grid { VerticalAlignment = VerticalAlignment.Bottom };
-        for (var i = 0; i < buckets; i++)
+        for (var i = 0; i < size; i++)
             chart.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        for (var i = 0; i < buckets; i++)
+        for (var i = 0; i < size; i++)
         {
-            var start = limits[i];
-            var end = limits[i + 1] - 1;
-            var label = start == end ? start.ToString() : $"{start}-{end}";
-            var pct = max > 0 ? counts[i] / (double)max : 0;
-
-            var col = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Bottom };
-            col.Children.Add(new Rectangle
+            var bar = new Rectangle
             {
-                Height = Math.Max(2, pct * 78),
-                RadiusX = 3,
-                RadiusY = 3,
+                Height = Math.Max(2, counts[i] * scale),
+                RadiusX = 2,
+                RadiusY = 2,
+                Margin = new Thickness(0.5, 0, 0.5, 0),
                 Fill = AccentBrush(),
-            });
-            col.Children.Add(new TextBlock
+                VerticalAlignment = VerticalAlignment.Bottom,
+            };
+            ToolTipService.SetToolTip(bar, $"{Lo + i} 号：{counts[i]} 次（理论 {expect:0}）");
+            Grid.SetColumn(bar, i);
+            chart.Children.Add(bar);
+        }
+
+        // 理论均值参照线：贴在柱状区里，虚线感靠一条 1px 细条，不抢柱子。
+        var meanLine = new Rectangle
+        {
+            Height = 1,
+            Margin = new Thickness(0, 0, 0, expect * scale),
+            Fill = Res("TextFillColorSecondaryBrush"),
+            Opacity = 0.55,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+        };
+        Grid.SetColumnSpan(meanLine, Math.Max(1, size));
+        chart.Children.Add(meanLine);
+
+        // 号码标签：57 根柱放不下 57 个标签，只标首尾与四分之一、中点几处，其余靠悬停提示。
+        var labels = new Grid();
+        for (var i = 0; i < size; i++)
+            labels.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        foreach (var index in LabelIndexes(size))
+        {
+            var label = new TextBlock
             {
-                Text = label,
+                Text = (Lo + index).ToString(),
                 FontSize = 10,
                 Opacity = 0.6,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            });
-            ToolTipService.SetToolTip(col, $"{label}：{counts[i]} 次（理论 {expect[i]:0}）");
-            Grid.SetColumn(col, i);
-            chart.Children.Add(col);
+                IsHitTestVisible = false,
+            };
+            Grid.SetColumn(label, index);
+            labels.Children.Add(label);
         }
 
-        var normal = chi < ChiCritical(buckets - 1);
+        var chartHost = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Bottom };
+        chartHost.Children.Add(chart);
+        chartHost.Children.Add(labels);
+
         var note = new TextBlock
         {
-            Text = $"实抽 {FairTotal:N0} 次，分成 {buckets} 格（每格 {span.Min()}~{span.Max()} 个号），" +
-                   $"理论 {expect.Min():0}~{expect.Max():0} 次；实际 {counts.Min()} ~ {counts.Max()} 次，" +
-                   $"最大偏差 {maxDev * 100:0.0}%。" +
-                   (normal ? "分布正常" : "本次分布略有偏差，可再次抽取"),
+            Text = $"实抽 {FairTotal:N0} 次，共 {size} 个号，每号理论 {expect:0} 次；" +
+                   $"实际最少 {minCount} 次、最多 {maxCount} 次，最大偏差 {maxDev * 100:0.0}%。" +
+                   (normal ? "分布正常。" : "本次分布略有偏差，可再次抽取。"),
             FontSize = 12,
             Opacity = 0.75,
-            MaxWidth = 420,
+            MaxWidth = 460,
             TextWrapping = TextWrapping.Wrap,
         };
 
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(new TextBlock
         {
-            Text = "在本机实抽 2 万次，检验号码分布是否均匀。",
+            Text = "在本机实抽 2 万次，逐个号码检验分布是否均匀。",
             FontSize = 12,
             Opacity = 0.65,
             TextWrapping = TextWrapping.Wrap,
@@ -676,13 +688,25 @@ public sealed partial class PickNumberToolPage : Page
         {
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8, 10, 4),
-            Height = 124,
+            Height = 142,
+            Width = 460,
             Background = Res("ControlFillColorDefaultBrush"),
-            Child = chart,
+            Child = chartHost,
         });
         panel.Children.Add(note);
 
         new Flyout { Content = panel, Placement = FlyoutPlacementMode.Top }.ShowAt(FairLink);
+    }
+
+    /// <summary>
+    /// 逐号码直方图上要标数字的位置：首、尾、中点，以及两个四分之一处。
+    /// 57 根柱时只这 5 个标签不会重叠；号码少（≤ 12）时干脆全标。
+    /// </summary>
+    private static IEnumerable<int> LabelIndexes(int size)
+    {
+        if (size <= 12) return Enumerable.Range(0, size);
+
+        return new[] { 0, size / 4, size / 2, size * 3 / 4, size - 1 }.Distinct();
     }
 
     // ══════════ 随机分组 ══════════
@@ -956,20 +980,22 @@ public sealed partial class PickNumberToolPage : Page
     private Brush Res(string key, Color? fallback = null) => Services.ThemeBrush.Get(this, key);
 
     /// <summary>
-    /// 卡方 0.001 显著性的临界值（自由度 = 桶数 - 1）。
-    /// 桶数跟着号码范围走（最多 10），所以阈值不能写死一个 27.9 —— 那是 df=9 才成立的数。
+    /// 卡方 0.001 显著性的临界值（自由度 = 号码数 - 1）。
+    ///
+    /// <para>
+    /// 用 Wilson–Hilferty 近似：χ²(p, df) ≈ df · (1 − 2/(9df) + zₚ·√(2/(9df)))³，
+    /// 0.001 上分位 z = 3.0902。原先是按 10 格写死的一张表（df 最多到 10），
+    /// 改成逐号码后 df 会到 56 甚至更大，表不够用，所以换成通用公式。
+    /// </para>
     /// </summary>
-    private static double ChiCritical(int df) => df switch
+    private static double ChiCritical(int df)
     {
-        <= 4 => 18.5,
-        5 => 20.5,
-        6 => 22.5,
-        7 => 24.3,
-        8 => 26.1,
-        9 => 27.9,
-        10 => 29.6,
-        _ => 29.6 + (df - 10) * 1.6,
-    };
+        if (df <= 0) return double.PositiveInfinity;
+
+        const double z = 3.0902;                 // 标准正态 0.999 分位
+        var term = 1.0 - 2.0 / (9.0 * df) + z * Math.Sqrt(2.0 / (9.0 * df));
+        return df * Math.Pow(term, 3);
+    }
 
     private Brush AccentBrush() => Services.ThemeBrush.Get(this, "AccentFillColorDefaultBrush");
 

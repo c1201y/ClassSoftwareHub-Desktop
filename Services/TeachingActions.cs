@@ -35,6 +35,7 @@ public static class TeachingActions
                 
                 
                 case "explorer": return OpenExplorer();
+                case "restart-explorer": return RestartExplorer();
                 case "run": RunDialog(); break;
                 case "osk": return OpenOnScreenKeyboard();
                 
@@ -202,6 +203,82 @@ public static class TeachingActions
     
     
     
+    /// <summary>
+    /// 重启文件资源管理器（2026-12-06）。
+    ///
+    /// <para>
+    /// 资源管理器卡死时（点了没反应、窗口空白、任务栏不刷新），结束 <c>explorer.exe</c>。
+    /// Windows 在 <c>AutoRestartShell=1</c>（默认值）下会自行拉起 shell，但这项被优化软件关掉、
+    /// 或结束得刚好处在异常态时不会。所以这里杀完等一会儿再查一次：还在就什么都不做，
+    /// 没了才补拉一个 —— 直接杀完就拉，会和系统自愈抢，起出两个 shell。
+    /// </para>
+    /// <para>
+    /// ⚠️ 用 <c>Process.Kill</c> 而不是 <c>taskkill /f</c>：后者要拉起一个子进程，
+    /// 教室机装了行为管控的环境里容易被拦；直接 Kill 进程对象没有这个问题。
+    /// </para>
+    /// </summary>
+    private static string? RestartExplorer()
+    {
+        try
+        {
+            var killed = 0;
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            {
+                try { p.Kill(); killed++; }
+                catch (Exception ex) { Log($"结束 explorer({p.Id}) 失败: {ex.Message}"); }
+                finally { p.Dispose(); }
+            }
+
+            if (killed == 0)
+            {
+                Log("重启资源管理器：没有找到 explorer 进程，改为直接调起");
+                return OpenExplorer();
+            }
+
+            Log($"重启资源管理器：已结束 {killed} 个进程");
+
+            // 等系统自愈；1.2 秒后还没起来就补拉一个。用调度器排队，不阻塞界面。
+            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (queue is null) return null;
+
+            var timer = queue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(1200);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                try
+                {
+                    if (System.Diagnostics.Process.GetProcessesByName("explorer").Length > 0) return;
+
+                    Log("重启资源管理器：系统没有自动拉起，补拉一个");
+                    var exe = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                    if (System.IO.File.Exists(exe))
+                    {
+                        _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("补拉资源管理器失败: " + ex.Message);
+                }
+            };
+            timer.Start();
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log("重启资源管理器失败: " + ex.Message);
+            return "重启文件资源管理器失败，详见日志";
+        }
+    }
+
     private static string? OpenExplorer()
     {
         try

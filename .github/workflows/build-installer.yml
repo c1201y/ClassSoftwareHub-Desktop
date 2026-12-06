@@ -1,0 +1,185 @@
+name: 打包安装包
+
+# 手动触发的打包流水线（2026-12-06）。
+#
+# 为什么要有它：正式包的构建签名要用 CSH_BUILD_SECRET（只在维护者手里），本机跑发版
+# 要一串手工步骤（改版本号四处 → 提交 → 算签名 → publish → ISCC → 算 md5）。
+# 放到 Actions 里跑，签名密钥存进仓库 Secrets，谁有仓库权限都能出包，也不担心本机环境差异。
+#
+# 产出（artifact，不会自动发 Release）：
+#   · ClassSoftwareHub-Setup-dv<版本>.exe       含运行时，新机器可直接装
+#   · ClassSoftwareHub-Setup-dv<版本>-slim.exe  不含运行时，体积小，老用户升级用
+#   各自的 .exe.md5 一并附上。
+#
+# ⚠️ 本工作流**不做**：不改版本号、不打 tag、不发 Release。版本号从输入取（或读源码），
+#    发布仍走本机的 tools/publish-release.mjs —— 自动发 Release 一旦参数填错就是全量推错版本。
+#
+# 需要的仓库 Secrets：
+#   CSH_BUILD_SECRET  构建签名密钥（不配也能跑，但产物会被服务端当社区版、要求输激活码）
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（不带 dv 前缀，如 1.2.3-insider1.4；留空则读 Core/ShellConfig.cs）'
+        required: false
+        type: string
+      channel:
+        description: '通道标记（只用于产物名，不影响内容）'
+        required: false
+        default: insider
+        type: choice
+        options:
+          - insider
+          - stable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: 取出源码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          # 项目目标框架是 net10.0-windows，必须用 10.x SDK。
+          dotnet-version: '10.0.x'
+
+      - name: 确定版本号
+        id: ver
+        shell: pwsh
+        run: |
+          $input_version = '${{ inputs.version }}'.Trim()
+          if ([string]::IsNullOrWhiteSpace($input_version)) {
+            $src = Get-Content 'Core/ShellConfig.cs' -Raw
+            $m = [regex]::Match($src, 'ShellVersion\s*=\s*"([^"]+)"')
+            if (-not $m.Success) { throw '读不到 Core/ShellConfig.cs 里的 ShellVersion' }
+            $input_version = $m.Groups[1].Value
+          }
+          "version=$input_version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "版本号：$input_version"
+
+      - name: 核对版本号四处一致
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $errs = @()
+
+          $shell = [regex]::Match((Get-Content 'Core/ShellConfig.cs' -Raw), 'ShellVersion\s*=\s*"([^"]+)"').Groups[1].Value
+          if ($shell -ne $v) { $errs += "ShellConfig.cs 是 $shell" }
+
+          $proj = Get-Content 'ClassSoftwareHub.Desktop.csproj' -Raw
+          $pv = [regex]::Match($proj, '<Version>([^<]+)</Version>').Groups[1].Value
+          $iv = [regex]::Match($proj, '<InformationalVersion>([^<]+)</InformationalVersion>').Groups[1].Value
+          if ($pv -ne $v) { $errs += "csproj Version 是 $pv" }
+          if ($iv -ne $v) { $errs += "csproj InformationalVersion 是 $iv" }
+
+          $iss = Get-Content 'installer/ClassSoftwareHub.iss' -Raw
+          $dv = [regex]::Match($iss, '#define DesktopVersion "([^"]+)"').Groups[1].Value
+          if ($dv -ne $v) { $errs += ".iss DesktopVersion 是 $dv" }
+
+          if ($errs.Count -gt 0) {
+            throw "版本号不一致：$($errs -join '；')。先在本机改齐四处再触发。"
+          }
+          Write-Host '四处一致。'
+
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: |
+          # runner 上是 64 位 Windows，走 winget 装 Inno Setup 6。
+          winget install --id JRSoftware.InnoSetup --silent --accept-package-agreements --accept-source-agreements
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "找不到 ISCC：$iscc" }
+          "iscc=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: 计算构建签名
+        id: stamp
+        shell: pwsh
+        env:
+          CSH_BUILD_SECRET: ${{ secrets.CSH_BUILD_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CSH_BUILD_SECRET)) {
+            Write-Warning '没有配置 CSH_BUILD_SECRET，产物不带签名 —— 会被当成社区版、要求用户输激活码。'
+            "stamp=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          $stamp = (node tools/build-stamp.mjs --version '${{ steps.ver.outputs.version }}' 2>$null).Trim()
+          if ([string]::IsNullOrWhiteSpace($stamp)) { throw '构建签名生成失败' }
+          # 只把结果传给后续步骤，不回显密钥与签名值。
+          "stamp=$stamp" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host '构建签名已生成。'
+
+      - name: 发布（含运行时）
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force 'dist/app' -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force 'dist/app/content' -ErrorAction SilentlyContinue
+          dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform=x64 `
+            --self-contained true -p:PublishTrimmed=false --ignore-failed-sources -o dist/app `
+            -p:CshBuildStampB64='${{ steps.stamp.outputs.stamp }}'
+
+      - name: 发布（不含运行时）
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force 'dist/app-slim' -ErrorAction SilentlyContinue
+          dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform=x64 `
+            -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -p:PublishTrimmed=false `
+            --ignore-failed-sources -o dist/app-slim `
+            -p:CshBuildStampB64='${{ steps.stamp.outputs.stamp }}'
+
+      - name: 打包（两份）
+        shell: pwsh
+        run: |
+          & $env:iscc 'installer\ClassSoftwareHub.iss'
+          if ($LASTEXITCODE -ne 0) { throw '含运行时安装包打包失败' }
+
+          & $env:iscc 'installer\ClassSoftwareHub.iss' '/DPayloadDir=..\dist\app-slim' '/DSlim=1'
+          if ($LASTEXITCODE -ne 0) { throw '不含运行时安装包打包失败' }
+
+          Get-ChildItem 'dist\installer\*.exe' | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: 生成校验值
+        shell: pwsh
+        run: |
+          Get-ChildItem 'dist\installer\ClassSoftwareHub-Setup-*.exe' | ForEach-Object {
+            $md5 = (Get-FileHash $_.FullName -Algorithm MD5).Hash.ToLower()
+            $sha = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            # 两条空格 + 文件名 —— 更新器和发版脚本都按这个格式解析。
+            "$md5  $($_.Name)" | Out-File -FilePath "$($_.FullName).md5" -Encoding utf8 -NoNewline
+            "$sha  $($_.Name)" | Out-File -FilePath "$($_.FullName).sha256" -Encoding utf8 -NoNewline
+            Write-Host "$($_.Name)  md5=$md5"
+          }
+
+      - name: 核对签名已写入
+        shell: pwsh
+        run: |
+          $dll = 'dist\app\ClassSoftwareHub.dll'
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $dll))
+          $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+          if ($text.Contains('CshBuildStamp')) {
+            Write-Host '含运行时包：签名已写入。'
+          } elseif ('${{ steps.stamp.outputs.stamp }}' -ne '') {
+            throw '签名没有写进 dll —— 这个包会被当成社区版。'
+          } else {
+            Write-Warning '不带签名的社区版构建。'
+          }
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClassSoftwareHub-Setup-${{ steps.ver.outputs.version }}
+          path: |
+            dist/installer/ClassSoftwareHub-Setup-*.exe
+            dist/installer/ClassSoftwareHub-Setup-*.exe.md5
+            dist/installer/ClassSoftwareHub-Setup-*.exe.sha256
+          if-no-files-found: error
+          retention-days: 14

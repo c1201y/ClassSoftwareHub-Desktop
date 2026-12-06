@@ -373,6 +373,13 @@ public sealed partial class AboutPage : Page
 
     private void OpenSponsor_Click(object sender, RoutedEventArgs e) => OpenUrl(UrlOf("赞助作者"));
 
+    // 官网与文档站（2026-12-06 加）。固定地址，不走 QuickLinks —— 那五颗是快捷入口，多塞两项会挤成一排。
+    private void OpenOfficialSite_Click(object sender, RoutedEventArgs e)
+        => OpenUrl("https://tiny-nick.github.io/ClassSoftwareHub-OfficialWebsite-Preview/#/");
+
+    private void OpenDocsSite_Click(object sender, RoutedEventArgs e)
+        => OpenUrl("https://docs.classsoftwarehub.cn/");
+
     
     private void OpenLicenseText_Click(object sender, RoutedEventArgs e)
         => OpenUrl($"https://github.com/{ShellConfig.UpdateRepoOwner}/{ShellConfig.UpdateRepoName}/blob/main/LICENSE.txt");

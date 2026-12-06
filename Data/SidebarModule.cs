@@ -174,6 +174,9 @@ public static class SidebarModules
         
         
         new() { Id = "explorer", Name = "文件资源管理器", ShortName = "文件", LongName = "资源管理", Glyph = "\uE8B7", Kind = SidebarModuleKinds.Action, Note = "打开文件资源管理器，等同按 Win+E" },
+        // 2026-12-06 新增：资源管理器卡死（点了没反应、窗口空白不刷新）时用来就地重启。
+        // 结束 explorer.exe 后由 Windows 自动拉起，桌面与任务栏会闪一下；已打开的文件夹窗口会被关闭。
+        new() { Id = "restart-explorer", Name = "重启资源管理器", ShortName = "重启", LongName = "重启资源管理", Glyph = "\uE895", Kind = SidebarModuleKinds.Action, Note = "重新启动文件资源管理器：卡死、窗口不刷新、任务栏无响应时使用。结束进程后由系统自动拉起，桌面与任务栏会闪一下，已打开的文件夹窗口会被关闭" },
         new() { Id = "run", Name = "运行", ShortName = "运行", LongName = "运行命令", Glyph = "\uE756", Kind = SidebarModuleKinds.Action, Note = "打开「运行」对话框，等同按 Win+R；可输入 ms-settings:、cmd、devmgmt.msc 等" },
         
         

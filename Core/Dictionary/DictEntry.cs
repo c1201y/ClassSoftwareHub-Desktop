@@ -20,6 +20,34 @@ public sealed class DictExample
     public string Zh { get; init; } = "";
 }
 
+/// <summary>
+/// 一个词形变化（2026-12-06）：「过去式 → ran」这类。
+/// 有道题库的 <c>ec.word[0].wfs</c> 直接给，名字是中文（复数 / 第三人称单数 / 现在分词 / 过去式 / 过去分词）。
+/// </summary>
+public sealed class DictForm
+{
+    /// <summary>变化名称，如「复数」「过去式」。</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>变化后的写法，如 <c>ran</c>。</summary>
+    public string Value { get; init; } = "";
+}
+
+/// <summary>
+/// 一个派生词（2026-12-06）：「runner 跑步者」这类同根词。
+/// 有道接口的 <c>rel_word.rels[].rel</c> 按词性分组给出。
+/// </summary>
+public sealed class DictDerivative
+{
+    /// <summary>派生词的词性，如 <c>n.</c>；接口没给就是空串。</summary>
+    public string Pos { get; init; } = "";
+
+    public string Word { get; init; } = "";
+
+    /// <summary>中文释义（接口里带一个前导空格，取的时候已裁掉）。</summary>
+    public string Meaning { get; init; } = "";
+}
+
 /// <summary>词条的方向：英译中 / 中译英。同一个 <see cref="DictEntry"/> 两种情况都用。</summary>
 public static class DictDirections
 {
@@ -53,6 +81,15 @@ public sealed class DictEntry
     public IReadOnlyList<DictSense> Senses { get; init; } = System.Array.Empty<DictSense>();
 
     public IReadOnlyList<DictExample> Examples { get; init; } = System.Array.Empty<DictExample>();
+
+    /// <summary>词形变化（复数 / 过去式…）；本地词库没有这项，只有在线查得到。</summary>
+    public IReadOnlyList<DictForm> Forms { get; init; } = System.Array.Empty<DictForm>();
+
+    /// <summary>非同根派生词（runner / running…）；同上，只有在线源有。</summary>
+    public IReadOnlyList<DictDerivative> Derivatives { get; init; } = System.Array.Empty<DictDerivative>();
+
+    /// <summary>短语搭配（in the long run…）；有道有就取，没有就是空。</summary>
+    public IReadOnlyList<DictExample> Phrases { get; init; } = System.Array.Empty<DictExample>();
 
     /// <summary>给界面看的来源标签。</summary>
     public string SourceLabel => Source switch

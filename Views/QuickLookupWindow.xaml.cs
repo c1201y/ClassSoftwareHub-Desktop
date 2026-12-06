@@ -282,7 +282,107 @@ public sealed partial class QuickLookupWindow : Window
             SensePanel.Children.Add(BuildSense(entry.Senses[i], entry.IsZhToEn));
         }
 
+        RenderExtras(entry);
+
         WordBlock.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// 词形变化 / 例句 / 派生词（2026-12-06）。弹窗窄，排法比主页面更紧凑：
+    /// 词形一行「名称 值」，派生词一行「词性 单词 意思」，例句只留英文 + 小字译文。
+    /// </summary>
+    private void RenderExtras(DictEntry entry)
+    {
+        FormsPanel.Children.Clear();
+        foreach (var form in entry.Forms)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(new TextBlock
+            {
+                Text = form.Name,
+                FontSize = 11.5,
+                Opacity = 0.55,
+                MinWidth = 76,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = form.Value,
+                FontSize = 12.5,
+                IsTextSelectionEnabled = true,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            FormsPanel.Children.Add(row);
+        }
+        FormsBlock.Visibility = entry.Forms.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        ExamplePanel.Children.Clear();
+        foreach (var example in entry.Examples)
+        {
+            var stack = new StackPanel { Spacing = 1 };
+            stack.Children.Add(new TextBlock
+            {
+                Text = example.En,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            });
+            if (example.Zh.Length > 0)
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = example.Zh,
+                    FontSize = 11.5,
+                    Opacity = 0.6,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+            ExamplePanel.Children.Add(stack);
+        }
+        ExampleBlock.Visibility = entry.Examples.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        DerivativePanel.Children.Clear();
+        foreach (var item in entry.Derivatives)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+
+            if (item.Pos.Length > 0)
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = item.Pos,
+                    FontSize = 11.5,
+                    Opacity = 0.55,
+                    MinWidth = 28,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
+            var word = new HyperlinkButton
+            {
+                Content = item.Word,
+                FontSize = 12.5,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            word.Click += (_, _) => _ = SearchWordAsync(item.Word);
+            row.Children.Add(word);
+
+            if (item.Meaning.Length > 0)
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = item.Meaning,
+                    FontSize = 11.5,
+                    Opacity = 0.6,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
+            DerivativePanel.Children.Add(row);
+        }
+        DerivativeBlock.Visibility = entry.Derivatives.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static UIElement BuildSense(DictSense sense, bool zhToEn)

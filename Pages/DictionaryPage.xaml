@@ -120,9 +120,30 @@
 
                                 <StackPanel x:Name="SensePanel" Spacing="10" />
 
+                                <!--
+                                  词形变化（2026-12-06）：复数 / 过去式这类，横排小标签。
+                                  数据来自有道 ec.word[0].wfs，本地词库没有，没有就整块隐藏。
+                                -->
+                                <StackPanel x:Name="FormsBlock" Spacing="8" Visibility="Collapsed">
+                                    <TextBlock Text="词形变化" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                    <StackPanel x:Name="FormsPanel" Spacing="6" />
+                                </StackPanel>
+
                                 <StackPanel x:Name="ExampleBlock" Spacing="8" Visibility="Collapsed">
                                     <TextBlock Text="例句" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
                                     <StackPanel x:Name="ExamplePanel" Spacing="10" />
+                                </StackPanel>
+
+                                <!-- 派生词（2026-12-06）：runner / running 这类同根词，带词性与中文意思 -->
+                                <StackPanel x:Name="DerivativeBlock" Spacing="8" Visibility="Collapsed">
+                                    <TextBlock Text="派生词" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                    <StackPanel x:Name="DerivativePanel" Spacing="6" />
+                                </StackPanel>
+
+                                <!-- 短语搭配（2026-12-06）：in the long run 这类，点一下可复制 -->
+                                <StackPanel x:Name="PhraseBlock" Spacing="8" Visibility="Collapsed">
+                                    <TextBlock Text="短语" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                    <StackPanel x:Name="PhrasePanel" Spacing="8" />
                                 </StackPanel>
 
                             </StackPanel>

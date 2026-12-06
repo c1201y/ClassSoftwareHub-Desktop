@@ -51,6 +51,22 @@
                     </StackPanel>
 
                     <StackPanel x:Name="SensePanel" Spacing="8" />
+
+                    <!-- 2026-12-06：词形变化 / 派生词 / 例句补进弹窗，跟主页面同一套内容，窄窗就用紧凑排法 -->
+                    <StackPanel x:Name="FormsBlock" Spacing="4" Visibility="Collapsed">
+                        <TextBlock Text="词形变化" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
+                        <StackPanel x:Name="FormsPanel" Spacing="3" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="ExampleBlock" Spacing="5" Visibility="Collapsed">
+                        <TextBlock Text="例句" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
+                        <StackPanel x:Name="ExamplePanel" Spacing="7" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="DerivativeBlock" Spacing="4" Visibility="Collapsed">
+                        <TextBlock Text="派生词" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
+                        <StackPanel x:Name="DerivativePanel" Spacing="3" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- ═══ 翻译句子 ═══ -->

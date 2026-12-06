@@ -37,6 +37,12 @@ public sealed class AppSettings
     public string ExternalTheme { get; set; } = "system";
 
     public bool AlwaysOnTop { get; set; }
+
+    /// <summary>
+    /// 置顶守卫档位，取值见 <see cref="TopmostGuardModes"/>（2026-12-06）。
+    /// 默认「窗口层级变化时」：既不会每秒打扰系统，也能在别的东西抢顶层后立刻拉回来。
+    /// </summary>
+    public string TopmostGuardMode { get; set; } = TopmostGuardModes.ZOrder;
     public bool AutoStart { get; set; }
     
     public bool MinimizeOnStart { get; set; }
@@ -1326,6 +1332,38 @@ public sealed class SettingsStore
             }
 
             Current.SidebarModulesRevision = 18;
+            changed = true;
+        }
+
+        // 2026-12-06：新增「重启文件资源管理器」，排在「文件资源管理器」后面
+        //（它是同一个东西的补救手段，紧挨着放才好找）。
+        if (Current.SidebarModulesRevision < 19)
+        {
+            try
+            {
+                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
+                if (!list.Contains("restart-explorer"))
+                {
+                    var at = list.IndexOf("explorer");
+                    if (at >= 0) list.Insert(at + 1, "restart-explorer");
+                    else
+                    {
+                        at = list.FindLastIndex(id =>
+                            Data.SidebarModules.Find(id)?.Kind == Data.SidebarModuleKinds.Action);
+
+                        if (at < 0) list.Insert(0, "restart-explorer");
+                        else list.Insert(at + 1, "restart-explorer");
+                    }
+
+                    Current.SidebarModuleIds = list.ToArray();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"补侧边栏重启资源管理器模块失败: {ex.Message}");
+            }
+
+            Current.SidebarModulesRevision = 19;
             changed = true;
         }
 

@@ -11,6 +11,8 @@
 //   --tag        必填。正式版 dv1.0.0 / 预发布 dv1.0.0-insider1.3（跟 ShellConfig.ShellVersion 对齐）
 //   --channel    stable | insider（insider 会自动勾 Pre-release）
 //   --installer  必填。安装包路径；同名 .md5 会自动生成并一起上传
+//   --slim       可选。不含运行时的瘦包（文件名须以 -slim.exe 结尾）。
+//                给了就与完整包一起上传，客户端更新优先取它；不给则只发完整包。
 //   --image      可选。Release 配图（png）。上传后正文顶部那句 ![..](..) 才显示得出来 ——
 //                以前这步得手工补，现在跟着一起传
 //   --notes      可选。更新说明文件（md/txt，会原样显示在更新对话框里）
@@ -44,6 +46,9 @@ function opt(name, fallback = '') {
 const tag = opt('tag');
 const channel = (opt('channel', 'insider') || 'insider').toLowerCase();
 const installer = opt('installer');
+// 可选的瘦包（不含运行时）。给了就一起传；没给也不影响 —— 更新器没有瘦包会退回完整包
+//（见 GitHubReleaseSource.IsSlim，2026-12-06）。
+const slimInstaller = opt('slim');
 const imageFile = opt('image');
 const notesFile = opt('notes');
 const releaseName = opt('name') || tag;
@@ -94,6 +99,23 @@ const md5Path = exePath + '.md5';
 // "<md5>  <文件名>"：既能被更新器按文件名匹配，也能整段正则抓到
 await writeFile(md5Path, `${md5}  ${basename(exePath)}\n`, 'utf8');
 
+// 瘦包同样算哈希并写同名 .md5。文件名必须带 -slim，客户端的选包逻辑按这个名字判断。
+let slimPath = '';
+let slimMd5Path = '';
+let slimMB = '';
+if (slimInstaller) {
+  slimPath = resolve(slimInstaller);
+  const slimBuf = await readFile(slimPath);
+  const slimMd5 = createHash('md5').update(slimBuf).digest('hex');
+  slimMB = (slimBuf.length / 1024 / 1024).toFixed(1);
+  slimMd5Path = slimPath + '.md5';
+  await writeFile(slimMd5Path, `${slimMd5}  ${basename(slimPath)}\n`, 'utf8');
+  if (!/-slim\.exe$/i.test(slimPath)) {
+    console.error(`--slim 的文件名必须以 -slim.exe 结尾（客户端按这个认瘦包）：${basename(slimPath)}`);
+    process.exit(2);
+  }
+}
+
 const body = notesFile ? await readFile(resolve(notesFile), 'utf8') : '';
 
 // 配图（可选）。给了就必须存在 —— 不然正文首行那条 ![]() 会挂一张 404 的图。
@@ -117,6 +139,8 @@ console.log(`tag     : ${tag}${isDraft ? ' (草稿)' : ''}`);
 console.log(`通道    : ${channel}${channel === 'insider' ? ' → 勾 Pre-release' : ' → 正式版'}`);
 console.log(`标题    : ${releaseName}`);
 console.log(`安装包  : ${basename(exePath)}  ${sizeMB} MB`);
+if (slimPath) console.log(`瘦包    : ${basename(slimPath)}  ${slimMB} MB（不含运行时，更新优先用它）`);
+else console.log('瘦包    : （没给 --slim，只发完整包；更新器会自动退回它）');
 console.log(`MD5     : ${md5}`);
 console.log(`SHA256  : ${sha}`);
 console.log(`说明    : ${body ? notesFile + '（' + body.length + ' 字）' : '（空）'}`);
@@ -159,7 +183,12 @@ console.log('   ✓ ' + release.html_url);
 console.log('2/2 上传资产…');
 // 顺序：先把安装包和 .md5 传上去（客户端认这个），再传配图
 // —— 正文首行的 ![](url) 指向的就是这张图，传完才显示得出来。
-const uploads = [exePath, md5Path, ...(imagePath ? [imagePath] : [])];
+const uploads = [
+  exePath,
+  md5Path,
+  ...(slimPath ? [slimPath, slimMd5Path] : []),
+  ...(imagePath ? [imagePath] : []),
+];
 for (const file of uploads) {
   const data = await readFile(file);
   const name = basename(file);

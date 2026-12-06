@@ -28,6 +28,26 @@
    #define DesktopVersion "1.2.3-insider1.4"
 #endif
 
+; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
+; 同一个版本出两份安装包：
+;   · 含运行时（默认）  —— 自包含 .NET 与 Windows App SDK，新机器直接能跑，体积大
+;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时与 Windows App Runtime，
+;                          给老用户升级用，体积小得多
+; 用法（两组参数分开传）：
+;   ISCC installer\ClassSoftwareHub.iss
+;   ISCC installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
+; 产物名按 OutputSuffix 区分，更新器认文件名里的 -slim（见 GitHubReleaseSource.IsSlim）。
+#ifndef PayloadDir
+   #define PayloadDir "..\dist\app"
+#endif
+#ifndef OutputSuffix
+   #ifdef Slim
+      #define OutputSuffix "-slim"
+   #else
+      #define OutputSuffix ""
+   #endif
+#endif
+
 #define AppName "ClassSoftwareHub"
 #define AppExeName "ClassSoftwareHub.exe"
 #define AppSite "https://classsoftwarehub.us.ci"
@@ -57,7 +77,7 @@ PrivilegesRequired=lowest
 ;    用户第一次双击 .md 时系统会问一次；应用内另有「设为默认」的引导（设置 → Markdown）。
 ChangesAssociations=yes
 OutputDir=..\dist\installer
-OutputBaseFilename=ClassSoftwareHub-Setup-dv{#DesktopVersion}
+OutputBaseFilename=ClassSoftwareHub-Setup-dv{#DesktopVersion}{#OutputSuffix}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -107,7 +127,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Markdown 文件关联（2026-12-05）：注册 ProgId + 图标 + 打开命令，并挂进 .md 的「打开方式」。
 ; 卸载时把写入的项一起删掉；用户手动选过默认程序的话，选择会留在 UserChoice 里（系统行为，不碰）。
@@ -139,6 +159,7 @@ Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; F
 
 const
   WebUrl = '{#AppSite}';
+  ReleasesUrl = 'https://github.com/c1201y/ClassSoftwareHub-Desktop/releases';
   WebView2Page = 'https://developer.microsoft.com/microsoft-edge/webview2/#download-section';
   WebView2Bootstrapper = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
   // WebView2 运行时在注册表里的固定 GUID
@@ -244,6 +265,44 @@ begin
   Result := True;
 end;
 
+/// <summary>
+/// 机器上有没有 .NET 10 桌面运行时（2026-12-06，瘦包用）。
+///
+/// 运行时装在 <c>{sd}\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App\10.x</c>，
+/// 按用户装的版本会在 <c>%LOCALAPPDATA%\Microsoft\dotnet\...</c>。两处都扫一遍。
+/// ⚠️ 不查注册表：.NET 5+ 的 sharedfx 在部分机器上根本不写 SSE 键（本机就没有），
+///    查键会误判成"没装"。
+/// </summary>
+function HasDotNet10Desktop(): Boolean;
+var
+  Roots: array[0..1] of String;
+  I: Integer;
+  FindRec: TFindRec;
+begin
+  Result := False;
+
+  Roots[0] := ExpandConstant('{sd}\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App');
+  Roots[1] := ExpandConstant('{localappdata}\Microsoft\dotnet\shared\Microsoft.WindowsDesktop.App');
+
+  for I := 0 to 1 do
+  begin
+    if FindFirst(Roots[I] + '\10.*', FindRec) then
+    begin
+      try
+        repeat
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            Result := True;
+            Exit;
+          end;
+        until not FindNext(FindRec);
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+  end;
+end;
+
 /// <summary>系统里有没有 Evergreen WebView2 运行时（按机器装 / 按用户装都认）。</summary>
 function HasWebView2(): Boolean;
 var
@@ -313,6 +372,25 @@ begin
     Result := False;
     Exit;
   end;
+
+  // ── 1.5 瘦包前置检查（2026-12-06）────────────────────────────────
+  // 不含运行时的包要靠机器上已有的 .NET 10 桌面运行时；没有就跑不起来，
+  // 与其装完弹一个 .NET 的报错，不如在这里说清楚并给出完整包的入口。
+  #ifdef Slim
+  if not HasDotNet10Desktop() then
+  begin
+    Choice := MsgBox(
+      '这个安装包不含运行库，需要机器上已装 .NET 10 桌面运行时。' + #13#10 +
+      '当前没有检测到它。' + #13#10 + #13#10 +
+      '可以改用「含运行时」的完整安装包（体积更大，装完即可使用）。' + #13#10 + #13#10 +
+      '现在打开下载页？',
+      mbCriticalError, MB_YESNO);
+    if Choice = IDYES then
+      OpenUrl(ReleasesUrl);
+    Result := False;
+    Exit;
+  end;
+  #endif
 
   // ── 2. WebView2 运行时（可选组件）────────────────────────────────
   if not HasWebView2() then

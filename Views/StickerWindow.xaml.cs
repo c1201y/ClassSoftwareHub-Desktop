@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 using Windows.Graphics;
+using Windows.System;
 using WinRT.Interop;
 
 namespace ClassSoftwareHub.Desktop.Views;
@@ -41,6 +42,8 @@ public sealed partial class StickerWindow : Window
     private readonly IntPtr _oldExStyle;
     private int _pxW;
     private int _pxH;
+    private int _origW;                                // 原始像素尺寸，Ctrl+0 复原用（2026-12-06）
+    private int _origH;
     private double _scale = 1.0;
 
     private enum Mode
@@ -73,6 +76,8 @@ public sealed partial class StickerWindow : Window
 
         _pxW = Math.Max(1, pxW);
         _pxH = Math.Max(1, pxH);
+        _origW = _pxW;
+        _origH = _pxH;
 
         _hwnd = WindowNative.GetWindowHandle(this);
         var app = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_hwnd));
@@ -99,6 +104,20 @@ public sealed partial class StickerWindow : Window
         Root.PointerWheelChanged += Root_WheelChanged;
         Root.DoubleTapped += (_, _) => CloseSticker();
         Root.RightTapped += (_, _) => CloseSticker();
+
+        // Ctrl+0 复原到原始像素、Ctrl+1 切回不透明（2026-12-06）。缩放全靠滚轮时，
+        // 放大到很糊之后想回到 1:1 得一下下滑很多次，给个一键。
+        try
+        {
+            var acc0 = new KeyboardAccelerator { Key = VirtualKey.Number0, Modifiers = VirtualKeyModifiers.Control };
+            acc0.Invoked += (_, a) => { ResetToOriginal(); a.Handled = true; };
+            Root.KeyboardAccelerators.Add(acc0);
+
+            var acc1 = new KeyboardAccelerator { Key = VirtualKey.Number1, Modifiers = VirtualKeyModifiers.Control };
+            acc1.Invoked += (_, a) => { Root.Opacity = 1.0; a.Handled = true; };
+            Root.KeyboardAccelerators.Add(acc1);
+        }
+        catch { }
 
         // 触屏/笔：交给 XAML 的 Manipulation（单指拖 = 挪位 / 边缘拖 = 改大小 / 双指捏 = 缩放）。
         // 鼠标那条路（绝对光标）保持原样，两条路按 PointerDeviceType 分工，不会打架。
@@ -159,6 +178,20 @@ public sealed partial class StickerWindow : Window
     }
 
     /// <summary>把窗口摆到 (x,y) 并设成 w×h **物理像素**（1:1 时 w/h 就是图片原始像素）。</summary>
+    /// <summary>复原到原始像素尺寸，左上角不动（Ctrl+0，2026-12-06）。</summary>
+    private void ResetToOriginal()
+    {
+        var x = AppWindow.Position.X;
+        var y = AppWindow.Position.Y;
+
+        // 尺寸变回原样时可能超出屏幕右/下边，往回收一点，别让窗口一半在屏幕外。
+        var (vx, vy, vw, vh) = ScreenCapture.VirtualScreen();
+        if (x + _origW > vx + vw) x = Math.Max(vx, vx + vw - _origW);
+        if (y + _origH > vy + vh) y = Math.Max(vy, vy + vh - _origH);
+
+        ApplyRect(x, y, _origW, _origH);
+    }
+
     private void ApplyRect(int x, int y, int w, int h)
     {
         try
@@ -368,13 +401,54 @@ public sealed partial class StickerWindow : Window
         var delta = e.GetCurrentPoint(Root).Properties.MouseWheelDelta;
         if (delta == 0) return;
 
+        // Alt + 滚轮 = 调不透明度（2026-12-06）：贴图常用来跟对面窗口对照，
+        // 半透明才看得见底下那层。步长 10%，范围 20%~100%。
+        if (IsDown(Windows.System.VirtualKey.Menu))
+        {
+            var next = Math.Clamp(Root.Opacity + (delta > 0 ? 0.1 : -0.1), 0.2, 1.0);
+            Root.Opacity = next;
+            e.Handled = true;
+            return;
+        }
+
         var factor = delta > 0 ? 1.1 : 1.0 / 1.1;
+
+        // 以光标为锚点缩放（2026-12-06）：原来固定从左上角放大，光标指着的那块会跑掉，
+        // 想放大看某个字得反复挪窗口。这里把左上角按比例往外推，让光标下的点在屏幕上不动。
+        var cursor = e.GetCurrentPoint(Root).Position;         // 窗口内 DIP
+        var anchorX = cursor.X * _scale;                        // 换算成窗口内物理像素
+        var anchorY = cursor.Y * _scale;
+
         var w = _pxW * factor;
         var h = _pxH * factor;
         if (w < MinSide || h < MinSide || w > MaxSide || h > MaxSide) return;
 
-        ApplyRect(AppWindow.Position.X, AppWindow.Position.Y, (int)Math.Round(w), (int)Math.Round(h));
+        var newW = (int)Math.Round(w);
+        var newH = (int)Math.Round(h);
+
+        // 窗口位置按「锚点在窗口内的相对位置保持不变」反推。
+        var ratioX = anchorX / _pxW;
+        var ratioY = anchorY / _pxH;
+        var newX = AppWindow.Position.X + (int)Math.Round(anchorX - newW * ratioX);
+        var newY = AppWindow.Position.Y + (int)Math.Round(anchorY - newH * ratioY);
+
+        ApplyRect(newX, newY, newW, newH);
         e.Handled = true;
+    }
+
+    /// <summary>当前是否按下某修饰键（2026-12-06）。</summary>
+    private static bool IsDown(Windows.System.VirtualKey key)
+    {
+        try
+        {
+            return Microsoft.UI.Input.InputKeyboardSource
+                .GetKeyStateForCurrentThread(key)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>悬停在边上时把那一边亮一下（WinUI 不让外部改鼠标指针样式，只能给视觉反馈）。</summary>
