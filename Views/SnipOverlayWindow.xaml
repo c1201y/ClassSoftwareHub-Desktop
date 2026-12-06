@@ -126,6 +126,15 @@
                     </StackPanel>
                 </Button>
 
+                <!-- 长截屏（2026-12-06）：只能对窗口做 —— 滚动消息总得有个窗口去接 -->
+                <Button x:Name="ModeScroll" Tag="scroll" Click="Mode_Click" Padding="16,10"
+                        Background="Transparent" BorderThickness="0" Foreground="White">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7C4;" FontSize="18" />
+                        <TextBlock Text="长截屏" FontSize="15" />
+                    </StackPanel>
+                </Button>
+
                 <Rectangle Width="1" Margin="6,10" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
 
                 <Button x:Name="ModeCancel" Click="Cancel_Click" Padding="16,10"

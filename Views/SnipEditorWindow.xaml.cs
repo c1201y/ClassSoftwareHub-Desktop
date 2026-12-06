@@ -134,13 +134,19 @@ public sealed partial class SnipEditorWindow : Window
     }
 
     /// <summary>截完一块 → 打开编辑窗（必须在 UI 线程调用）。</summary>
-    public static SnipEditorWindow? Open(ScreenFrame frame, int cropX, int cropY, int cropW, int cropH)
+    /// <param name="note">
+    /// 打开后显示在标题栏右侧的一句话（长截屏的"拼了几屏"就写这儿）。
+    /// 留空就是不提示，跟原来一样。
+    /// </param>
+    public static SnipEditorWindow? Open(ScreenFrame frame, int cropX, int cropY, int cropW, int cropH,
+                                         string? note = null)
     {
         try
         {
             var w = new SnipEditorWindow();
             w.Setup(frame, cropX, cropY, cropW, cropH);
             w.Activate();
+            if (!string.IsNullOrWhiteSpace(note)) w.ShowNote(note);
             _ = w.AutoSaveAsync();                        // 自动存一份原图（设置里能关/能换目录）
             ScreenCapture.Log($"编辑窗已开: {cropW}x{cropH}");
             return w;
@@ -151,6 +157,36 @@ public sealed partial class SnipEditorWindow : Window
             return null;
         }
     }
+
+    /// <summary>
+    /// 常驻一句话提示（长截屏用）。
+    ///
+    /// <para>
+    /// 和普通 <see cref="Status"/> 的区别：这个**不被自动保存那条消息顶掉**，
+    /// 留 7 秒再自己消失 —— 长截屏的"拼了几屏 / 到没到上限"比"已自动保存"重要。
+    /// </para>
+    /// </summary>
+    private void ShowNote(string text)
+    {
+        try
+        {
+            _stickyNote = text;
+            StatusText.Text = text;
+            ToolTipService.SetToolTip(StatusText, text);
+
+            _statusTimer?.Stop();
+            if (_statusTimer is not null)
+            {
+                _statusTimer.Interval = TimeSpan.FromSeconds(7);
+                _statusTimer.Start();
+                _statusTimer.Tick += (_, _) => _stickyNote = "";
+            }
+        }
+        catch { }
+    }
+
+    private string _stickyNote = "";
+
 
     /// <summary>
     /// 四角圆角（最大化时退回直角）。为什么要手动设、为什么不能拿 RemoveBorder 顶上，
@@ -279,6 +315,9 @@ public sealed partial class SnipEditorWindow : Window
             {
                 try
                 {
+                    // 长截屏的说明优先：别让"已自动保存"把它顶掉（2026-12-06）
+                    if (!string.IsNullOrEmpty(_stickyNote)) return;
+
                     Status("已自动保存：" + name);
                     ToolTipService.SetToolTip(StatusText, path);   // 悬停看完整路径
                 }

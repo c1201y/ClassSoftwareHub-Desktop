@@ -1100,9 +1100,16 @@ public partial class App : Application
 #if DEBUG
         var snipTest = Environment.GetCommandLineArgs().Any(a =>
             a.Equals("--snip-test", StringComparison.OrdinalIgnoreCase));
+
+        // 仅调试：`--snip-test-scroll` 直接落到「长截屏」方式（自动化验证用）
+        var snipTestScroll = Environment.GetCommandLineArgs().Any(a =>
+            a.Equals("--snip-test-scroll", StringComparison.OrdinalIgnoreCase));
 #else
         var snipTest = false;
+        var snipTestScroll = false;
 #endif
+
+        if (snipTestScroll) snipTest = true;
 
         if (!deferForOobe && !fromShellMenu && !snipTest)
         {
@@ -1129,7 +1136,7 @@ public partial class App : Application
             // 等主窗口那套收尾跑完再抓屏，免得把启动中的界面照进去
             Core.AppLog.Info("startup", "调试模式：直接打开框选层");
             Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
-                ?.TryEnqueue(() => Views.SnipOverlayWindow.Begin(900));
+                ?.TryEnqueue(() => Views.SnipOverlayWindow.Begin(900, snipTestScroll));
         }
 
         
