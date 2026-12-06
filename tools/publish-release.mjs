@@ -183,6 +183,24 @@ console.log('   ✓ ' + release.html_url);
 console.log('2/2 上传资产…');
 // 顺序：先把安装包和 .md5 传上去（客户端认这个），再传配图
 // —— 正文首行的 ![](url) 指向的就是这张图，传完才显示得出来。
+
+/**
+ * 上传时给瘦包换个位次（2026-12-06）。
+ *
+ * GitHub 的资产列表按名字字母序返回：`…-slim.exe` 里的 `-`（0x2D）排在 `….exe` 的 `.`（0x2E）
+ * 之前，瘦包连同它的 .md5 就一起跑到了完整包前面。1.3 及更早的客户端找校验值时
+ * 「取第一个名字含 md5 的资产」，于是**完整包配上了瘦包的 md5**——校验永远不过，
+ * 换自建还是直连都一样，用户既装不上新版、也升不到修好这个问题的版本。
+ *
+ * 把 slim 挪到版本号前面：两个名字都以 `…Setup-` 开头，`d`(0x64) < `s`(0x73)
+ * ⇒ 完整包与它的 .md5 稳定排在前面，老客户端也能升上来。
+ * 新客户端认的是名字里**含** `-slim`（不限位置），瘦包优先的排序照旧。
+ */
+function uploadAssetName(base) {
+  const m = base.match(/^(ClassSoftwareHub-Setup)-(.*)-slim(\.exe(?:\.md5)?)$/i);
+  return m ? `${m[1]}-slim-${m[2]}${m[3]}` : base;
+}
+
 const uploads = [
   exePath,
   md5Path,
@@ -191,7 +209,7 @@ const uploads = [
 ];
 for (const file of uploads) {
   const data = await readFile(file);
-  const name = basename(file);
+  const name = uploadAssetName(basename(file));
   const uploadUrl = `https://uploads.github.com/repos/${OWNER}/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`;
   const asset = await gh(uploadUrl, {
     method: 'POST',
