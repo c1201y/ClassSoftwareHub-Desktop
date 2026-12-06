@@ -27,10 +27,10 @@
 
 
 
-    <Version>1.2.3-insider1.4</Version>
+    <Version>1.2.3-insider1.5</Version>
     <AssemblyVersion>1.2.3.0</AssemblyVersion>
     <FileVersion>1.2.3.0</FileVersion>
-    <InformationalVersion>1.2.3-insider1.4</InformationalVersion>
+    <InformationalVersion>1.2.3-insider1.5</InformationalVersion>
     
 
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
