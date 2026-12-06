@@ -27,18 +27,29 @@
                 <FontIcon Glyph="&#xE722;" FontSize="13" Opacity="0.85" />
                 <TextBlock x:Name="TitleText" Text="截图编辑" FontSize="12.5" VerticalAlignment="Center" />
             </StackPanel>
+
+            <!-- 状态提示挪到标题栏（2026-12-06）：工具栏窄下来时它是第一个被裁掉的，
+                 挪过来之后既不会挤掉按钮，也一直看得见。右边留出系统按钮的位置。 -->
+            <TextBlock x:Name="StatusText" FontSize="12.5" Opacity="0.75"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,150,0" />
         </Grid>
 
-        <!-- 工具栏（窄了就横向滚，别把右边的动作按钮截断） -->
+        <!--
+          工具栏（2026-12-06 重排）：按用途分成四段，段间留竖线：
+            ① 工具   ② 颜色 / 粗细   ③ 撤销·重做·清除   ④ 复制 / 保存 / 钉图
+          上一版把 7 个色块全摊在工具旁边，`1155` 宽的时候已经挤成一排，
+          再窄一点右边的动作按钮就被推出去了。颜色改成一颗按钮 + 弹出面板，
+          颜色块也跟着变大（触屏按得住），工具仍是图标 + 悬停提示。
+        -->
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                       HorizontalScrollMode="Auto" VerticalScrollMode="Disabled">
-        <StackPanel Orientation="Horizontal" Spacing="2" Padding="8,6">
+        <StackPanel Orientation="Horizontal" Spacing="2" Padding="8,4">
             <Button x:Name="BtPen" Click="Tool_Click" Padding="9,7" Tag="pen"
                     ToolTipService.ToolTip="画笔">
                 <FontIcon Glyph="&#xED63;" FontSize="15" />
             </Button>
             <Button x:Name="BtMarker" Click="Tool_Click" Padding="9,7" Tag="marker"
-                    ToolTipService.ToolTip="荧光笔">
+                    ToolTipService.ToolTip="荧光笔（半透明，圈重点用）">
                 <FontIcon Glyph="&#xED64;" FontSize="15" />
             </Button>
             <Button x:Name="BtArrow" Click="Tool_Click" Padding="9,7" Tag="arrow"
@@ -57,6 +68,14 @@
                     ToolTipService.ToolTip="文字">
                 <FontIcon Glyph="&#xE8D2;" FontSize="15" />
             </Button>
+            <Button x:Name="BtNumber" Click="Tool_Click" Padding="9,7" Tag="number"
+                    ToolTipService.ToolTip="序号（单击落一个数字，自动递增）">
+                <Border x:Name="NumberBadge" Width="18" Height="18" CornerRadius="9" BorderThickness="1.5"
+                        BorderBrush="#FFE81123">
+                    <TextBlock x:Name="NumberBadgeText" Text="1" FontSize="11" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" Foreground="#FFE81123" />
+                </Border>
+            </Button>
             <Button x:Name="BtMosaic" Click="Tool_Click" Padding="9,7" Tag="mosaic"
                     ToolTipService.ToolTip="马赛克">
                 <FontIcon Glyph="&#xECA5;" FontSize="15" />
@@ -64,12 +83,34 @@
 
             <Rectangle Width="1" Margin="6,6" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-            <StackPanel x:Name="ColorStrip" Orientation="Horizontal" Spacing="4"
-                        VerticalAlignment="Center" Margin="2,0" />
+            <Button x:Name="BtColor" Padding="9,7"
+                    ToolTipService.ToolTip="线条颜色">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border x:Name="ColorDot" Width="18" Height="18" CornerRadius="4"
+                            BorderThickness="1" BorderBrush="#40000000" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                        <Grid x:Name="ColorStrip" RowSpacing="6" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                        </Grid>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
 
             <Button x:Name="BtThickness" Click="Thickness_Click" Padding="9,7"
                     ToolTipService.ToolTip="线条粗细（每次单击切换一档）">
-                <StackPanel Orientation="Horizontal" Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xEDA8;" FontSize="15" />
                     <TextBlock x:Name="ThicknessText" Text="中" FontSize="12.5" VerticalAlignment="Center" />
                 </StackPanel>
@@ -90,26 +131,23 @@
             <Rectangle Width="1" Margin="6,6" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
             <Button x:Name="BtCopy" Click="Copy_Click" Padding="9,7" ToolTipService.ToolTip="复制到剪贴板">
-                <StackPanel Orientation="Horizontal" Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE8C8;" FontSize="15" />
-                    <TextBlock Text="复制" FontSize="12.5" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtCopy" Text="复制" FontSize="12.5" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="BtSave" Click="Save_Click" Padding="9,7" ToolTipService.ToolTip="保存到本地">
-                <StackPanel Orientation="Horizontal" Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE74E;" FontSize="15" />
-                    <TextBlock Text="保存" FontSize="12.5" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtSave" Text="保存" FontSize="12.5" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="BtPin" Click="Pin_Click" Padding="9,7" ToolTipService.ToolTip="钉在屏幕上（1:1，可拖动边框缩放）">
-                <StackPanel Orientation="Horizontal" Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE718;" FontSize="15" />
-                    <TextBlock Text="钉图" FontSize="12.5" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtPin" Text="钉图" FontSize="12.5" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-
-            <TextBlock x:Name="StatusText" FontSize="12.5" Opacity="0.75"
-                       VerticalAlignment="Center" Margin="14,0,6,0" />
         </StackPanel>
         </ScrollViewer>
 

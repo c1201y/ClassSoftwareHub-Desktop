@@ -45,6 +45,7 @@ public sealed partial class SnipEditorWindow : Window
         Rect,
         Ellipse,
         Text,
+        Number,
         Mosaic,
     }
 
@@ -70,6 +71,9 @@ public sealed partial class SnipEditorWindow : Window
     private readonly List<UIElement> _items = new();
     private readonly List<UIElement> _redo = new();
 
+    /// <summary>序号工具的下一个编号（2026-12-06）。撤销后会按剩下的最大号重算。</summary>
+    private int _numberNext = 1;
+
     // 当前这一笔
     private bool _drawing;
     private Point _start;
@@ -93,6 +97,35 @@ public sealed partial class SnipEditorWindow : Window
         AddKey(BtRedo, VirtualKey.Y, VirtualKeyModifiers.Control);
         AddKey(BtCopy, VirtualKey.C, VirtualKeyModifiers.Control);
         AddKey(BtSave, VirtualKey.S, VirtualKeyModifiers.Control);
+
+        // 窗口一窄就把「复制 / 保存 / 钉图」的文字收起，只留图标（提示仍在悬停里）：
+        // 2026-12-06 Nick 报"工具栏拥挤、右侧被吞" —— 740 宽的编辑窗正好把钉图挤出去。
+        RootGrid.SizeChanged += (_, _) => UpdateToolbarDensity();
+        RootGrid.Loaded += (_, _) => UpdateToolbarDensity();
+    }
+
+    /// <summary>
+    /// 工具栏按窗口宽度换密度（2026-12-06）。宽了就带文字，窄了只留图标，
+    /// 保证右边三个动作永远不会被推出可视区。
+    /// </summary>
+    private void UpdateToolbarDensity()
+    {
+        try
+        {
+            // 820 是实测出来的分界：不带文字时工具条约 705 DIP，加上三个二字标签约 795 DIP。
+            // 所以 720 的窄窗只留图标，820 以上带文字也不会挤（2026-12-06 量过）。
+            var width = RootGrid.ActualWidth;
+            var showLabels = width >= 820;
+            var v = showLabels ? Visibility.Visible : Visibility.Collapsed;
+            TxtCopy.Visibility = v;
+            TxtSave.Visibility = v;
+            TxtPin.Visibility = v;
+
+            // 粗细那颗的「细/中/粗」一并在窄窗收起：只留图标 + 悬停提示，
+            // 否则 720 的最小窗宽下最后一个图标会被挤出可视区（2026-12-06 实测）。
+            ThicknessText.Visibility = v;
+        }
+        catch { }
     }
 
     private static void AddKey(Button b, VirtualKey key, VirtualKeyModifiers mods)
@@ -178,6 +211,9 @@ public sealed partial class SnipEditorWindow : Window
             //    在这台 Win11 上渲染出来就是**直角**，跟"拖动/阴影/圆角还是系统的"那句注释正好相反。
             //    必须显式要一次 ROUND；这个窗口可以最大化，最大化时再退回直角（贴边窗口不该削角）。
             ApplyRounded(app);
+            // 2026-12-06：系统给窗口描的那 1px 浅色边在深色标题栏上特别扎眼（Nick 的截图里就是它）。
+            // 只关边框色，不动 WS_THICKFRAME —— 这窗要能拉大、能贴边。
+            Core.WindowChrome.HideSystemBorder(hwnd);
             app.Changed += (_, e) =>
             {
                 if (e.DidPresenterChange || e.DidSizeChange) ApplyRounded(app);
@@ -217,6 +253,7 @@ public sealed partial class SnipEditorWindow : Window
 
         BuildPalette();
         SelectTool(Tool.Pen);
+        UpdateToolbarDensity();
 
         _statusTimer = DispatcherQueue.CreateTimer();
         _statusTimer.Interval = TimeSpan.FromSeconds(2.5);
@@ -309,6 +346,7 @@ public sealed partial class SnipEditorWindow : Window
             "rect" => Tool.Rect,
             "ellipse" => Tool.Ellipse,
             "text" => Tool.Text,
+            "number" => Tool.Number,
             "mosaic" => Tool.Mosaic,
             _ => Tool.Pen,
         });
@@ -323,7 +361,8 @@ public sealed partial class SnipEditorWindow : Window
         foreach (var (btn, own) in new (Button, Tool)[]
         {
             (BtPen, Tool.Pen), (BtMarker, Tool.Marker), (BtArrow, Tool.Arrow),
-            (BtRect, Tool.Rect), (BtEllipse, Tool.Ellipse), (BtText, Tool.Text), (BtMosaic, Tool.Mosaic),
+            (BtRect, Tool.Rect), (BtEllipse, Tool.Ellipse), (BtText, Tool.Text),
+            (BtNumber, Tool.Number), (BtMosaic, Tool.Mosaic),
         })
         {
             var on = own == t;
@@ -344,22 +383,37 @@ public sealed partial class SnipEditorWindow : Window
         _palette.Add(Color.FromArgb(255, 255, 255, 255));  // 白
         _palette.Add(Color.FromArgb(255, 0, 0, 0));        // 黑
 
-        foreach (var c in _palette)
+        ColorStrip.Children.Clear();
+
+        for (var i = 0; i < _palette.Count; i++)
         {
+            var c = _palette[i];
+
+            // 2026-12-06：色块从 22 放大到 34 —— 塞进弹出面板后空间够，手指也按得准。
             var swatch = new Border
             {
-                Width = 22,
-                Height = 22,
-                CornerRadius = new CornerRadius(4),
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(c),
                 BorderThickness = new Thickness(2),
                 BorderBrush = new SolidColorBrush(SwatchLine()),
                 Tag = c,
             };
+
+            Grid.SetColumn(swatch, i % 4);
+            Grid.SetRow(swatch, i / 4);
+
             swatch.Tapped += (s, _) =>
             {
-                if (s is Border sb && sb.Tag is Color cc) { _color = cc; PaintPalette(); }
+                if (s is Border sb && sb.Tag is Color cc)
+                {
+                    _color = cc;
+                    PaintPalette();
+                    try { (BtColor.Flyout as Flyout)?.Hide(); } catch { }
+                }
             };
+
             ColorStrip.Children.Add(swatch);
         }
 
@@ -381,6 +435,15 @@ public sealed partial class SnipEditorWindow : Window
             b.BorderThickness = new Thickness(isSel ? 3 : 2);
             b.BorderBrush = new SolidColorBrush(isSel ? Color.FromArgb(255, 0, 120, 212) : SwatchLine());
         }
+
+        // 工具条上那颗小色块随时显示当前颜色，不用打开面板也知道用的哪支
+        try
+        {
+            ColorDot.Background = new SolidColorBrush(_color);
+            NumberBadge.BorderBrush = new SolidColorBrush(_color);
+            NumberBadgeText.Foreground = new SolidColorBrush(_color);
+        }
+        catch { }
     }
 
     private void Thickness_Click(object sender, RoutedEventArgs e)
@@ -404,6 +467,14 @@ public sealed partial class SnipEditorWindow : Window
         if (_tool == Tool.Text)
         {
             _ = PromptTextAsync(pt);
+            return;
+        }
+
+        // 序号：单击就落一个数字，不进入拖拽（2026-12-06）。触屏点一下也成立。
+        if (_tool == Tool.Number)
+        {
+            AddNumberBadge(pt);
+            e.Handled = true;
             return;
         }
 
@@ -680,6 +751,58 @@ public sealed partial class SnipEditorWindow : Window
 
     // ── 撤销 / 重做 / 清除 ────────────────────────────────────
 
+    /// <summary>
+    /// 序号工具：落一个带数字的圆点，编号自动递增（2026-12-06）。
+    /// 讲题时最常用的就是"第一步圈这里、第二步圈那里"，比自己写 1、2、3 快。
+    /// ⚠️ 序号存在元素的 <c>Tag</c> 上，撤销之后要重算下一个号，否则会出现 1、2、4 这种断号。
+    /// </summary>
+    private void AddNumberBadge(Point at)
+    {
+        const double diameter = 26;
+
+        var badge = new Border
+        {
+            Width = diameter,
+            Height = diameter,
+            CornerRadius = new CornerRadius(diameter / 2),
+            Background = new SolidColorBrush(_color),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)),
+            Tag = _numberNext,
+            Child = new TextBlock
+            {
+                Text = _numberNext.ToString(),
+                Foreground = new SolidColorBrush(Luminance(_color) > 0.6 ? Colors.Black : Colors.White),
+                FontSize = 14,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+
+        Canvas.SetLeft(badge, Math.Clamp(at.X - diameter / 2, 0, Math.Max(0, _dipW - diameter)));
+        Canvas.SetTop(badge, Math.Clamp(at.Y - diameter / 2, 0, Math.Max(0, _dipH - diameter)));
+        InkLayer.Children.Add(badge);
+        Commit(badge);
+
+        _numberNext++;
+    }
+
+    /// <summary>选中色的亮度（0–1），决定序号里的数字用黑还是白 —— 黄色底上白字看不清。</summary>
+    private static double Luminance(Color c)
+        => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+
+    private void RecountNumbers()
+    {
+        var max = 0;
+        foreach (var el in _items)
+        {
+            if (el is Border { Tag: int n }) max = Math.Max(max, n);
+        }
+
+        _numberNext = max + 1;
+    }
+
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
         if (_items.Count == 0) return;
@@ -687,6 +810,7 @@ public sealed partial class SnipEditorWindow : Window
         _items.RemoveAt(_items.Count - 1);
         InkLayer.Children.Remove(last);
         _redo.Add(last);
+        RecountNumbers();
     }
 
     private void Redo_Click(object sender, RoutedEventArgs e)
@@ -703,6 +827,7 @@ public sealed partial class SnipEditorWindow : Window
         InkLayer.Children.Clear();
         _items.Clear();
         _redo.Clear();
+        _numberNext = 1;
         Status("已清除所有标注");
     }
 

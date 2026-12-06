@@ -1095,7 +1095,16 @@ public partial class App : Application
             }
         }
 
-        if (!deferForOobe && !fromShellMenu)
+        // 仅调试：`--snip-test` 直接拉起框选层。自动化验证截图外观/交互用，
+        // Release 构建里这段不存在（2026-12-06）。
+#if DEBUG
+        var snipTest = Environment.GetCommandLineArgs().Any(a =>
+            a.Equals("--snip-test", StringComparison.OrdinalIgnoreCase));
+#else
+        var snipTest = false;
+#endif
+
+        if (!deferForOobe && !fromShellMenu && !snipTest)
         {
             try
             {
@@ -1105,8 +1114,7 @@ public partial class App : Application
             {
                 Core.AppLog.Info("startup", "主窗口 Activate 失败: " + ex);
             }
-        }
-        else if (fromShellMenu)
+        }        else if (fromShellMenu)
         {
             // 右键菜单进来的这一趟：主界面不显示，只把对应的小窗口开出来。
             Core.AppLog.Info("startup", "本次由右键菜单启动，主窗口保持隐藏");
@@ -1114,6 +1122,14 @@ public partial class App : Application
         else
         {
             Core.AppLog.Info("startup", "本次是新装首启：主窗口先不显示，等初次配置走完");
+        }
+
+        if (snipTest)
+        {
+            // 等主窗口那套收尾跑完再抓屏，免得把启动中的界面照进去
+            Core.AppLog.Info("startup", "调试模式：直接打开框选层");
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
+                ?.TryEnqueue(() => Views.SnipOverlayWindow.Begin(900));
         }
 
         

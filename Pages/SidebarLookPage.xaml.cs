@@ -57,6 +57,14 @@ public sealed partial class SidebarLookPage : Page
             PaletteTopSwitch.IsOn = s.PaletteOnTop;
             HeightAutoSwitch.IsOn = s.SidebarHeightAuto;
 
+            GuardModeCombo.SelectedIndex = TopmostGuardModes.Normalize(s.TopmostGuardMode) switch
+            {
+                TopmostGuardModes.ZOrder => 1,
+                TopmostGuardModes.Foreground => 2,
+                TopmostGuardModes.Timer => 3,
+                _ => 0,
+            };
+
             SidebarModeCombo.SelectedIndex = s.SidebarMode == "free" ? 1 : 0;
             SidebarDensityCombo.SelectedIndex = s.SidebarDensity == "compact" ? 1 : 0;
             SidebarExpandedDensityCombo.SelectedIndex = s.SidebarExpandedDensity switch
@@ -351,6 +359,20 @@ public sealed partial class SidebarLookPage : Page
     {
         if (_toolSync) return;
         App.MainWindow?.SetPaletteOnTop(PaletteTopSwitch.IsOn);
+    }
+
+    /// <summary>
+    /// 侧边栏置顶守卫的档位（2026-12-06）。四档存在设置里，切换后立即生效，不用重启。
+    /// 只管侧边栏：主窗口的「窗口始终置于最前」走 presenter，不经这里。
+    /// </summary>
+    private void GuardModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_toolSync) return;
+        if (GuardModeCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+
+        App.Settings.Current.TopmostGuardMode = TopmostGuardModes.Normalize(mode);
+        App.Settings.Save();
+        TopmostGuard.Apply(App.Settings.Current.TopmostGuardMode);
     }
 
     private void LongLabelSwitch_Toggled(object sender, RoutedEventArgs e)

@@ -672,11 +672,15 @@ public sealed partial class PickNumberToolPage : Page
                    (normal ? "分布正常。" : "本次分布略有偏差，可再次抽取。"),
             FontSize = 12,
             Opacity = 0.75,
-            MaxWidth = 460,
             TextWrapping = TextWrapping.Wrap,
         };
 
-        var panel = new StackPanel { Spacing = 10 };
+        // 弹层宽度只能给一个确定值，且必须小于 FlyoutPresenter 的 MaxWidth（456）减去它的内边距，
+        // 否则右侧会被裁掉 —— 2026-12-06 修：原来写 460，比上限还宽，文字与柱子尾巴都被吞了。
+        // 所有子项摊到同一个宽度上（StackPanel 竖向排列默认横向拉伸），不再各自定宽。
+        const double PopupWidth = 420;
+
+        var panel = new StackPanel { Spacing = 10, Width = PopupWidth };
         panel.Children.Add(new TextBlock
         {
             Text = "在本机实抽 2 万次，逐个号码检验分布是否均匀。",
@@ -689,7 +693,6 @@ public sealed partial class PickNumberToolPage : Page
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8, 10, 4),
             Height = 142,
-            Width = 460,
             Background = Res("ControlFillColorDefaultBrush"),
             Child = chartHost,
         });

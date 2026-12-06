@@ -1827,7 +1827,7 @@ public sealed partial class ToolSidebarWindow : Window
 
                     
                     
-                    ShowConfirmFlyout(b, title, body, asks ? "确定关闭" : "知道了", () =>
+                    ShowConfirmFlyout(b, title, body, asks ? TeachingActions.ConfirmLabel(m.Id) : "知道了", () =>
                     {
                         if (!asks) return;                 
                         confirmed = true;

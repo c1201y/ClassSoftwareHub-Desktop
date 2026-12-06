@@ -35,7 +35,7 @@ public static class TeachingActions
                 
                 
                 case "explorer": return OpenExplorer();
-                case "restart-explorer": return RestartExplorer();
+                case "restart-explorer": return PrepareRestartExplorer();
                 case "run": RunDialog(); break;
                 case "osk": return OpenOnScreenKeyboard();
                 
@@ -104,7 +104,19 @@ public static class TeachingActions
     
     
     
-    public static bool AsksFirst(string id) => id is "closeall" or "logout" or "shutdown";
+    public static bool AsksFirst(string id) => id is "closeall" or "logout" or "shutdown" or "restart-explorer";
+
+    /// <summary>
+    /// 二次确认里那颗红色按钮的文字。默认「确定关闭」，重启类动作用自己的词，
+    /// 免得点下去是重启、按钮却写「关闭」（2026-12-06）。
+    /// </summary>
+    public static string ConfirmLabel(string id) => id switch
+    {
+        "restart-explorer" => "确定重启",
+        "logout" => "确定注销",
+        "shutdown" => "确定关机",
+        _ => "确定关闭",
+    };
 
     
     
@@ -217,7 +229,19 @@ public static class TeachingActions
     /// 教室机装了行为管控的环境里容易被拦；直接 Kill 进程对象没有这个问题。
     /// </para>
     /// </summary>
-    private static string? RestartExplorer()
+    /// <summary>
+    /// 重启文件资源管理器的第一步：只出确认文案，不动进程（2026-12-06）。
+    ///
+    /// <para>
+    /// 这个动作会让桌面与任务栏闪一下、已打开的文件管理器窗口全部关闭，
+    /// 挨着「文件资源管理器」摆着很容易误触，所以必须走二次确认。
+    /// 真正的结束进程在 <see cref="ExecuteRestartExplorer"/>，用户点「确定重启」后才跑。
+    /// </para>
+    /// </summary>
+    private static string? PrepareRestartExplorer()
+        => "确认重启文件资源管理器？\n桌面与任务栏会闪一下，已打开的文件管理器窗口会全部关闭";
+
+    private static string? ExecuteRestartExplorer()
     {
         try
         {
@@ -726,6 +750,7 @@ public static class TeachingActions
                 "closeall" => ExecuteCloseAll(),
                 "logout" => ExecuteLogout(),
                 "shutdown" => ExecuteShutdown(),
+                "restart-explorer" => ExecuteRestartExplorer(),
                 _ => null,
             };
         }

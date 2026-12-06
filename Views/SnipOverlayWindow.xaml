@@ -6,15 +6,20 @@
     xmlns:local="using:ClassSoftwareHub.Desktop.Views">
 
     <!--
-      框选层，照抄 Windows 自带「截图工具」的套路：
-        * 先冻屏（背景就是刚抓的那张全屏图，看着跟没动一样）+ 压暗；
-        * **正中弹一条工具栏**：矩形 / 窗口 / 全屏 三种方式 + 取消；
-        * 选完矩形/窗口就裁那一块 → 剪贴板 + 贴图。
+      框选层（2026-12-06 重做）。
 
-      ⚠️ 工具栏的位置换过三回（2026-09-27 Nick 定稿）：
-        顶部 → 底部 → **屏幕正中**。顶/底都不行 —— 教学一体机挂得高，坐后排的学生
-        看不清角落里的那排小字。中间 + 大字号才是给"全班一起看"用的。
-        选中方式后由代码把整条工具栏收掉（ApplyMode），别让它挡住要框的区域。
+      跟上一版的三处不同：
+        · **打开就是矩形**，直接能拖 —— 上一版要先点一次「矩形」，多一步；
+        · 选区松手后**还能改**：八个把手改尺寸、拖内部整块移动、方向键按像素微调；
+        · 光标旁带**放大镜**（8 倍逐像素 + 坐标 + 十六进制取色），对 1px 用。
+
+      手势分两条路，互不打架：
+        鼠标 —— 十字光标 + 悬停追踪（PointerMoved）+ 放大镜；
+        触屏 —— 把手判定半径放大到 26 DIP（手指按得住），选完由选区右下角的
+                「完成 / 取消」两颗大按钮收尾，不指望用户会双击。
+
+      ⚠️ 工具栏从「屏幕正中」挪到**顶部居中**：默认矩形之后它只剩切换与取消的用处，
+         摆在正中会一直挡住要框的内容。选择一出现就把它收掉。
     -->
     <local:CursorGrid x:Name="Root" Background="Black">
 
@@ -22,69 +27,125 @@
         <Image x:Name="Frozen" Stretch="Fill" />
 
         <Canvas x:Name="Layer">
-            <!-- 暗化层：Fill 用"整屏空 + 选中区"的奇偶填充挖出洞 -->
+            <!-- 暗化层：用"整屏空 + 选中区"的奇偶填充挖出洞 -->
             <Path x:Name="Dim" Fill="#A6000000" />
 
             <!-- 选中框 -->
             <Rectangle x:Name="SelBorder" Stroke="#FF4CC2FF" StrokeThickness="2"
                        Visibility="Collapsed" />
 
+            <!-- 八个把手：只做视觉，判定在代码里按距离算（10px 的小方块手指按不住） -->
+            <Canvas x:Name="HandleLayer" IsHitTestVisible="False" />
+
             <!-- 尺寸小标 -->
-            <Border x:Name="SizeBadge" Background="#E6101010" CornerRadius="4" Padding="8,3"
+            <Border x:Name="SizeBadge" Background="#E6101010" CornerRadius="6" Padding="10,4"
                     Visibility="Collapsed">
-                <TextBlock x:Name="SizeText" Foreground="White" FontSize="12" />
+                <TextBlock x:Name="SizeText" Foreground="White" FontSize="13" />
             </Border>
-        </Canvas>
 
-        <!-- 工具栏 + 提示：整体**屏幕正中**（后排也看得清），选中方式后由 ApplyMode 收起 -->
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-            <Border x:Name="Toolbar" Padding="10"
-                    Background="{ThemeResource FlyoutPresenterBackground}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1" CornerRadius="10">
+            <!-- 选区右下角的收尾按钮：触屏没有回车键，靠这两颗 -->
+            <Border x:Name="ActionBar" Background="#E6101010" CornerRadius="10" Padding="6"
+                    Visibility="Collapsed" RequestedTheme="Dark">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="ModeRect" Tag="rect" Click="Mode_Click" Padding="18,12"
-                            Background="Transparent" BorderThickness="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE7A8;" FontSize="22" />
-                            <TextBlock Text="矩形" FontSize="18" />
+                    <Button x:Name="BtnDone" Click="Done_Click" Padding="14,8" MinWidth="0"
+                            Background="#FF2B7CD3" BorderThickness="0" Foreground="White">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE73E;" FontSize="13" />
+                            <TextBlock Text="完成" FontSize="14" />
                         </StackPanel>
                     </Button>
-
-                    <Button x:Name="ModeWindow" Tag="window" Click="Mode_Click" Padding="18,12"
-                            Background="Transparent" BorderThickness="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE7F4;" FontSize="22" />
-                            <TextBlock Text="窗口" FontSize="18" />
-                        </StackPanel>
-                    </Button>
-
-                    <Button x:Name="ModeFull" Tag="full" Click="Mode_Click" Padding="18,12"
-                            Background="Transparent" BorderThickness="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE740;" FontSize="22" />
-                            <TextBlock Text="全屏" FontSize="18" />
-                        </StackPanel>
-                    </Button>
-
-                    <Rectangle Width="1" Margin="6,10" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
-
-                    <Button x:Name="ModeCancel" Click="Cancel_Click" Padding="18,12"
-                            Background="Transparent" BorderThickness="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <FontIcon Glyph="&#xE711;" FontSize="22" />
-                            <TextBlock Text="取消" FontSize="18" />
+                    <Button x:Name="BtnCancelSel" Click="CancelSel_Click" Padding="12,8" MinWidth="0"
+                            Background="Transparent" BorderThickness="0" Foreground="White">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE711;" FontSize="13" />
+                            <TextBlock Text="取消" FontSize="14" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Border>
+        </Canvas>
 
-            <Border Background="#E6101010" CornerRadius="8" Padding="20,11">
-                <TextBlock x:Name="HintText" Foreground="White" FontSize="16" />
-            </Border>
-        </StackPanel>
+        <!-- 放大镜：跟着光标，8 倍逐像素（内容在代码里按 WriteableBitmap 填） -->
+        <Border x:Name="Lens" Width="128" Height="128" CornerRadius="64"
+                BorderThickness="2" BorderBrush="#E6000000" Background="#FF101010"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                IsHitTestVisible="False" Visibility="Collapsed">
+            <Grid>
+                <Image x:Name="LensImage" Width="118" Height="118" Stretch="Fill"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <!-- 中心准星：细线 + 一个 10px 的框，指出被放大的那一颗像素 -->
+                <Rectangle Width="1" Height="34" Fill="#FF4CC2FF"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Rectangle Width="34" Height="1" Fill="#FF4CC2FF"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border Width="10" Height="10" BorderThickness="1" BorderBrush="#FF4CC2FF"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
 
-        <!-- 隐形按钮：只为了让键盘事件有地方落（Esc 取消） -->
+        <!-- 放大镜下的读数：坐标 + 取色 -->
+        <Border x:Name="LensReadout" Background="#E6101010" CornerRadius="6" Padding="8,4"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                IsHitTestVisible="False" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock x:Name="LensPoint" Foreground="White" FontSize="12" />
+                <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" x:Name="LensSwatch"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="LensHex" Foreground="White" FontSize="12" />
+            </StackPanel>
+        </Border>
+
+        <!-- 顶部工具栏：只在还没有选区时露出来（有选区就收，别挡内容） -->
+        <Border x:Name="Toolbar" VerticalAlignment="Top" HorizontalAlignment="Center"
+                Margin="0,18,0,0" Padding="8"
+                Background="{ThemeResource FlyoutPresenterBackground}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="12" RequestedTheme="Dark">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button x:Name="ModeRect" Tag="rect" Click="Mode_Click" Padding="16,10"
+                        Background="Transparent" BorderThickness="0" Foreground="White">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7A8;" FontSize="18" />
+                        <TextBlock Text="矩形" FontSize="15" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ModeWindow" Tag="window" Click="Mode_Click" Padding="16,10"
+                        Background="Transparent" BorderThickness="0" Foreground="White">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7F4;" FontSize="18" />
+                        <TextBlock Text="窗口" FontSize="15" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ModeFull" Tag="full" Click="Mode_Click" Padding="16,10"
+                        Background="Transparent" BorderThickness="0" Foreground="White">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE740;" FontSize="18" />
+                        <TextBlock Text="全屏" FontSize="15" />
+                    </StackPanel>
+                </Button>
+
+                <Rectangle Width="1" Margin="6,10" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+                <Button x:Name="ModeCancel" Click="Cancel_Click" Padding="16,10"
+                        Background="Transparent" BorderThickness="0" Foreground="White">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE711;" FontSize="18" />
+                        <TextBlock Text="取消" FontSize="15" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- 提示：挪到底部，顶部已经让给工具栏了 -->
+        <Border Background="#C6101010" CornerRadius="8" Padding="14,7"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="HintText" Foreground="White" FontSize="13" />
+        </Border>
+
+        <!-- 隐形按钮：只为了让键盘事件有地方落（Esc 取消、方向键微调） -->
         <Button x:Name="KeyCatcher" Width="0" Height="0" Opacity="0" IsTabStop="True" />
     </local:CursorGrid>
 </Window>

@@ -95,7 +95,10 @@ public sealed partial class StickerWindow : Window
 
         _oldExStyle = GetWindowLongPtr(_hwnd, GwlExStyle);
         SetWindowLongPtr(_hwnd, GwlExStyle, new IntPtr(_oldExStyle.ToInt64() | WsExNoActivate | WsExToolWindow));
-        KillSystemBorder(_hwnd);                       // 去掉系统给无边框窗画的那 1px 边（浅色底上看着就是"黑边"）
+
+        // 2026-12-06：原先只把边框颜色设成"无色"，窗口的 WS 框架还在，系统仍会画那一圈浅色边。
+        // 改走完整去框架（WS_POPUP + WM_NCCALCSIZE 归零），贴图上就真的没有白边了。
+        Core.WindowChrome.RemoveBorder(_hwnd, rounded: false, dark: true);
 
         Root.PointerPressed += Root_PointerPressed;
         Root.PointerMoved += Root_PointerMoved;
@@ -105,10 +108,21 @@ public sealed partial class StickerWindow : Window
         Root.DoubleTapped += (_, _) => CloseSticker();
         Root.RightTapped += (_, _) => CloseSticker();
 
+        // 描边只在"该出现的时候"出现（2026-12-06）：
+        // 悬停/触摸时亮着，离开熄灭；刚贴上来再自动闪一次，告诉人这儿多了张图。
+        Root.PointerEntered += (_, _) => ShowEdge(0.9);
+        Root.PointerExited += (_, _) => HideEdge();
+        Root.Tapped += (_, _) => FlashEdge();
+        Root.Loaded += (_, _) => FlashEdge();
+
         // Ctrl+0 复原到原始像素、Ctrl+1 切回不透明（2026-12-06）。缩放全靠滚轮时，
         // 放大到很糊之后想回到 1:1 得一下下滑很多次，给个一键。
         try
         {
+            // ⚠️ 不关掉这个，鼠标停在贴图上会浮出一个「Ctrl+0」的系统气泡（2026-12-06 实测，
+            //    Nick 早先的截图里那个莫名其妙的黑框就是它）。贴图本身不该有这种提示。
+            Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+
             var acc0 = new KeyboardAccelerator { Key = VirtualKey.Number0, Modifiers = VirtualKeyModifiers.Control };
             acc0.Invoked += (_, a) => { ResetToOriginal(); a.Handled = true; };
             Root.KeyboardAccelerators.Add(acc0);
@@ -372,7 +386,6 @@ public sealed partial class StickerWindow : Window
         _manActive = false;
         _manPinch = false;
         _manZone = 0;
-        HoverEdge.Visibility = Visibility.Collapsed;
         ScreenCapture.Log($"贴图：手指操作结束 → {_pxW}x{_pxH} @{AppWindow.Position.X},{AppWindow.Position.Y}");
     }
 
@@ -451,35 +464,49 @@ public sealed partial class StickerWindow : Window
         }
     }
 
-    /// <summary>悬停在边上时把那一边亮一下（WinUI 不让外部改鼠标指针样式，只能给视觉反馈）。</summary>
+    /// <summary>
+    /// 悬停在边上时把**鼠标指针**换成对应方向的双箭头（2026-12-06）。
+    ///
+    /// <para>
+    /// 原来是在那一条边上盖一块 6px 的蓝色带子。贴图本身没有边框之后那条带子太抢眼，
+    /// 而且只在鼠标场景有用 —— 换成指针形状后，提示直接长在光标上，画面干净。
+    /// </para>
+    /// </summary>
     private void ShowHover(int zone)
     {
-        if (zone == 0 || _mode != Mode.None)
+        try
         {
-            HoverEdge.Visibility = Visibility.Collapsed;
-            return;
+            if (zone == 0 || _mode != Mode.None)
+            {
+                Root.SetCursor(null);
+                return;
+            }
+
+            Root.SetCursor(zone switch
+            {
+                1 or 2 => _cursorWE,
+                3 or 4 => _cursorNS,
+                5 or 8 => _cursorNWSE,
+                6 or 7 => _cursorNESW,
+                _ => null,
+            });
         }
+        catch { }
+    }
 
-        const double t = 6;
-        HoverEdge.Width = double.NaN;
-        HoverEdge.Height = double.NaN;
-        HoverEdge.HorizontalAlignment = HorizontalAlignment.Stretch;
-        HoverEdge.VerticalAlignment = VerticalAlignment.Stretch;
-        HoverEdge.Margin = new Thickness(0);
+    private static readonly Microsoft.UI.Input.InputCursor? _cursorWE = MakeCursor(
+        Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast);
+    private static readonly Microsoft.UI.Input.InputCursor? _cursorNS = MakeCursor(
+        Microsoft.UI.Input.InputSystemCursorShape.SizeNorthSouth);
+    private static readonly Microsoft.UI.Input.InputCursor? _cursorNWSE = MakeCursor(
+        Microsoft.UI.Input.InputSystemCursorShape.SizeNorthwestSoutheast);
+    private static readonly Microsoft.UI.Input.InputCursor? _cursorNESW = MakeCursor(
+        Microsoft.UI.Input.InputSystemCursorShape.SizeNortheastSouthwest);
 
-        switch (zone)
-        {
-            case 1: HoverEdge.Width = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Left; break;
-            case 2: HoverEdge.Width = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Right; break;
-            case 3: HoverEdge.Height = t; HoverEdge.VerticalAlignment = VerticalAlignment.Top; break;
-            case 4: HoverEdge.Height = t; HoverEdge.VerticalAlignment = VerticalAlignment.Bottom; break;
-            case 5: HoverEdge.Width = t; HoverEdge.Height = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Left; HoverEdge.VerticalAlignment = VerticalAlignment.Top; break;
-            case 6: HoverEdge.Width = t; HoverEdge.Height = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Right; HoverEdge.VerticalAlignment = VerticalAlignment.Top; break;
-            case 7: HoverEdge.Width = t; HoverEdge.Height = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Left; HoverEdge.VerticalAlignment = VerticalAlignment.Bottom; break;
-            case 8: HoverEdge.Width = t; HoverEdge.Height = t; HoverEdge.HorizontalAlignment = HorizontalAlignment.Right; HoverEdge.VerticalAlignment = VerticalAlignment.Bottom; break;
-        }
-
-        HoverEdge.Visibility = Visibility.Visible;
+    private static Microsoft.UI.Input.InputCursor? MakeCursor(Microsoft.UI.Input.InputSystemCursorShape shape)
+    {
+        try { return Microsoft.UI.Input.InputSystemCursor.Create(shape); }
+        catch { return null; }
     }
 
     private void CloseSticker()
@@ -492,6 +519,41 @@ public sealed partial class StickerWindow : Window
 
     /// <summary>去掉系统给无边框窗画的那 1px 边框（DWMWA_BORDER_COLOR = 34 / DWMWA_COLOR_NONE = 0xFFFFFFFE）。
     /// 不去的话，浅色底上那一圈就是肉眼看到的"黑边"。</summary>
+    /// <summary>
+    /// 显示 / 熄灭贴图描边（2026-12-06）。描边不是常驻的：常驻白边太碍眼，
+    /// 全去掉又找不到贴图，所以只在"刚贴上来"和"鼠标/手指在图上"时出现。
+    /// </summary>
+    private void ShowEdge(double opacity)
+    {
+        try
+        {
+            FlashStory.Stop();
+            EdgeLine.Opacity = opacity;
+        }
+        catch { }
+    }
+
+    private void HideEdge()
+    {
+        try
+        {
+            FlashStory.Stop();
+            EdgeLine.Opacity = 0;
+        }
+        catch { }
+    }
+
+    /// <summary>亮一下再淡出：告诉用户"这里有一张贴图"，之后不再打扰。</summary>
+    private void FlashEdge()
+    {
+        try
+        {
+            FlashStory.Stop();
+            FlashStory.Begin();
+        }
+        catch { }
+    }
+
     internal static void KillSystemBorder(IntPtr hwnd)
     {
         try

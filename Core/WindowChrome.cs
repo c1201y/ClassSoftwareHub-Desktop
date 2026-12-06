@@ -435,6 +435,26 @@ public static class WindowChrome
         }
     }
 
+    /// <summary>
+    /// 只去掉 DWM 给窗口描的那 1px 边框，**不动窗口样式**（2026-12-06）。
+    ///
+    /// <para>
+    /// <see cref="RemoveBorder"/> 那一套会把窗口做成 WS_POPUP，缩放边、最大化、系统阴影全没了，
+    /// 只能给自绘浮窗用。普通窗口（截图编辑窗这种要能拉大、要能贴边的）只能单独关掉边框色：
+    /// 保留 WS_THICKFRAME 的全部能力，但系统不再在最外圈画那条浅色细线。
+    /// </para>
+    /// </summary>
+    public static void HideSystemBorder(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var none = unchecked((int)ColorNone);
+            _ = DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref none, sizeof(int));
+        }
+        catch { }
+    }
+
     /// <summary>恢复系统默认边框（要用的时候再说，先留着）。</summary>
     public static void RestoreBorder(IntPtr hwnd)
     {

@@ -219,14 +219,6 @@ public sealed partial class SettingsPage : Page
             _ => 0,
         };
         TopMostSwitch.IsOn = s.AlwaysOnTop;
-        GuardModeCombo.SelectedIndex = TopmostGuardModes.Normalize(s.TopmostGuardMode) switch
-        {
-            TopmostGuardModes.ZOrder => 1,
-            TopmostGuardModes.Foreground => 2,
-            TopmostGuardModes.Timer => 3,
-            _ => 0,
-        };
-        UpdateGuardModeAvailability();
         AutoStartSwitch.IsOn = s.AutoStart;
         MinimizeSwitch.IsOn = s.MinimizeOnStart;
         TraySwitch.IsOn = s.CloseToTray;
@@ -437,28 +429,6 @@ public sealed partial class SettingsPage : Page
         App.Settings.Current.AlwaysOnTop = TopMostSwitch.IsOn;
         App.Settings.Save();
         App.MainWindow?.SetAlwaysOnTop(TopMostSwitch.IsOn);
-        UpdateGuardModeAvailability();
-    }
-
-    /// <summary>
-    /// 置顶守卫档位（2026-12-06）。四档存在设置里，切换后立即生效，不用重启。
-    /// 没开「窗口始终置于最前」时这颗下拉置灰 —— 不置顶就没有层要守。
-    /// </summary>
-    private void GuardModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading) return;
-        if (GuardModeCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
-
-        App.Settings.Current.TopmostGuardMode = TopmostGuardModes.Normalize(mode);
-        App.Settings.Save();
-        TopmostGuard.Apply(App.Settings.Current.TopmostGuardMode);
-    }
-
-    private void UpdateGuardModeAvailability()
-    {
-        var on = TopMostSwitch.IsOn;
-        GuardModeCombo.IsEnabled = on;
-        GuardModeCard.Opacity = on ? 1 : 0.55;
     }
 
     private void AutoStartSwitch_Toggled(object sender, RoutedEventArgs e)

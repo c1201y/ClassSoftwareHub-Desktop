@@ -172,6 +172,23 @@
                         <ToggleSwitch x:Name="PaletteTopSwitch" OnContent="开" OffContent="关" MinWidth="0"
                                       Toggled="PaletteTopSwitch_Toggled" />
                     </controls:SettingsCard>
+
+                    <!-- 2026-12-06：Windows 会把置顶窗口挤下去（别的程序抢顶层、全屏程序、shell 重启），
+                         这里按四档监听时机把侧边栏重新拉回最前。默认「窗口层级变化时」。
+                         只管侧边栏，主窗口的置顶不归这里管。 -->
+                    <controls:SettingsCard Header="侧边栏置顶守卫"
+                                           Description="侧边栏被其他窗口压下去时自动拉回最前。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE840;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="GuardModeCombo" MinWidth="170"
+                                  SelectionChanged="GuardModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="不启用" Tag="off" />
+                            <ComboBoxItem Content="窗口层级变化时" Tag="zorder" />
+                            <ComboBoxItem Content="前台窗口变化时" Tag="foreground" />
+                            <ComboBoxItem Content="每 1000 毫秒" Tag="timer" />
+                        </ComboBox>
+                    </controls:SettingsCard>
                 </StackPanel>
 
                 <TextBlock Text="动效" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
