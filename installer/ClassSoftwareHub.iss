@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.3"
+   #define DesktopVersion "1.2.4"
 #endif
 
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
@@ -61,7 +61,7 @@ AppVerName={#AppName} dv{#DesktopVersion}
 AppPublisher=ClassSoftwareHub开发团队
 AppPublisherURL={#AppSite}
 AppSupportURL={#AppSite}
-VersionInfoVersion=1.2.3.0
+VersionInfoVersion=1.2.4.0
 VersionInfoCompany=ClassSoftwareHub开发团队
 VersionInfoDescription=ClassSoftwareHub Setup
 VersionInfoCopyright=Copyright © 2026 ClassSoftwareHub开发团队
@@ -194,6 +194,20 @@ var
   R: Integer;
 begin
   Result := '';
+
+  // 瘦包不能装进「已经装了完整包」的目录（2026-12-11）。
+  // 完整包是自包含的，目录里有 coreclr.dll；瘦包只带 179 个文件，覆盖掉 exe 与
+  // runtimeconfig 之后，目录就变成"自称依赖全局 .NET、却躺着一套自包含运行时"，
+  // 启动直接失败（apphost 弹英文的 .NET 报错）。在复制任何文件之前拦下。
+  #ifdef Slim
+  if FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll') then
+  begin
+    Result := '该位置已安装含运行时的完整版本，精简安装包不能与其装在同一目录。' + #13#10 +
+              '请改用完整安装包，或先卸载当前版本再安装精简包。';
+    Exit;
+  end;
+  #endif
+
   if not AppIsRunning() then
     Exit;
 
