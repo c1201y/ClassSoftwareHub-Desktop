@@ -263,6 +263,14 @@ public static class ProcessGuard
                 try
                 {
                     using var proc = Process.GetProcessById(m.Pid);
+                    if (!string.Equals(
+                            ProcessGuardConfig.NormalizeName(proc.ProcessName),
+                            ProcessGuardConfig.NormalizeName(rule.ProcessName),
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        r.Errors.Add($"PID {m.Pid} 已被别的进程占用，跳过结束");
+                        continue;
+                    }
                     proc.Kill();
                     r.Killed++;
                     r.KilledNames.Add($"{m.Name}（PID {m.Pid}）");
@@ -280,6 +288,7 @@ public static class ProcessGuard
     // ── 定时巡检 ─────────────────────────────────────────────
 
     private static DispatcherQueueTimer? _timer;
+    private static int _ticking;
 
     /// <summary>「日期 + 时刻 + 规则序号」记账，同一次只跑一遍（20 秒一发，同一分钟会 tick 好几次）。</summary>
     private static readonly HashSet<string> _fired = new();
@@ -296,7 +305,15 @@ public static class ProcessGuard
             _timer = dq.CreateTimer();
             _timer.Interval = TimeSpan.FromSeconds(TickSeconds);
             _timer.IsRepeating = true;
-            _timer.Tick += (_, _) => Tick();
+            _timer.Tick += (_, _) =>
+            {
+                if (System.Threading.Interlocked.Exchange(ref _ticking, 1) != 0) return;
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { Tick(); }
+                    finally { System.Threading.Interlocked.Exchange(ref _ticking, 0); }
+                });
+            };
             _timer.Start();
             Log($"定时巡检已启动（每 {TickSeconds} 秒看一次表）");
         }

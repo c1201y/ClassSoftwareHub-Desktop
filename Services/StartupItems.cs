@@ -360,6 +360,7 @@ public static class StartupItems
 
             await File.WriteAllTextAsync(manifest,
                 JsonSerializer.Serialize(new AdminTask(src.Id, name, enabled), AdminJson), ct);
+            Core.ElevationGuard.Sign(manifest);
 
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe))

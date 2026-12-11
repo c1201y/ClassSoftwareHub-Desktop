@@ -234,7 +234,8 @@ public static class DownloadService
         string? directory = null,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken ct = default,
-        DownloadRoute route = DownloadRoute.Setting)
+        DownloadRoute route = DownloadRoute.Setting,
+        string? expectedHash = null)
     {
         if (string.IsNullOrWhiteSpace(url))
             throw new ArgumentException("下载地址为空。", nameof(url));
@@ -300,6 +301,13 @@ public static class DownloadService
                 part = target + ".part";
 
                 var received = await FetchAsync(candidate, part, probe, progress, ct).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(expectedHash))
+                {
+                    var hashes = await Task.Run(() => Core.FileHash.Compute(part, ct), ct).ConfigureAwait(false);
+                    if (Core.FileHash.Match(expectedHash, hashes) is null)
+                        throw new IOException($"校验值不符：清单给的 {expectedHash} 与下到的文件不一致，丢弃这一条线路。");
+                }
 
                 File.Move(part, target, overwrite: true);
                 progress?.Report(new DownloadProgress(received, received, 0));

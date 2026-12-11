@@ -177,11 +177,21 @@ public sealed partial class ToolHostPage : Page
             var core = web.CoreWebView2;
             _core = core;
 
-            // 本地目录 → https://csh.tools/...（只允许读，不给写权限）
+            // 本地目录 → https://csh.tools/...（同源可读，跨站不可读，不给写权限）
             core.SetVirtualHostNameToFolderMapping(
                 ToolCarrier.HostName,
                 request.Folder,
-                CoreWebView2HostResourceAccessKind.Allow);
+                CoreWebView2HostResourceAccessKind.DenyCors);
+
+            // 工具页只允许待在 csh.tools 上；外链一律不在这个能读本地文件的 WebView 里打开
+            core.NavigationStarting += (_, nav) =>
+            {
+                if (!Uri.TryCreate(nav.Uri, UriKind.Absolute, out var target)) return;
+                if (target.Host.Equals(ToolCarrier.HostName, StringComparison.OrdinalIgnoreCase)
+                    && target.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)) return;
+                nav.Cancel = true;
+                AppLog.Warn("tool-host", $"已拦下工具页跳往外部：{nav.Uri}");
+            };
 
             // 页面脚本一执行就把主题写进 document，避免"先白后黑"闪一下
             await core.AddScriptToExecuteOnDocumentCreatedAsync(ThemeScript());

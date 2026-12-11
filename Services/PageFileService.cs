@@ -315,6 +315,7 @@ public static class PageFileService
         {
             await File.WriteAllTextAsync(manifest,
                 JsonSerializer.Serialize(new PageFileTask(automatic, plans.ToList(), plansChanged, osVolumeLock), Json), ct);
+            Core.ElevationGuard.Sign(manifest);
 
             AppLog.Step("pagefile", Describe(automatic, plans, plansChanged, osVolumeLock));
 

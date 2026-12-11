@@ -176,8 +176,27 @@ public static class NameRoster
         var result = new List<string>();
         try
         {
-            // 中文 txt 在老机器上常是 GBK，让 .NET 自己嗅探 BOM；嗅不出来按 UTF-8 读
-            var text = File.ReadAllText(path, Encoding.UTF8);
+            var bytes = File.ReadAllBytes(path);
+            string text;
+            try
+            {
+                text = new UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                // GB18030 的 Windows 代码页是 54936（不是 18030）。
+                // 中文名单在老机器上常存成 GBK/ANSI；这里按 GB18030 解，兼容 GBK。
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                try
+                {
+                    text = Encoding.GetEncoding(54936).GetString(bytes);
+                }
+                catch (NotSupportedException)
+                {
+                    // 运行库没带 CodePages provider：退回 UTF-8 的容错解码，至少不抛异常中断导入
+                    text = Encoding.UTF8.GetString(bytes);
+                }
+            }
             foreach (var line in text.Split('\n'))
             {
                 // 不按空格切：英文名 "John Smith" 会被切碎

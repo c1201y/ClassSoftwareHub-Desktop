@@ -2361,7 +2361,7 @@ public sealed partial class ToolSidebarWindow : Window
         {
             if (CurrentRect is { } r)
             {
-                var work = DisplayArea.Primary.WorkArea;
+                var work = AnchorInstance()?.WorkArea() ?? DisplayArea.Primary.WorkArea;
                 var tol = 8 + (AnchorInstance() is { } w
                     ? (int)Math.Round(CollapsedGapDip * w.Scale())
                     : CollapsedGapDip);
@@ -2484,7 +2484,7 @@ public sealed partial class ToolSidebarWindow : Window
         
         
         {
-            var wa = DisplayArea.Primary.WorkArea;
+            var wa = WorkArea();
             var flatEdge = _edge is "top" or "bottom";
             var along = flatEdge ? wa.Width : wa.Height;
             var mine = flatEdge ? _appWindow.Size.Width : _appWindow.Size.Height;
@@ -2644,7 +2644,7 @@ public sealed partial class ToolSidebarWindow : Window
         if (_appWindow is null) return;
         try
         {
-            var work = DisplayArea.Primary.WorkArea;
+            var work = WorkArea();
             var size = _appWindow.Size;
             var pos = _appWindow.Position;
 
@@ -2734,7 +2734,7 @@ public sealed partial class ToolSidebarWindow : Window
         if (other is null) return;
         try
         {
-            var work = DisplayArea.Primary.WorkArea;
+            var work = WorkArea();
             var free = Math.Max(0, work.Height - myHeight);
             _liveRatio = free <= 0 ? 0.5 : Math.Clamp((myY - work.Y) / (double)free, 0, 1);
 
@@ -3241,6 +3241,21 @@ public sealed partial class ToolSidebarWindow : Window
         catch { return 1.0; }
     }
 
+    /// <summary>窗口自己所在那块屏的工作区（多屏/投影时贴的应是当前屏，不是主屏）。</summary>
+    private Windows.Graphics.RectInt32 WorkArea()
+    {
+        try
+        {
+            if (_appWindow is not null)
+            {
+                var area = DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.Primary);
+                if (area is not null) return area.WorkArea;
+            }
+        }
+        catch { }
+        return DisplayArea.Primary.WorkArea;
+    }
+
     
     private SizeInt32 PlannedSize()
     {
@@ -3365,7 +3380,7 @@ public sealed partial class ToolSidebarWindow : Window
     private (double W, double H) ExpandedLimits()
     {
         var scale = Scale();
-        var work = DisplayArea.Primary.WorkArea;
+        var work = WorkArea();
         var workW = work.Width / scale - 32;          
         var workH = work.Height / scale - 32;
 
@@ -3392,7 +3407,7 @@ public sealed partial class ToolSidebarWindow : Window
         {
             if (!_expanded) return;
             var scale = Scale();
-            var work = DisplayArea.Primary.WorkArea;
+            var work = WorkArea();
 
             if (IsFlat)
             {
@@ -3531,7 +3546,7 @@ public sealed partial class ToolSidebarWindow : Window
     
     private PointInt32 EdgePosition(int width, int height)
     {
-        var work = DisplayArea.Primary.WorkArea;
+        var work = WorkArea();
 
         var edge = Edge;
         var flat = edge is "top" or "bottom";

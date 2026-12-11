@@ -578,6 +578,12 @@ public partial class App : Application
             if (!argv[i].Equals(Services.LeftoverCleaner.ApplySwitch, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (!Core.ElevationGuard.Verify(argv[i + 1], out var why))
+            {
+                Core.AppLog.Warning("elevate", $"拒绝未签名清单：{why}");
+                Environment.Exit(0);
+                return;
+            }
             Services.LeftoverCleaner.ApplyManifestElevated(argv[i + 1]);
             Environment.Exit(0);
             return;
@@ -591,6 +597,12 @@ public partial class App : Application
             if (!argv[i].Equals(Services.StartupItems.AdminSwitch, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (!Core.ElevationGuard.Verify(argv[i + 1], out var why))
+            {
+                Core.AppLog.Warning("elevate", $"拒绝未签名清单：{why}");
+                Environment.Exit(0);
+                return;
+            }
             Services.StartupItems.ApplyElevated(argv[i + 1]);
             Environment.Exit(0);
             return;
@@ -606,6 +618,12 @@ public partial class App : Application
             if (!argv[i].Equals(Services.PageFileService.AdminSwitch, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (!Core.ElevationGuard.Verify(argv[i + 1], out var why))
+            {
+                Core.AppLog.Warning("elevate", $"拒绝未签名清单：{why}");
+                Environment.Exit(0);
+                return;
+            }
             Services.PageFileService.ApplyElevated(argv[i + 1]);
             Environment.Exit(0);
             return;
@@ -620,6 +638,12 @@ public partial class App : Application
             if (!argv[i].Equals(Services.SystemRepair.AdminSwitch, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (!Core.ElevationGuard.Verify(argv[i + 1], out var why))
+            {
+                Core.AppLog.Warning("elevate", $"拒绝未签名清单：{why}");
+                Environment.Exit(0);
+                return;
+            }
             Services.SystemRepair.RunElevated(argv[i + 1]);
             Environment.Exit(0);
             return;
@@ -896,17 +920,9 @@ public partial class App : Application
         }
 
         
-        Thread.Sleep(1200);
-
-        try
-        {
-            using var probe = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName);
-            return !probe.WaitOne(0);
-        }
-        catch
-        {
-            return true;
-        }
+        // 叫醒事件 Set 成功本身就证明对方进程还活着（句柄是对方建的），
+        // 它会继续持有互斥体；这里固定白等 1.2 秒再探测没有任何意义 —— 直接退。
+        return true;
     }
 
     /// <summary>

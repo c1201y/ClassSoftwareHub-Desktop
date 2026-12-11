@@ -218,6 +218,7 @@ public static class SystemRepair
         var manifest = Path.Combine(dir, "run.json");
         await File.WriteAllTextAsync(manifest,
             JsonSerializer.Serialize(new RepairManifest(task.Id), Json), ct);
+        Core.ElevationGuard.Sign(manifest);
 
         var session = new RepairSession(task, manifest);
         AppLog.Info("repair", $"开始执行「{task.Name}」：{task.Command}");

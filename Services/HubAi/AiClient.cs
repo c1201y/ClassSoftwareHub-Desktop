@@ -50,6 +50,9 @@ public static class AiClient
     public static async Task<AiTestResult> TestAsync(AiConfig cfg, CancellationToken ct = default)
     {
         if (!cfg.IsUsable) return AiTestResult.Fail("请先填写服务地址和模型名。");
+        if (!Core.UrlGuard.IsLoopbackHttp(cfg.BaseUrl)
+            && cfg.BaseUrl.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            return AiTestResult.Fail("服务地址是公网 http，密钥会明文传输；请改用 https，或使用本机模型。");
 
         var watch = Stopwatch.StartNew();
 
@@ -118,6 +121,9 @@ public static class AiClient
         CancellationToken ct = default)
     {
         if (!cfg.IsUsable) throw new InvalidOperationException("尚未配置模型服务。");
+        if (!Core.UrlGuard.IsLoopbackHttp(cfg.BaseUrl)
+            && cfg.BaseUrl.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("服务地址是公网 http，密钥会明文传输；请改用 https，或使用本机模型。");
 
         using var request = BuildRequest(EndpointOf(cfg.BaseUrl), cfg, BuildBody(cfg, messages, tools, stream: true));
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

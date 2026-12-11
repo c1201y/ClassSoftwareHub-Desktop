@@ -708,7 +708,7 @@ public sealed partial class LogDetailWindow : Window
                 }
             }
 
-            StatusText.Text = $"已导出 {sessions.Count} 次运行的 {count} 个日志文件到：{zip}";
+            StatusText.Text = $"已导出 {sessions.Count} 次运行的 {count} 个日志文件到：{zip}。发送前请先打开看一眼，里面可能有本机路径与设备信息。";
         }
         catch (Exception ex)
         {
