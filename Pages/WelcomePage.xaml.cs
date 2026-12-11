@@ -821,6 +821,7 @@ public sealed partial class WelcomePage : Page
         {
             if (!IconColorCache.TryGetValue(url, out var task))
             {
+                if (IconColorCache.Count >= 256) IconColorCache.Clear();
                 task = LoadIconColorAsync(url);
                 IconColorCache[url] = task;
             }

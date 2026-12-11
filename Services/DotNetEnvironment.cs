@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -106,6 +107,25 @@ public static class DotNetEnvironment
 
     /// <summary>安装包放在这里，装完由系统自己落盘，这里只是中转。</summary>
     public static string TempDir => Path.Combine(Path.GetTempPath(), "ClassSoftwareHub", "dotnet");
+
+    private static string CleanInstallerName(string raw)
+    {
+        var name = Path.GetFileName((raw ?? "").Trim().Trim('"'));
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+            sb.Append(Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch);
+        return sb.ToString().Trim(' ', '.');
+    }
+
+    private static bool IsInsideTempDir(string path)
+    {
+        try
+        {
+            var root = Path.GetFullPath(TempDir) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
 
     // ───────────────────────────── 检测 ─────────────────────────────
 
@@ -306,10 +326,15 @@ public static class DotNetEnvironment
             throw new InvalidOperationException("这个组件没有可用的下载地址。");
 
         Directory.CreateDirectory(TempDir);
-        var fileName = component.InstallerName.Length > 0
+        var rawName = component.InstallerName.Length > 0
             ? component.InstallerName
             : DownloadService.ResolveFileName(component.Url, null);
+        var fileName = CleanInstallerName(rawName);
+        if (fileName.Length == 0)
+            throw new InvalidOperationException("安装包文件名无效，已拒绝安装。");
         var target = Path.Combine(TempDir, fileName);
+        if (!IsInsideTempDir(target))
+            throw new InvalidOperationException("安装包路径越界，已拒绝安装。");
 
         progress?.Report(new DotNetInstallProgress(DotNetInstallPhase.Downloading, 0, "正在下载安装包"));
 

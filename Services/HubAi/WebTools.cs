@@ -193,6 +193,9 @@ public static class WebTools
         if (uri.Scheme != "http" && uri.Scheme != "https")
             return "只支持 http / https 地址。";
 
+        if (!Core.UrlGuard.IsPublicHttp(raw, out var guardReason))
+            return $"该地址不可用：{guardReason}。只抓取公网页面，不读取本机或内网地址。";
+
         try
         {
             using var response = await Http.GetAsync(uri, ct);

@@ -102,6 +102,10 @@ public static class HtmlMarkdown
     private static readonly Regex TagRx =
         new(@"</?[a-zA-Z][a-zA-Z0-9-]*[^>]*>", RegexOptions.Compiled);
 
+    private static readonly Regex HiddenBlockRx = new(
+        @"<(?:style|script)\b[^>]*>[\s\S]*?</(?:style|script)\s*>",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex ListGapRx = new(@"^(\s*)([-*]|\d+\.)[ \t]{2,}", RegexOptions.Compiled);
 
     /// <summary>源文把序号也塞进粗体里（<c>**2. **正文</c>）：序号挪到粗体外面，和上一条对齐。</summary>
@@ -232,6 +236,7 @@ public static class HtmlMarkdown
     private static string NormalizeInline(string text)
     {
         if (text.Length == 0) return text;
+        text = HiddenBlockRx.Replace(text, "");
 
         // <code> 里的内容不参与标签剥离，先占位，最后套回行内代码
         var code = new List<string>();
@@ -347,7 +352,7 @@ public static class HtmlMarkdown
     /// <summary>单元格里不能有换行：br / 段落一律换成空格，标签剥掉。</summary>
     private static string CellText(string html)
     {
-        var text = BreakRx.Replace(html, " ");
+        var text = HiddenBlockRx.Replace(BreakRx.Replace(html, " "), "");
         text = Regex.Replace(text, @"</?(?:p|div)\b[^>]*>", " ", RegexOptions.IgnoreCase);
         text = TagRx.Replace(text, "");
         text = EntityRx.Replace(text, DecodeEntity);

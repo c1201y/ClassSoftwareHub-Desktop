@@ -196,6 +196,7 @@ public static class AutoShutdown
     private const int MaxDelaySeconds = AutoShutdownConfig.MaxDelaySeconds;
 
     private static DispatcherQueueTimer? _timer;
+    private static int _ticking;
 
     /// <summary>「日期 + 星期 + 第几个点」记账，同一次只跑一遍（20 秒一发，同一分钟会 tick 好几次）。</summary>
     private static readonly HashSet<string> _fired = new();
@@ -212,7 +213,15 @@ public static class AutoShutdown
             _timer = dq.CreateTimer();
             _timer.Interval = TimeSpan.FromSeconds(TickSeconds);
             _timer.IsRepeating = true;
-            _timer.Tick += (_, _) => Tick();
+            _timer.Tick += (_, _) =>
+            {
+                if (System.Threading.Interlocked.Exchange(ref _ticking, 1) != 0) return;
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { Tick(); }
+                    finally { System.Threading.Interlocked.Exchange(ref _ticking, 0); }
+                });
+            };
             _timer.Start();
             Log($"自动关机巡检已启动（每 {TickSeconds} 秒看一次表）");
         }

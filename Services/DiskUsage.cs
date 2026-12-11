@@ -149,11 +149,18 @@ public static class DiskUsage
             long seenBytes = 0;
             var seenFiles = 0;
             var truncated = false;
+            const int MaxEntries = 500000;
 
             while (stack.Count > 0)
             {
                 var (node, dir) = stack.Pop();
                 visited++;
+
+                if (seenFiles >= MaxEntries)
+                {
+                    truncated = true;
+                    break;
+                }
 
                 // 每 64 个目录看一次取消/进度/预算，太频繁反而拖慢
                 if ((visited & 0x3F) == 0)

@@ -2225,230 +2225,237 @@ public sealed partial class MainWindow : Window
     
     
     
-    public async void DownloadFile(string? url, string? suggestedName = null, string? directory = null)
+    public async void DownloadFile(string? url, string? suggestedName = null, string? directory = null,
+        string? expectedHash = null)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
-
-        var task = DownloadManager.Current.Start(url, suggestedName, suggestedName, directory);
-        _downloadDialogTaskId = task.Id;   
-
-        var root = (Content as FrameworkElement)?.XamlRoot;
-        if (root is null)
+        try
         {
-            _downloadDialogTaskId = null;   
-            return;
-        }
+            if (string.IsNullOrWhiteSpace(url)) return;
 
-        
-        if (_downloadDialog is { } previous)
-        {
-            try { previous.Hide(); } catch { }
-            await Task.Yield();
-        }
+            var task = DownloadManager.Current.Start(url, suggestedName, suggestedName, directory, expectedHash);
+            _downloadDialogTaskId = task.Id;   
 
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100, IsIndeterminate = true };
-        var status = new TextBlock { Text = "正在连接", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap };
-        var hint = new TextBlock
-        {
-            Text = $"保存到：{directory ?? DownloadService.SaveDir}\n单击「后台继续」后，下载任务转入后台运行。",
-            FontSize = 11.5,
-            Opacity = 0.6,
-            TextWrapping = TextWrapping.Wrap,
-        };
-        var panel = new StackPanel { Spacing = 10, MinWidth = 340 };
-        panel.Children.Add(bar);
-        panel.Children.Add(status);
-        panel.Children.Add(hint);
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = root,
-            
-            
-            
-            RequestedTheme = RootGrid.ActualTheme,
-            Title = "下载 " + task.Title,
-            Content = panel,
-            PrimaryButtonText = "后台继续",     
-            CloseButtonText = "取消下载",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        dialog.CloseButtonClick += (_, _) => DownloadManager.Current.Cancel(task.Id);
-
-        void Sync()
-        {
-            bar.IsIndeterminate = task.BarIndeterminate;
-            bar.Value = task.BarValue;
-            status.Text = task.StatusText;
-        }
-
-        void OnTaskChanged(object? _, PropertyChangedEventArgs __)
-        {
-            Sync();
-            
-            if (task.IsFinished)
+            var root = (Content as FrameworkElement)?.XamlRoot;
+            if (root is null)
             {
-                try { dialog.Hide(); } catch { }
+                _downloadDialogTaskId = null;   
+                return;
             }
-        }
 
-        task.PropertyChanged += OnTaskChanged;
-        Sync();
-
-        if (task.IsRunning)
-        {
-            _downloadDialog = dialog;
-            try { await dialog.ShowAsync(); }
-            catch { }
-            finally
+        
+            if (_downloadDialog is { } previous)
             {
-                task.PropertyChanged -= OnTaskChanged;
-                if (ReferenceEquals(_downloadDialog, dialog)) _downloadDialog = null;
+                try { previous.Hide(); } catch { }
+                await Task.Yield();
             }
-        }
-        else
-        {
-            
-            task.PropertyChanged -= OnTaskChanged;
-        }
 
-        
-        _downloadDialogTaskId = null;
-
-        
-        if (task.IsRunning) return;
-        if (task.State == DownloadState.Canceled) return;    
-
-        if (task.State == DownloadState.Failed)
-        {
-            await new ContentDialog
+            var bar = new ProgressBar { Minimum = 0, Maximum = 100, IsIndeterminate = true };
+            var status = new TextBlock { Text = "正在连接", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap };
+            var hint = new TextBlock
             {
-                        RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-                XamlRoot = root,
-                Title = "下载失败",
-                Content = new TextBlock
-                {
-                    Text = $"{task.Title}\n\n{task.Error}\n\n可在左侧「任务进行」页单击「重试」。",
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                CloseButtonText = "确定",
-            }.ShowAsync();
-            return;
-        }
-
-        
-        
-        var action = task.Action;
-
-        var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(new TextBlock
-        {
-            Text = $"{task.FileName}\n{DownloadProgress.Size(task.Bytes)}",
-            TextWrapping = TextWrapping.Wrap,
-        });
-        body.Children.Add(new TextBlock
-        {
-            Text = task.Path ?? "",
-            FontSize = 11.5,
-            Opacity = 0.6,
-            TextWrapping = TextWrapping.Wrap,
-        });
-
-        if (action == PackageAction.Install)
-            body.Children.Add(new TextBlock
-            {
-                Text = "该文件为安装包，可在此直接开始安装。",
-                FontSize = 12,
-                Opacity = 0.7,
+                Text = $"保存到：{directory ?? DownloadService.SaveDir}\n单击「后台继续」后，下载任务转入后台运行。",
+                FontSize = 11.5,
+                Opacity = 0.6,
                 TextWrapping = TextWrapping.Wrap,
-            });
-        else if (action == PackageAction.Extract)
-            body.Children.Add(new TextBlock
-            {
-                Text = "该文件为压缩包，将解压到与该文件同级的同名文件夹。",
-                FontSize = 12,
-                Opacity = 0.7,
-                TextWrapping = TextWrapping.Wrap,
-            });
-
-        
-        
-        var autoDeleteBox = new CheckBox
-        {
-            Content = "安装或解压完成后自动删除该文件",
-            IsChecked = App.Settings.Current.AutoDeletePackage,
-        };
-        body.Children.Add(autoDeleteBox);
-
-        
-        CheckBox? autoOpenBox = null;
-        if (action == PackageAction.Extract)
-        {
-            autoOpenBox = new CheckBox
-            {
-                Content = "解压完成后自动打开所在文件夹",
-                IsChecked = App.Settings.Current.AutoOpenExtractFolder,
             };
-            body.Children.Add(autoOpenBox);
-        }
+            var panel = new StackPanel { Spacing = 10, MinWidth = 340 };
+            panel.Children.Add(bar);
+            panel.Children.Add(status);
+            panel.Children.Add(hint);
 
-        var done = new ContentDialog
-        {
-                RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-            XamlRoot = root,
-            Title = "下载完成",
-            Content = body,
-            PrimaryButtonText = action switch
+            var dialog = new ContentDialog
             {
-                PackageAction.Install => "安装",
-                PackageAction.Extract => "解压",
-                _ => "立即打开",
-            },
-            SecondaryButtonText = "打开所在文件夹",
-            CloseButtonText = "完成",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+                XamlRoot = root,
+            
+            
+            
+                RequestedTheme = RootGrid.ActualTheme,
+                Title = "下载 " + task.Title,
+                Content = panel,
+                PrimaryButtonText = "后台继续",     
+                CloseButtonText = "取消下载",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            dialog.CloseButtonClick += (_, _) => DownloadManager.Current.Cancel(task.Id);
 
-        var choice = await done.ShowAsync();
+            void Sync()
+            {
+                bar.IsIndeterminate = task.BarIndeterminate;
+                bar.Value = task.BarValue;
+                status.Text = task.StatusText;
+            }
+
+            void OnTaskChanged(object? _, PropertyChangedEventArgs __)
+            {
+                Sync();
+            
+                if (task.IsFinished)
+                {
+                    try { dialog.Hide(); } catch { }
+                }
+            }
+
+            task.PropertyChanged += OnTaskChanged;
+            Sync();
+
+            if (task.IsRunning)
+            {
+                _downloadDialog = dialog;
+                try { await dialog.ShowAsync(); }
+                catch { }
+                finally
+                {
+                    task.PropertyChanged -= OnTaskChanged;
+                    if (ReferenceEquals(_downloadDialog, dialog)) _downloadDialog = null;
+                }
+            }
+            else
+            {
+            
+                task.PropertyChanged -= OnTaskChanged;
+            }
 
         
-        var autoDelete = autoDeleteBox.IsChecked == true;
-        var autoOpen = autoOpenBox?.IsChecked == true;
-        var settingsChanged = false;
+            _downloadDialogTaskId = null;
 
-        if (App.Settings.Current.AutoDeletePackage != autoDelete)
-        {
-            App.Settings.Current.AutoDeletePackage = autoDelete;
-            settingsChanged = true;
+        
+            if (task.IsRunning) return;
+            if (task.State == DownloadState.Canceled) return;    
+
+            if (task.State == DownloadState.Failed)
+            {
+                await new ContentDialog
+                {
+                            RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
+                    XamlRoot = root,
+                    Title = "下载失败",
+                    Content = new TextBlock
+                    {
+                        Text = $"{task.Title}\n\n{task.Error}\n\n可在左侧「任务进行」页单击「重试」。",
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                    CloseButtonText = "确定",
+                }.ShowAsync();
+                return;
+            }
+
+        
+        
+            var action = task.Action;
+
+            var body = new StackPanel { Spacing = 10 };
+            body.Children.Add(new TextBlock
+            {
+                Text = $"{task.FileName}\n{DownloadProgress.Size(task.Bytes)}",
+                TextWrapping = TextWrapping.Wrap,
+            });
+            body.Children.Add(new TextBlock
+            {
+                Text = task.Path ?? "",
+                FontSize = 11.5,
+                Opacity = 0.6,
+                TextWrapping = TextWrapping.Wrap,
+            });
+
+            if (action == PackageAction.Install)
+                body.Children.Add(new TextBlock
+                {
+                    Text = "该文件为安装包，可在此直接开始安装。",
+                    FontSize = 12,
+                    Opacity = 0.7,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            else if (action == PackageAction.Extract)
+                body.Children.Add(new TextBlock
+                {
+                    Text = "该文件为压缩包，将解压到与该文件同级的同名文件夹。",
+                    FontSize = 12,
+                    Opacity = 0.7,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+
+        
+        
+            var autoDeleteBox = new CheckBox
+            {
+                Content = "安装或解压完成后自动删除该文件",
+                IsChecked = App.Settings.Current.AutoDeletePackage,
+            };
+            body.Children.Add(autoDeleteBox);
+
+        
+            CheckBox? autoOpenBox = null;
+            if (action == PackageAction.Extract)
+            {
+                autoOpenBox = new CheckBox
+                {
+                    Content = "解压完成后自动打开所在文件夹",
+                    IsChecked = App.Settings.Current.AutoOpenExtractFolder,
+                };
+                body.Children.Add(autoOpenBox);
+            }
+
+            var done = new ContentDialog
+            {
+                    RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
+                XamlRoot = root,
+                Title = "下载完成",
+                Content = body,
+                PrimaryButtonText = action switch
+                {
+                    PackageAction.Install => "安装",
+                    PackageAction.Extract => "解压",
+                    _ => "立即打开",
+                },
+                SecondaryButtonText = "打开所在文件夹",
+                CloseButtonText = "完成",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+
+            var choice = await done.ShowAsync();
+
+        
+            var autoDelete = autoDeleteBox.IsChecked == true;
+            var autoOpen = autoOpenBox?.IsChecked == true;
+            var settingsChanged = false;
+
+            if (App.Settings.Current.AutoDeletePackage != autoDelete)
+            {
+                App.Settings.Current.AutoDeletePackage = autoDelete;
+                settingsChanged = true;
+            }
+            if (autoOpenBox is not null && App.Settings.Current.AutoOpenExtractFolder != autoOpen)
+            {
+                App.Settings.Current.AutoOpenExtractFolder = autoOpen;
+                settingsChanged = true;
+            }
+            if (settingsChanged) App.Settings.Save();
+
+            switch (choice)
+            {
+                case ContentDialogResult.Primary when action == PackageAction.None:
+                    OpenFile(task.Path);
+                    break;
+
+                case ContentDialogResult.Primary:
+                
+                    _ = PackageRunner.RunAsync(task);
+                
+                
+                    if (action == PackageAction.Extract) Services.Updating.UpdateFlow.GoToDownloads();
+                    break;
+
+                case ContentDialogResult.Secondary:
+                    RevealFile(task.Path);
+                    break;
+            }
         }
-        if (autoOpenBox is not null && App.Settings.Current.AutoOpenExtractFolder != autoOpen)
+        catch (Exception ex)
         {
-            App.Settings.Current.AutoOpenExtractFolder = autoOpen;
-            settingsChanged = true;
-        }
-        if (settingsChanged) App.Settings.Save();
-
-        switch (choice)
-        {
-            case ContentDialogResult.Primary when action == PackageAction.None:
-                OpenFile(task.Path);
-                break;
-
-            case ContentDialogResult.Primary:
-                
-                _ = PackageRunner.RunAsync(task);
-                
-                
-                if (action == PackageAction.Extract) Services.Updating.UpdateFlow.GoToDownloads();
-                break;
-
-            case ContentDialogResult.Secondary:
-                RevealFile(task.Path);
-                break;
+            Core.AppLog.Fail("download", ex, "下载对话框");
+            _downloadDialogTaskId = null;
         }
     }
-
-    
     private async Task ShowRuntimeMissingDialogAsync(string? fallbackUrl = null)
     {
         var root = (Content as FrameworkElement)?.XamlRoot;

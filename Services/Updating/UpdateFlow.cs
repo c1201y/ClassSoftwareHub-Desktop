@@ -896,16 +896,11 @@ public static class UpdateFlow
             }
             if (expectedMd5.Length == 0 && !wantSha)
             {
-                // 该发布什么校验值都没给：大小一致才敢直接用，否则重下
-                if (package.Size <= 0 || new FileInfo(path).Length != package.Size)
-                {
-                    AppLog.Warning("update", $"本地安装包大小不符（本地 {new FileInfo(path).Length} ≠ 期望 {package.Size}），已删除并改为重新下载 · {path}");
-                    DeleteQuiet(path);
-                    return null;
-                }
-                AppLog.Info("update", $"复用本地安装包：该发布未提供校验值，大小一致，直接采用 · {path}");
-                return new DownloadedPackage(path, md5, sha, false,
-                    "本地安装包大小一致（该发布未提供校验值）");
+                // 该发布什么校验值都没给：大小一致也不复用 —— 没有校验值的包一律重下，
+                // 重下路径（UpdateService.DownloadAndVerifyAsync）会拒绝安装，不能在这里绕过。
+                AppLog.Warning("update", $"本地安装包无校验值可比，不复用、改为重新下载 · {path}");
+                DeleteQuiet(path);
+                return null;
             }
             AppLog.Info("update", $"复用本地安装包：校验通过，省去一次下载 · {path}");
             return new DownloadedPackage(path, md5, sha, true, "本地安装包校验通过，未重新下载");

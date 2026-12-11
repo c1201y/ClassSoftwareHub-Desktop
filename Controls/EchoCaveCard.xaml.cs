@@ -206,7 +206,8 @@ public sealed partial class EchoCaveCard : UserControl
         var message = TakeNext();
         if (message is null) return;
 
-        await TypeAsync(message.Text);
+        try { await TypeAsync(message.Text); }
+        catch (Exception ex) { Core.AppLog.Warn("echo-cave", "打字失败: " + ex.Message); }
     }
 
     /// <summary>

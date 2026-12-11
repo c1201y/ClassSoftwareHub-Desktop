@@ -89,6 +89,13 @@ public static class AnnounceLanService
     private const int MaxBodyBytes = 8192;
     private const int RateLimitMs = 10_000;
 
+    /// <summary>同时处理的收件连接上限；超出的直接关掉，避免被大量半开连接拖住。</summary>
+    private static readonly SemaphoreSlim ClientGate = new(32);
+
+    /// <summary>出站请求共用一个客户端：每次 new 会积压 socket 与 TIME_WAIT。</summary>
+    private static readonly System.Net.Http.HttpClient OutHttp =
+        new() { Timeout = TimeSpan.FromSeconds(3) };
+
     private static readonly object Gate = new();
     private static readonly Dictionary<string, LanPeer> _peers = new();   // key = pairCode
     private static readonly Dictionary<string, DateTime> _peerSeen = new();
@@ -99,6 +106,10 @@ public static class AnnounceLanService
     private static CancellationTokenSource? _cts;
 
     private static DateTime _lastAccepted = DateTime.MinValue;
+
+    /// <summary>最近一次配对码校验失败的时刻：猜码也要节流，不能无限次试。</summary>
+    private static DateTime _lastRejected = DateTime.MinValue;
+    private static readonly TimeSpan RejectCooldown = TimeSpan.FromMilliseconds(500);
 
     /// <summary>最近一次给对方回单播心跳的时刻（key = 对方 IP），用于节流，见 <see cref="ReplyOnce"/>。</summary>
     private static readonly Dictionary<string, DateTime> _replyAt = new();
@@ -293,6 +304,9 @@ public static class AnnounceLanService
                     if (item.ValueKind != JsonValueKind.String) continue;
                     var candidate = item.GetString();
                     if (string.IsNullOrWhiteSpace(candidate) || candidate.Length > 45) continue;
+                    if (!IPAddress.TryParse(candidate, out var parsed)) continue;
+                    if (parsed.AddressFamily != AddressFamily.InterNetwork) continue;
+                    candidate = parsed.ToString();
                     if (ips.Contains(candidate) || ips.Count >= 12) continue;
                     ips.Add(candidate);
                     isNewIp = true;
@@ -528,7 +542,7 @@ public static class AnnounceLanService
         {
             await Task.Delay(1200, token);
 
-            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var http = OutHttp;
             var payload = "{\"health\":true}";
             using var content = new System.Net.Http.StringContent(payload, Encoding.UTF8, "application/json");
             using var resp = await http.PostAsync($"http://127.0.0.1:{ReceivePort}/announce", content);
@@ -575,7 +589,17 @@ public static class AnnounceLanService
             }
 
             AppLog.Step("announce-lan", $"收到连接 {SafeEndpoint(client)}");
-            _ = Task.Run(() => HandleClientAsync(client, token));
+            if (!ClientGate.Wait(0))
+            {
+                AppLog.Warn("announce-lan", "收件连接已满，拒绝本次连接");
+                client.Dispose();
+                continue;
+            }
+            _ = Task.Run(async () =>
+            {
+                try { await HandleClientAsync(client, token); }
+                finally { ClientGate.Release(); }
+            });
         }
     }
 
@@ -667,7 +691,7 @@ public static class AnnounceLanService
                 if (read > 0) Array.Copy(leftover, body, read);
                 while (read < length)
                 {
-                    var n = await stream.ReadAsync(body.AsMemory(read, length - read), token);
+                    var n = await stream.ReadAsync(body.AsMemory(read, length - read), headCts.Token);
                     if (n <= 0) return;
                     read += n;
                 }
@@ -712,6 +736,13 @@ public static class AnnounceLanService
         var code = root.TryGetProperty("pairCode", out var c) ? c.GetString() ?? "" : "";
         if (code != AnnounceService.MyPairCode)
         {
+            var now = DateTime.Now;
+            if (now - _lastRejected < RejectCooldown)
+            {
+                await WriteResponseAsync(stream, 429, "{\"error\":\"too_many_tries\"}");
+                return;
+            }
+            _lastRejected = now;
             AppLog.Warn("announce-lan", "局域网收件被拒：配对码不匹配");
             await WriteResponseAsync(stream, 403, "{\"error\":\"unknown_pair\"}");
             return;
@@ -833,7 +864,7 @@ public static class AnnounceLanService
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var http = OutHttp;
                 using var content = new System.Net.Http.StringContent(payload, Encoding.UTF8, "application/json");
                 using var resp = await http.PostAsync($"http://{ip}:{peer.Port}/bind", content);
                 if (resp.IsSuccessStatusCode)
@@ -905,7 +936,7 @@ public static class AnnounceLanService
 
         try
         {
-            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            var http = OutHttp;
             using var content = new System.Net.Http.StringContent(
                 JsonSerializer.Serialize(new { pairCode = code }), Encoding.UTF8, "application/json");
             using var resp = await http.PostAsync($"http://{ip}:{ReceivePort}/unbind", content);
@@ -1007,7 +1038,7 @@ public static class AnnounceLanService
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var http = OutHttp;
                 using var content = new System.Net.Http.StringContent(payload, Encoding.UTF8, "application/json");
                 using var resp = await http.PostAsync($"http://{ip}:{peer.Port}/announce", content);
 

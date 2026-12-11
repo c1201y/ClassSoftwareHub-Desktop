@@ -505,7 +505,20 @@ public sealed class DocView : UserControl
                 if (block.Source.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                     || block.Source.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    data = await Http.GetByteArrayAsync(block.Source);
+                    using var resp = await Http.GetAsync(block.Source,
+                        HttpCompletionOption.ResponseHeadersRead);
+                    if (!resp.IsSuccessStatusCode) return null;
+                    if (resp.Content.Headers.ContentLength is { } len && len > 8L * 1024 * 1024) return null;
+                    using var raw = await resp.Content.ReadAsStreamAsync();
+                    using var ms = new MemoryStream();
+                    var buf = new byte[1 << 16];
+                    int got;
+                    while ((got = await raw.ReadAsync(buf, 0, buf.Length)) > 0)
+                    {
+                        if (ms.Length + got > 8L * 1024 * 1024) return null;
+                        ms.Write(buf, 0, got);
+                    }
+                    data = ms.ToArray();
                 }
                 else if (File.Exists(block.Source))
                 {

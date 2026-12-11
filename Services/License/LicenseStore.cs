@@ -211,26 +211,33 @@ public static class LicenseStore
 
     private static LicenseTicket? ReadRaw()
     {
+        string text;
         try
         {
             if (!File.Exists(Path)) return null;
-
-            var text = File.ReadAllText(Path);
-            if (string.IsNullOrWhiteSpace(text)) return null;
-
-            var ticket = JsonSerializer.Deserialize<LicenseTicket>(text);
-
-            // 字段缺失的旧文件当成没有
-            if (ticket is null || string.IsNullOrWhiteSpace(ticket.Token)) return null;
-
-            return ticket;
+            text = File.ReadAllText(Path);
         }
         catch (Exception ex)
         {
-            // 文件坏了不该让整个功能不可用，删掉重来
             AppLog.Exception("license", ex, "读取授权令牌");
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        LicenseTicket? ticket;
+        try
+        {
+            ticket = JsonSerializer.Deserialize<LicenseTicket>(text);
+        }
+        catch (JsonException ex)
+        {
+            AppLog.Exception("license", ex, "解析授权令牌，格式损坏");
             try { File.Delete(Path); } catch { }
             return null;
         }
+
+        if (ticket is null || string.IsNullOrWhiteSpace(ticket.Token)) return null;
+        return ticket;
     }
 }

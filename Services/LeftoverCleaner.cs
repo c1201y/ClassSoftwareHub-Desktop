@@ -618,6 +618,7 @@ public static class LeftoverCleaner
 
             await File.WriteAllTextAsync(manifest,
                 JsonSerializer.Serialize(payload, ManifestJson), ct);
+            Core.ElevationGuard.Sign(manifest);
 
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe))

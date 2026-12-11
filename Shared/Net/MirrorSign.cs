@@ -420,10 +420,7 @@ public static class MirrorSign
             var value = url.GetString();
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            return Uri.TryCreate(value, UriKind.Absolute, out var parsed)
-                   && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps)
-                ? value
-                : null;
+            return Core.UrlGuard.IsPublicHttp(value, out _) ? value : null;
         }
         catch
         {

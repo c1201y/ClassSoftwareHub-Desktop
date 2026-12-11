@@ -257,7 +257,7 @@ public sealed partial class DiskMapPage : Page
             var skipped = scanned.SkippedDirectories > 0
                 ? $"，{scanned.SkippedDirectories} 个目录无权限已跳过"
                 : "";
-            var cut = scanned.Truncated ? "，已按时间上限停止统计" : "";
+            var cut = scanned.Truncated ? "，已达时间或数量上限，结果为部分目录" : "";
 
             StatusText.Text =
                 $"{DiskUsage.FormatBytes(scanned.TotalBytes)}　·　{scanned.FileCount:N0} 个文件" +

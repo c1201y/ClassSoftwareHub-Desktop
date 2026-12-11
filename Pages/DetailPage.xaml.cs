@@ -529,6 +529,7 @@ public sealed partial class DetailPage : Page
         try
         {
             var path = Services.EmbeddedAssets.ExtractToCache("StoreLogo.png", "store-logo.png");
+            if (string.IsNullOrEmpty(path)) return null;
             return new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
         }
         catch (Exception ex)
@@ -601,7 +602,7 @@ public sealed partial class DetailPage : Page
         var folder = await PickFolderAsync();
         if (string.IsNullOrEmpty(folder)) return;
 
-        App.MainWindow?.DownloadFile(url, DownloadNameFor(_menuRow), folder);
+        App.MainWindow?.DownloadFile(url, DownloadNameFor(_menuRow), folder, _menuRow?.Hash);
     }
 
     private void OpenDownloadFolder_Click(object sender, RoutedEventArgs e)
@@ -650,7 +651,7 @@ public sealed partial class DetailPage : Page
         }
 
         if (item.Kind == DownloadKind.File)
-            App.MainWindow?.DownloadFile(url, DownloadNameFor(source is null ? null : item));
+            App.MainWindow?.DownloadFile(url, DownloadNameFor(source is null ? null : item), expectedHash: item.Hash);
         else
             App.MainWindow?.ShowWebSheet(url, item.Kind == DownloadKind.Netdisk ? "网盘分享" : "官网下载");
     }

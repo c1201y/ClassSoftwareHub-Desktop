@@ -69,13 +69,15 @@ public enum DownloadState
 public sealed class DownloadTask : INotifyPropertyChanged
 {
     public DownloadTask(string url, string? suggestedName, string? title,
-        DownloadKind kind = DownloadKind.File, string note = "", string? directory = null)
+        DownloadKind kind = DownloadKind.File, string note = "", string? directory = null,
+        string? expectedHash = null)
     {
         Url = url;
         SuggestedName = suggestedName;
         Kind = kind;
         Note = note;
         Dir = directory;              // 空 = 走 DownloadService.SaveDir（用户设的默认目录 / 系统下载）
+        ExpectedHash = expectedHash;
         Title = string.IsNullOrWhiteSpace(title)
             ? DownloadService.ResolveFileName(url, suggestedName)
             : title!.Trim();
@@ -91,6 +93,9 @@ public sealed class DownloadTask : INotifyPropertyChanged
 
     /// <summary>列表/弹窗标题（软件名，不是落盘文件名）。</summary>
     public string Title { get; }
+
+    /// <summary>清单给出的校验值：下载落盘后按它比对，不符就丢弃这一条候选。</summary>
+    public string? ExpectedHash { get; }
 
     /// <summary>普通文件 / 更新包（见 <see cref="DownloadKind"/>）。</summary>
     public DownloadKind Kind { get; }
@@ -499,9 +504,10 @@ public sealed class DownloadManager
     /// ⚠️ **必须在 UI 线程调用**：内部用 <see cref="Progress{T}"/> 捕获当前的同步上下文，
     /// 好在 UI 线程上更新 <see cref="Tasks"/>（ObservableCollection 不能跨线程改）。
     /// </summary>
-    public DownloadTask Start(string url, string? suggestedName = null, string? title = null, string? directory = null)
+    public DownloadTask Start(string url, string? suggestedName = null, string? title = null,
+        string? directory = null, string? expectedHash = null)
     {
-        var task = new DownloadTask(url, suggestedName, title, directory: directory);
+        var task = new DownloadTask(url, suggestedName, title, directory: directory, expectedHash: expectedHash);
         Tasks.Insert(0, task);        // 新任务排最前，用户一眼看到刚点的那个
         Changed?.Invoke();
         _ = RunAsync(task);
@@ -529,7 +535,7 @@ public sealed class DownloadManager
         // 「Parameter 'url'」并把失败文案覆盖成「下载失败」。重来请回 AppData 管理页重新勾选。
         if (task.IsCleanup) return;
         Remove(id);
-        Start(task.Url, task.SuggestedName, task.Title, task.Dir);
+        Start(task.Url, task.SuggestedName, task.Title, task.Dir, task.ExpectedHash);
     }
 
     // ── 外部托管任务（更新包）────────────────────────────────────────
@@ -645,7 +651,8 @@ public sealed class DownloadManager
         try
         {
             var file = await DownloadService.DownloadAsync(
-                task.Url, task.SuggestedName, task.Dir, progress, task.Cancellation.Token);
+                task.Url, task.SuggestedName, task.Dir, progress, task.Cancellation.Token,
+                expectedHash: task.ExpectedHash);
 
             task.FileName = file.FileName;
             task.Path = file.Path;

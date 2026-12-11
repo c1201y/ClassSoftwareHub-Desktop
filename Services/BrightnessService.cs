@@ -307,10 +307,18 @@ public static class BrightnessService
             });
             if (p is null) return null;
 
-            // 中文字节会被按非 UTF8 读成乱码，无所谓 —— 我们只要里面的 0x 十六进制
-            var text = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            p.WaitForExit(4000);
-            return p.HasExited && p.ExitCode == 0 ? text : null;
+            // 先异步开读，避免同步 ReadToEnd 卡住时 WaitForExit 那 4 秒永远轮不到执行。
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            var errTask = p.StandardError.ReadToEndAsync();
+            var exited = p.WaitForExit(4000);
+            if (!exited)
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return null;
+            }
+
+            var text = outTask.GetAwaiter().GetResult() + errTask.GetAwaiter().GetResult();
+            return p.ExitCode == 0 ? text : null;
         }
         catch
         {

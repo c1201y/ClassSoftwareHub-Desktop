@@ -21,6 +21,7 @@ public sealed class QrFileShareServer : IDisposable
     private readonly string? _link;
     private readonly string _token;
     private readonly string _fileName;
+    private readonly SemaphoreSlim _clientGate = new(16);
 
     private QrFileShareServer(TcpListener listener, string address, string? filePath, string? text, string? link,
         string token, string fileName, TimeSpan? lifetime)
@@ -74,7 +75,16 @@ public sealed class QrFileShareServer : IDisposable
             while (!token.IsCancellationRequested)
             {
                 var client = await _listener.AcceptTcpClientAsync(token);
-                _ = HandleClientAsync(client, token);
+                if (!_clientGate.Wait(0))
+                {
+                    client.Dispose();
+                    continue;
+                }
+                _ = Task.Run(async () =>
+                {
+                    try { await HandleClientAsync(client, token); }
+                    finally { _clientGate.Release(); }
+                });
             }
         }
         catch (OperationCanceledException) { }
@@ -90,12 +100,16 @@ public sealed class QrFileShareServer : IDisposable
         try
         {
             using (client)
+            using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
+                // 超时只管到「读完请求头」——防的是只发半截头就挂着的连接。
+                // 真正传文件可能要好几十秒，不能一起掐掉（用外层 token，服务关闭才停）。
+                readCts.CancelAfter(TimeSpan.FromSeconds(10));
                 client.NoDelay = true;
                 using var stream = client.GetStream();
                 using var reader = new StreamReader(stream, Encoding.ASCII, false, 2048, leaveOpen: true);
 
-                var requestLine = await reader.ReadLineAsync(token);
+                var requestLine = await reader.ReadLineAsync(readCts.Token);
                 if (string.IsNullOrEmpty(requestLine)) return;
 
                 var parts = requestLine.Split(' ');
@@ -106,7 +120,7 @@ public sealed class QrFileShareServer : IDisposable
 
                 for (var i = 0; i < 40; i++)
                 {
-                    var line = await reader.ReadLineAsync(token);
+                    var line = await reader.ReadLineAsync(readCts.Token);
                     if (string.IsNullOrEmpty(line)) break;
                 }
 

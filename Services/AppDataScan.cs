@@ -339,7 +339,14 @@ public static class AppDataScan
 
             var segs = rel.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
             if (segs.Any(s => s is "." or "..")) return false;              // ③ 轨迹里不许有跳转
-            if (IsReparsePoint(full)) return false;                         // ③ 联接点
+
+            // 逐级检查：中间任一级被换成联接点，删进去就会落到白名单之外。
+            var probe = rootFull.TrimEnd(Path.DirectorySeparatorChar);
+            foreach (var seg in segs)
+            {
+                probe = Path.Combine(probe, seg);
+                if (IsReparsePoint(probe)) return false;
+            }
 
             var rule = RulesFor(zone).FirstOrDefault(r => Matches(r.Pattern, segs));   // ④ 白名单
             if (rule is null) return false;

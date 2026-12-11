@@ -359,7 +359,7 @@ public sealed partial class ShellPage : UserControl
 
         if (type == typeof(ToolsPage))
         {
-            return parameter as string switch
+            return (parameter as string) switch
             {
                 "utility" => "tools-utility",
                 "system" => "tools-system",
