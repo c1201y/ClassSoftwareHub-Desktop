@@ -1,7 +1,7 @@
 [
   {
-    "id": "2026-12-12-new-version",
-    "level": "success",
+    "id": "newversionforuser",
+    "level": "info",
     "title": "新版本已发布",
     "body": "我们已发布 Dv 1.2.4 解决了部分已知问题，添加了更多使用功能，欢迎前往更新下载"
   }
