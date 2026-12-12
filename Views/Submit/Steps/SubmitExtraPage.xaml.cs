@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -18,6 +19,8 @@ namespace ClassSoftwareHub.Desktop.Views.Submit.Steps;
 public sealed partial class SubmitExtraPage : Page
 {
     private readonly SubmitDraft? _draft;
+    private bool _previewBusy;
+    private CancellationTokenSource? _previewCts;
 
     private SubmitDraft? Draft => _draft;
 
@@ -37,6 +40,13 @@ public sealed partial class SubmitExtraPage : Page
     private async void PreviewUpload_Click(object sender, RoutedEventArgs e)
     {
         if (_draft is null) return;
+
+        // 上传中这颗按钮是「取消」：当前这张立即断，剩下几张不再继续
+        if (_previewBusy)
+        {
+            try { _previewCts?.Cancel(); } catch { }
+            return;
+        }
 
         var files = await PickPreviewFilesAsync();
         if (files.Count == 0) return;
@@ -63,23 +73,39 @@ public sealed partial class SubmitExtraPage : Page
         }
         if (paths.Count == 0) return;
 
-        PreviewUploadButton.IsEnabled = false;
+        _previewBusy = true;
+        _previewCts = new CancellationTokenSource();
+        PreviewUploadButton.IsEnabled = true;
+        PreviewUploadButton.Content = "取消上传";
         PreviewBar.Visibility = Visibility.Visible;
         PreviewBar.Value = 0;
+        PreviewBar.IsIndeterminate = true;
         PreviewHint.Visibility = Visibility.Visible;
-        PreviewHint.Text = "正在上传…";
+        PreviewHint.Text = "正在准备上传…";
+
+        var queue = DispatcherQueue.GetForCurrentThread();
 
         try
         {
             foreach (var path in paths)
             {
+                if (_previewCts.IsCancellationRequested) break;
+
+                var meter = new UploadFeedback.Meter();
                 var progress = new Progress<UploadProgress>(p =>
                 {
                     PreviewBar.Value = p.Fraction;
-                    PreviewHint.Text = $"正在上传 {Path.GetFileName(path)}：{p.Fraction * 100:0}%";
+                    PreviewBar.IsIndeterminate = false;
+                    PreviewHint.Text = $"{Path.GetFileName(path)}：{meter.Format(p)}";
                 });
 
-                var result = await OssUpload.UploadAsync(path, OssPurpose.Preview, progress);
+                var result = await OssUpload.UploadAsync(path, OssPurpose.Preview, progress,
+                    _previewCts.Token,
+                    (text, indeterminate) => queue.TryEnqueue(() =>
+                    {
+                        PreviewHint.Text = $"{Path.GetFileName(path)}：{text}";
+                        PreviewBar.IsIndeterminate = indeterminate;
+                    }));
                 if (!_draft.Previews.Contains(result.Url)) _draft.Previews.Add(result.Url);
 
                 PreviewHint.Text = result.OrphanMinutes > 0
@@ -87,6 +113,9 @@ public sealed partial class SubmitExtraPage : Page
                     : $"已上传 {_draft.Previews.Count} 张。";
                 RefreshPreviewList();
             }
+
+            if (_previewCts.IsCancellationRequested)
+                ShowHint("已取消上传，未传完的预览图可以重新选择再传。", error: false);
         }
         catch (OssUploadException ex)
         {
@@ -106,7 +135,11 @@ public sealed partial class SubmitExtraPage : Page
         }
         finally
         {
+            _previewBusy = false;
+            _previewCts.Dispose();
+            _previewCts = null;
             PreviewBar.Visibility = Visibility.Collapsed;
+            PreviewBar.IsIndeterminate = false;
             PreviewUploadButton.IsEnabled = true;
             PreviewUploadButton.Content = _draft.Previews.Count >= SubmitDraft.MaxPreviews ? "已满 5 张" : "上传预览图";
         }

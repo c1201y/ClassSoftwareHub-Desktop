@@ -130,7 +130,8 @@ public static class OssUpload
         string filePath,
         OssPurpose purpose,
         IProgress<UploadProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string, bool>? stage = null)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
@@ -167,6 +168,7 @@ public static class OssUpload
             SignedTarget target;
             try
             {
+                stage?.Invoke($"正在获取上传地址（{HostOf(baseUrl)}）…", true);
                 target = await SignAsync(baseUrl, info.Name, info.Length, contentType, purpose, ct).ConfigureAwait(false);
             }
             catch (OssUploadException ex) when (ex.Code == OssUploadErrorCode.Unreachable)
@@ -178,6 +180,7 @@ public static class OssUpload
             }
 
             Core.AppLog.Step("upload", $"预签名已获取｜入口={baseUrl}｜对象键={target.Key}");
+            stage?.Invoke($"已获取上传地址，正在传输（{HostOf(baseUrl)}）…", false);
             await PutAsync(target, filePath, info.Length, progress, ct).ConfigureAwait(false);
             // 传完了才把入口记下来：签发成功但传输失败，说明这个入口未必好用
             SubmitEndpoint.Remember(baseUrl);
@@ -197,6 +200,12 @@ public static class OssUpload
         var none = lastUnreachable ?? new OssUploadException(OssUploadErrorCode.Unreachable, "没有可用的提交入口");
         Core.AppLog.Fail("upload", none, $"上传失败｜文件={info.Name}｜原因=全部上传入口不可用");
         throw none;
+    }
+
+    private static string HostOf(string baseUrl)
+    {
+        try { return new Uri(baseUrl).Host; }
+        catch { return baseUrl; }
     }
 
     /// <summary>向单个入口要一条预签名地址；连不上、超时、或拿到别的东西（比如回源没生效时的 nginx HTML 页）都算它不可用。</summary>
