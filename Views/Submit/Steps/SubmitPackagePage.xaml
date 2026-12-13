@@ -77,13 +77,15 @@
                                             <TextBox Header="下载直链 *" PlaceholderText="https://…/setup.exe"
                                                      Text="{x:Bind Url, Mode=TwoWay}"
                                                      IsReadOnly="{x:Bind IsUrlLocked, Mode=OneWay}" />
-                                            <Button Grid.Column="1" Content="上传" MinWidth="90"
+                                            <Button Grid.Column="1" Content="{x:Bind UploadButtonText, Mode=OneWay}"
+                                                    MinWidth="90"
                                                     VerticalAlignment="Bottom" Click="Upload_Click"
                                                     Tag="{x:Bind}" />
                                         </Grid>
 
                                         <ProgressBar Height="4" Maximum="1"
                                                      Value="{x:Bind UploadProgress, Mode=OneWay}"
+                                                     IsIndeterminate="{x:Bind BarIndeterminate, Mode=OneWay}"
                                                      Visibility="{x:Bind UploadVisibility, Mode=OneWay}" />
                                         <TextBlock Text="{x:Bind UploadHint, Mode=OneWay}" FontSize="12"
                                                    Opacity="0.6" TextWrapping="Wrap"

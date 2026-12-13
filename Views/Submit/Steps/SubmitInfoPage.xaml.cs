@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -232,18 +233,26 @@ public sealed partial class SubmitInfoPage : Page, ISubmitStep
         IconUploadButton.IsEnabled = false;
         IconBar.Value = 0;
         IconBar.Visibility = Visibility.Visible;
+        IconBar.IsIndeterminate = true;
         IconHint.Visibility = Visibility.Visible;
-        IconHint.Text = "正在上传…";
+        IconHint.Text = "正在准备上传…";
 
         try
         {
+            var queue = DispatcherQueue.GetForCurrentThread();
             var progress = new Progress<UploadProgress>(p =>
             {
                 IconBar.Value = p.Fraction;
+                IconBar.IsIndeterminate = false;
                 IconHint.Text = $"正在上传 {HumanSize(p.Sent)} / {HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
             });
 
-            var result = await OssUpload.UploadAsync(path, OssPurpose.Icon, progress);
+            var result = await OssUpload.UploadAsync(path, OssPurpose.Icon, progress,
+                stage: (text, indeterminate) => queue.TryEnqueue(() =>
+                {
+                    IconHint.Text = text;
+                    IconBar.IsIndeterminate = indeterminate;
+                }));
 
             _draft.Icon = result.Url;
             IconBox.Text = result.Url;
@@ -272,6 +281,7 @@ public sealed partial class SubmitInfoPage : Page, ISubmitStep
         finally
         {
             IconBar.Visibility = Visibility.Collapsed;
+            IconBar.IsIndeterminate = false;
             IconUploadButton.IsEnabled = true;
         }
     }

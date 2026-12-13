@@ -376,20 +376,33 @@ public sealed partial class SubmitPage : Page
         if (bar is not null)
         {
             bar.Value = 0;
+            bar.IsIndeterminate = true;
             bar.Visibility = Visibility.Visible;
         }
         hint.Visibility = Visibility.Visible;
-        hint.Text = "正在上传…";
+        hint.Text = "正在准备上传…";
+
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var meter = new Views.Submit.UploadFeedback.Meter();
 
         try
         {
             var progress = new Progress<Services.UploadProgress>(p =>
             {
-                if (bar is not null) bar.Value = p.Fraction;
-                hint.Text = $"正在上传 {HumanSize(p.Sent)} / {HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
+                if (bar is not null)
+                {
+                    bar.Value = p.Fraction;
+                    bar.IsIndeterminate = false;
+                }
+                hint.Text = meter.Format(p);
             });
 
-            var result = await Services.OssUpload.UploadAsync(filePath, purpose, progress);
+            var result = await Services.OssUpload.UploadAsync(filePath, purpose, progress,
+                stage: (text, indeterminate) => queue.TryEnqueue(() =>
+                {
+                    if (bar is not null) bar.IsIndeterminate = indeterminate;
+                    hint.Text = text;
+                }));
             onDone(result.Url);
             hint.Text = result.OrphanMinutes > 0
                 ? $"已上传，请在 {result.OrphanMinutes} 分钟内完成提交，否则会被自动清理。"
@@ -405,7 +418,11 @@ public sealed partial class SubmitPage : Page
         }
         finally
         {
-            if (bar is not null) bar.Visibility = Visibility.Collapsed;
+            if (bar is not null)
+            {
+                bar.Visibility = Visibility.Collapsed;
+                bar.IsIndeterminate = false;
+            }
             button.IsEnabled = true;
         }
     }

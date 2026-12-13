@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage;
@@ -139,7 +140,13 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
     {
         if (Draft is null) return;
         if ((sender as FrameworkElement)?.Tag is not DownloadDraft item) return;
-        if (item.Uploading) return;
+
+        // 上传中这颗按钮是「取消」：直接取消当前上传，卡片回到可重新选择文件的状态
+        if (item.Uploading)
+        {
+            try { item.UploadCts?.Cancel(); } catch { /* 已结束 / 已释放就当无事发生 */ }
+            return;
+        }
 
         var picked = await PickFileAsync("选择要上传到本站的文件", new[] { "*" });
         if (picked is null) return;
@@ -149,23 +156,39 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
 
     private static async Task UploadToSiteAsync(string filePath, DownloadDraft item)
     {
+        item.UploadCts = new CancellationTokenSource();
         item.Uploading = true;
         item.UploadProgress = 0;
-        item.UploadHint = "正在上传…";
+        item.BarIndeterminate = true;
+        item.UploadHint = "正在准备上传…";
+
+        // 阶段回调从异步流程里回来（OssUpload 内部 ConfigureAwait(false)），改控件前先回 UI 线程
+        var queue = DispatcherQueue.GetForCurrentThread();
+        var meter = new UploadFeedback.Meter();
+        long totalBytes = 0;
 
         try
         {
             var progress = new Progress<UploadProgress>(p =>
             {
+                totalBytes = p.Total;
                 item.UploadProgress = p.Fraction;
-                item.UploadHint = $"正在上传 {HumanSize(p.Sent)} / {HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
+                item.BarIndeterminate = false;
+                item.UploadHint = meter.Format(p);
             });
 
-            var result = await OssUpload.UploadAsync(filePath, OssPurpose.File, progress);
+            var result = await OssUpload.UploadAsync(filePath, OssPurpose.File, progress,
+                item.UploadCts.Token,
+                (text, indeterminate) => queue.TryEnqueue(() =>
+                {
+                    item.UploadHint = text;
+                    item.BarIndeterminate = indeterminate;
+                }));
 
             item.Url = result.Url;
             // ⛔ 必须显式标「文件直链」：oss:// 键推断不出类型，停在自动识别会被当成网页跳转
             item.Kind = "file";
+            if (string.IsNullOrWhiteSpace(item.Size) && totalBytes > 0) item.Size = HumanSize(totalBytes);
             item.UploadHint = result.OrphanMinutes > 0
                 ? $"已上传，请在 {result.OrphanMinutes} 分钟内完成提交，否则会被自动清理。"
                 : "已上传。";
@@ -190,6 +213,9 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
         finally
         {
             item.Uploading = false;
+            item.BarIndeterminate = false;
+            item.UploadCts.Dispose();
+            item.UploadCts = null;
         }
     }
 

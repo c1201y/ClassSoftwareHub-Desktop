@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
 
@@ -29,6 +30,7 @@ public sealed class DownloadDraft : INotifyPropertyChanged
     private string _kind = "";
     private int _number;
     private bool _uploading;
+    private bool _barIndeterminate;
     private double _uploadProgress;
     private string _uploadHint = "";
 
@@ -71,9 +73,22 @@ public sealed class DownloadDraft : INotifyPropertyChanged
         get => _uploading;
         set
         {
-            if (Set(ref _uploading, value)) OnPropertyChanged(nameof(UploadVisibility));
+            if (Set(ref _uploading, value))
+            {
+                OnPropertyChanged(nameof(UploadVisibility));
+                OnPropertyChanged(nameof(UploadButtonText));
+            }
         }
     }
+
+    /// <summary>签名阶段用不确定进度条，真正开始传字节再切回确定值。</summary>
+    public bool BarIndeterminate { get => _barIndeterminate; set => Set(ref _barIndeterminate, value); }
+
+    /// <summary>卡片上那颗按钮：空闲时是「上传」，上传中变成「取消」。</summary>
+    public string UploadButtonText => Uploading ? "取消" : "上传";
+
+    /// <summary>本次上传的取消令牌；空闲时为 null，不上草稿。</summary>
+    internal CancellationTokenSource? UploadCts;
 
     /// <summary>上传进度条与状态行的显隐（DataTemplate 不能挂转换器，直接给 Visibility）。</summary>
     public Microsoft.UI.Xaml.Visibility UploadVisibility
