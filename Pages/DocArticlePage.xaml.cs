@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services.Docs;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -225,7 +226,7 @@ public sealed partial class DocArticlePage : Page
         button.Click += (_, _) =>
         {
             if (!string.Equals(article.Id, _id, StringComparison.Ordinal))
-                Frame.Navigate(typeof(DocArticlePage), article.Id);
+                Frame.Navigate(typeof(DocArticlePage), article.Id, NavTransitions.Enter(Frame, typeof(DocArticlePage)));
         };
 
         return button;

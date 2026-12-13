@@ -27,10 +27,10 @@
 
 
 
-    <Version>1.2.4</Version>
-    <AssemblyVersion>1.2.4.0</AssemblyVersion>
-    <FileVersion>1.2.4.0</FileVersion>
-    <InformationalVersion>1.2.4</InformationalVersion>
+    <Version>1.2.5-insider1.0</Version>
+    <AssemblyVersion>1.2.5.0</AssemblyVersion>
+    <FileVersion>1.2.5.0</FileVersion>
+    <InformationalVersion>1.2.5-insider1.0</InformationalVersion>
     
 
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -61,6 +61,18 @@
     <None Remove="tools\**" />
     <Content Remove="tools\**" />
     <EmbeddedResource Remove="tools\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      启动壳是独立项目（net48 + WinForms），不能让其源码混进主项目的默认 glob ——
+      混进来会报「System.Windows 里没有 Forms」，并连带把 XAML 编译搞崩。
+      壳的产物由 installer 的 [Files] 单独装进去。
+    -->
+    <Compile Remove="Bootstrapper\**" />
+    <None Remove="Bootstrapper\**" />
+    <Content Remove="Bootstrapper\**" />
+    <Page Remove="Bootstrapper\**" />
   </ItemGroup>
 
   <ItemGroup>

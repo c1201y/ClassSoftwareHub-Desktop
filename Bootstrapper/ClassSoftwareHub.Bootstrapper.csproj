@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    启动壳（表2-5，2026-12-13）。
+
+    职责只有一件事：在主程序之前查一遍运行库齐不齐，缺了就用中文说清楚 + 给下载页，
+    齐全就把主程序拉起来、自己退出。
+
+    ⛔ 目标框架必须是 net48：Win10 1809 / Win11 系统自带 .NET Framework 4.8，
+      壳本身零运行时依赖。若壳自己也要 .NET，那「缺运行时」时连壳都起不来 —— 白做。
+    ⛔ 不要改成 net10 + AOT：本机没有 VC++ 工具链，AOT 链接会失败（2026-12-13 实测。
+      vswhere 查不到 VC.Tools.x86.x64）。
+    ⛔ 检测逻辑不在这里重写，链接 Shared 里的同一份源码，否则两处口径必然漂移。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ClassSoftwareHub.Boot</AssemblyName>
+    <RootNamespace>ClassSoftwareHub.Bootstrapper</RootNamespace>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <OutputPath>..\dist\boot\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <Product>ClassSoftwareHub 启动器</Product>
+    <AssemblyTitle>ClassSoftwareHub 启动器</AssemblyTitle>
+    <Version>1.0.0</Version>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Updating\RuntimeProbe.cs" Link="RuntimeProbe.cs" />
+    <!-- 回滚逻辑与桌面版共用同一份：找缓存包、校验 md5、写"该版本跑不起来"的记录 -->
+    <Compile Include="..\Shared\Updating\RollbackCache.cs" Link="RollbackCache.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SDK 风格项目打 net48 需要面向 .NET Framework 的参考程序集；没装 targeting pack 时靠这个包补上 -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

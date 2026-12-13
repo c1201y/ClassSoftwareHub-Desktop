@@ -106,8 +106,23 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock x:Name="PairCodeText" Text="000000" FontSize="32" FontWeight="SemiBold"
-                                       FontFamily="Bahnschrift" CharacterSpacing="120" IsTextSelectionEnabled="True" />
+                            <!-- 配对码默认遮盖（表2-1）：教室里屏幕常亮，明文码挂在那是「不小心的泄露」。
+                                 「显示」按钮贴在码右侧，点一下才明文，再点收回。 -->
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock x:Name="PairCodeText" Text="******" FontSize="32" FontWeight="SemiBold"
+                                           FontFamily="Bahnschrift" CharacterSpacing="120"
+                                           IsTextSelectionEnabled="False" VerticalAlignment="Center" />
+
+                                <Button x:Name="RevealCodeButton" Grid.Column="1" Content="显示"
+                                        Click="RevealCode_Click" FontSize="12" Padding="12,4,12,4"
+                                        VerticalAlignment="Center" HorizontalAlignment="Left"
+                                        ToolTipService.ToolTip="显示本机配对码" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -175,6 +190,11 @@
                                        Text="还没有电脑保存过本机配对码。" />
                         </StackPanel>
                     </Border>
+
+                    <controls:SettingsCard Header="喊话记录"
+                                           Description="记录收到过的喊话，最多保留 200 条。">
+                        <Button Content="查看" Click="ShowHistory_Click" />
+                    </controls:SettingsCard>
 
                     <controls:SettingsCard Header="消息检查间隔" Description="只影响服务器通道。">
                         <ComboBox x:Name="IntervalCombo" MinWidth="126" SelectionChanged="Interval_Changed">

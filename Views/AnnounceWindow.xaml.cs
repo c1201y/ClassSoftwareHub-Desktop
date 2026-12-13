@@ -48,9 +48,18 @@ public sealed partial class AnnounceWindow : Window
     private readonly bool _speak;
     private bool _exiting;
 
+    /// <summary>当前这条喊话的原文，供「固定到桌面」转交便签窗。</summary>
+    private readonly AnnounceMessage _msg;
+
     private readonly List<string> _lineTexts = new();
 
-    public static void Show(AnnounceMessage msg, bool quiet, bool speak)
+    /// <param name="record">
+    /// 是否记入「喊话记录」。本机预览（<see cref="Preview"/>）要传 <c>false</c>，
+    /// 否则演示几次就把老师的真实喊话挤下去了。⛔ 记录点放在这里而不是
+    /// <c>AnnounceService.DispatchMessage</c>：那个文件在 <c>Shared/</c>，是两仓库共用副本，
+    /// 不能引用桌面版专属服务。
+    /// </param>
+    public static void Show(AnnounceMessage msg, bool quiet, bool speak, bool record = true)
     {
         if (_current is not null)
         {
@@ -63,6 +72,11 @@ public sealed partial class AnnounceWindow : Window
             {
                 _current = null;   // 窗口已销毁但字段没清，丢掉引用重新开
             }
+        }
+
+        if (record)
+        {
+            try { AnnounceHistory.Append(msg); } catch { /* 记录失败不影响喊话本身 */ }
         }
 
         var window = new AnnounceWindow(msg, quiet, speak);
@@ -78,7 +92,7 @@ public sealed partial class AnnounceWindow : Window
     {
         try { _current?.Close(); } catch { /* 已销毁，忽略 */ }
         _current = null;
-        Show(msg, quiet, speak);
+        Show(msg, quiet, speak, record: false);
     }
 
     private AnnounceWindow(AnnounceMessage msg, bool quiet, bool speak)
@@ -89,6 +103,7 @@ public sealed partial class AnnounceWindow : Window
 
         _quiet = quiet;
         _speak = speak;
+        _msg = msg;
 
         // 服务端约束 10~120 秒，默认 30；这里再夹一次，防语义漂移导致窗挂很久
         _durationSec = Math.Clamp(msg.Duration <= 0 ? 30 : msg.Duration, 5, 180);
@@ -668,6 +683,25 @@ public sealed partial class AnnounceWindow : Window
     // ════════════════════════ 关闭 / 朗读 ════════════════════════
 
     private void Close_Click(object sender, RoutedEventArgs e) => _ = PlayOutroAsync();
+
+    /// <summary>
+    /// 固定到桌面（表2-1）：开一张便签，然后这件全屏窗照常淡出关掉。
+    /// ⛔ 先开便签再走出场动画 —— 反过来的话，全屏窗要等 700ms 才关，中间会出现两块内容在抢注意力。
+    /// </summary>
+    private void PinToDesktop_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AnnounceStickyWindow.Show(_msg);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Fail("announce", ex, "固定到桌面");
+            return;
+        }
+
+        _ = PlayOutroAsync();
+    }
 
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {

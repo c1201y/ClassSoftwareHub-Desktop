@@ -185,6 +185,16 @@ public static class ToolCatalog
             Desc = "到点结束希沃白板5 后台滞留的残留进程。只认白板家族（EasiNote*），不碰集控端与更新组件。",
             Glyph = "\uEA99", Page = typeof(ClassSoftwareHub.Desktop.Pages.EasiNoteGuardPage)
         },
+        // 2026-12-13 转正：原「实验性功能」下唯一一项，验收通过后并入系统工具。
+        // 图标取 E711（叉），与「系统功能」的 E7E8 区分开，导航内无第二处使用。
+        new ToolDef
+        {
+            Id = "procguard", Name = "程序专杀",
+            Group = ToolGroup.System,
+            Desc = "为指定程序设定结束时间点，到点结束其后驻留的进程；每个程序独立配置时间点与开关，"
+                   + "存在可见窗口时可选择跳过。",
+            Glyph = "\uE711", Page = typeof(ClassSoftwareHub.Desktop.Pages.ProcessGuardPage)
+        },
         new ToolDef
         {
             Id = "appdata", Name = "AppData 管理",

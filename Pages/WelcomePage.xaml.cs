@@ -781,7 +781,7 @@ public sealed partial class WelcomePage : Page
         content.Children.Add(text);
         card.Child = content;
 
-        card.Tapped += (_, _) => Frame.Navigate(typeof(DetailPage), app.Id);
+        card.Tapped += (_, _) => Frame.Navigate(typeof(DetailPage), app.Id, NavTransitions.Enter(Frame, typeof(DetailPage)));
         ToolTipService.SetToolTip(card, app.Name);
 
         

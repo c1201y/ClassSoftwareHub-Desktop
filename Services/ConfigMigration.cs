@@ -30,6 +30,7 @@ public static class ConfigMigration
         "TimerAlarmPath", "AnnounceSoundPath", "OobeState", "WebView2MissingChoice",
         "OobeDraftJson", "OobePendingStep",
         "UpdatePendingPath", "UpdatePendingTag",
+        "LastChangelogVersion",
     };
 
     public static string Export(AppSettings settings)

@@ -31,6 +31,9 @@ public sealed class ProcessGuardRule
 
     /// <summary>时间点，格式 "HH:mm"，每天到达该时间检查一次。</summary>
     public List<string> Times { get; set; } = new();
+
+    /// <summary>左侧列表用的副标题（重建列表时取一次）。</summary>
+    public string TimeSummary => Times.Count == 0 ? "未设时间点" : $"{Times.Count} 个时间点";
 }
 
 /// <summary>
@@ -208,6 +211,82 @@ public static class ProcessGuard
         return found;
     }
 
+    // ── 候选进程（「添加程序」时扫描运行中的进程） ─────────────
+
+    /// <summary>可添加的一个候选进程（按名称去重）。</summary>
+    public sealed class Candidate
+    {
+        public string Name { get; init; } = "";
+        public string Path { get; init; } = "";
+        public int Instances { get; set; }
+        public bool HasWindow { get; set; }
+
+        /// <summary>下拉里显示的一行。</summary>
+        public string Display => HasWindow
+            ? $"{Name}（{Instances} 个实例 · 有窗口）"
+            : $"{Name}（{Instances} 个实例）";
+    }
+
+    /// <summary>系统 / 服务类进程名，扫描候选时剔除（别让用户把 svchost 杀了）。</summary>
+    private static readonly HashSet<string> SystemNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "system", "idle", "registry", "smss", "csrss", "wininit", "winlogon", "services",
+        "lsass", "svchost", "dwm", "fontdrvhost", "sihost", "ctfmon", "taskhostw", "explorer",
+        "searchindexer", "runtimebroker", "shellexperiencehost", "startmenuexperiencehost",
+        "textinputhost", "securityhealthsystray", "securityhealthservice", "msmpeng", "nissrv",
+        "wmiprvse", "dllhost", "conhost", "spoolsv", "audiodg", "backgroundtaskhost",
+        "applicationframehost", "systemsettings", "lockapp", "useroobebroker", "sppsvc",
+        "taskmgr", "classsoftwarehub",
+    };
+
+    /// <summary>
+    /// 扫一遍运行中的进程，做成「可添加」候选。
+    /// 剔除系统会话（SessionId=0，即服务）与 Windows 目录下的系统进程，按名称去重。
+    /// </summary>
+    public static List<Candidate> ScanCandidates()
+    {
+        var map = new Dictionary<string, Candidate>(StringComparer.OrdinalIgnoreCase);
+        Process[] all;
+        try { all = Process.GetProcesses(); } catch { return new List<Candidate>(); }
+
+        foreach (var p in all)
+        {
+            try
+            {
+                if (p.SessionId == 0) continue;               // 服务 / 系统会话
+
+                var name = p.ProcessName;
+                if (string.IsNullOrWhiteSpace(name) || SystemNames.Contains(name)) continue;
+
+                var path = "";
+                try { path = p.MainModule?.FileName ?? ""; } catch { /* 权限不够就是空 */ }
+                if (IsSystemPath(path)) continue;             // Windows 目录下的系统进程
+
+                if (!map.TryGetValue(name, out var c))
+                {
+                    c = new Candidate { Name = name, Path = path };
+                    map[name] = c;
+                }
+                c.Instances++;
+                if (!c.HasWindow && HasVisibleWindow(p.Id)) c.HasWindow = true;
+            }
+            catch { /* 单个进程读不到就跳过 */ }
+            finally { p.Dispose(); }
+        }
+
+        return map.Values
+            .OrderByDescending(c => c.HasWindow)
+            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool IsSystemPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;    // 读不到路径时保留，靠名称黑名单兜底
+        var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return path.StartsWith(win + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
     // ── 执行一次 ─────────────────────────────────────────────
 
     /// <summary>一次查杀的结果。</summary>
@@ -271,9 +350,21 @@ public static class ProcessGuard
                         r.Errors.Add($"PID {m.Pid} 已被别的进程占用，跳过结束");
                         continue;
                     }
-                    proc.Kill();
-                    r.Killed++;
-                    r.KilledNames.Add($"{m.Name}（PID {m.Pid}）");
+                    // 结束整棵进程树，而不只是主进程 —— 多进程程序（浏览器 / Electron 等）
+                    // 只杀主进程会留下子进程，看着像「没杀掉」（表2-4「无法强杀」）。
+                    proc.Kill(entireProcessTree: true);
+
+                    // 结束是否真的生效：等一小会儿，进程还在就如实报出来
+                    // （多为系统保护、或以更高权限运行，普通权限结束不掉）。
+                    if (proc.WaitForExit(1500))
+                    {
+                        r.Killed++;
+                        r.KilledNames.Add($"{m.Name}（PID {m.Pid}）");
+                    }
+                    else
+                    {
+                        r.Errors.Add($"{m.Name}（PID {m.Pid}）：结束未生效，可能受系统保护或以更高权限运行");
+                    }
                 }
                 catch (Exception ex)
                 {

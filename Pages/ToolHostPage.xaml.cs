@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
@@ -344,7 +345,7 @@ public sealed partial class ToolHostPage : Page
         var page = _request?.NativePage ?? typeof(ToolsPage);
         var parameter = _request?.NativeParameter;
 
-        if (Frame is not null) Frame.Navigate(page, parameter);
+        if (Frame is not null) Frame.Navigate(page, parameter, NavTransitions.Enter(Frame, page));
     }
 
     /// <summary>把深浅色注入网页（网页那边只认 <c>document.documentElement.dataset.theme</c>）。</summary>

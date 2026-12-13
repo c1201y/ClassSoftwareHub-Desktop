@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.4"
+   #define DesktopVersion "1.2.5-insider1.0"
 #endif
 
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
@@ -50,6 +50,10 @@
 
 #define AppName "ClassSoftwareHub"
 #define AppExeName "ClassSoftwareHub.exe"
+
+; 启动壳（表2-5，2026-12-13）：主程序之前的一道闸，先查运行库再放行。
+; 快捷方式、协议打开、装完自动启动都指向它；[Files] 把两个 exe 一起装进 {app}。
+#define BootExeName "ClassSoftwareHub.Boot.exe"
 #define AppSite "https://classsoftwarehub.us.ci"
 
 [Setup]
@@ -61,7 +65,7 @@ AppVerName={#AppName} dv{#DesktopVersion}
 AppPublisher=ClassSoftwareHub开发团队
 AppPublisherURL={#AppSite}
 AppSupportURL={#AppSite}
-VersionInfoVersion=1.2.4.0
+VersionInfoVersion=1.2.5.0
 VersionInfoCompany=ClassSoftwareHub开发团队
 VersionInfoDescription=ClassSoftwareHub Setup
 VersionInfoCopyright=Copyright © 2026 ClassSoftwareHub开发团队
@@ -128,6 +132,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 启动壳：14 KB 的 net48 程序，系统自带 .NET Framework 4.8，所以它永远能启动 ——
+; 这正是「主程序缺运行时打不开时，还能用中文告诉你缺什么」的前提。
+Source: "..\dist\boot\{#BootExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Markdown 文件关联（2026-12-05）：注册 ProgId + 图标 + 打开命令，并挂进 .md 的「打开方式」。
 ; 卸载时把写入的项一起删掉；用户手动选过默认程序的话，选择会留在 UserChoice 里（系统行为，不碰）。
@@ -136,16 +143,18 @@ Root: HKA; Subkey: "Software\Classes\.md"; ValueType: string; ValueName: ""; Val
 Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: string; ValueName: "ClassSoftwareHub.Markdown"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown"; ValueType: string; ValueName: ""; ValueData: "Markdown 文档"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Assets\MarkdownFile.ico"
-Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""--md"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#BootExeName}"" ""--md"" ""%1"""
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "TinyNick.ClassSoftwareHub.Desktop"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "TinyNick.ClassSoftwareHub.Desktop"; Tasks: desktopicon
+; 快捷方式指向启动壳（表2-5）；IconFilename 仍取主 exe —— 壳是 WinForms 程序，图标不在自己身上。
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#BootExeName}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "TinyNick.ClassSoftwareHub.Desktop"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#BootExeName}"; IconFilename: "{app}\{#AppExeName}"; IconIndex: 0; AppUserModelID: "TinyNick.ClassSoftwareHub.Desktop"; Tasks: desktopicon
 
 [Run]
 ; 装完自动拉起应用（交互安装、以及应用内更新的静默安装都算）。
 ; 之前是 postinstall + skipifsilent -> 静默升级装完什么都不发生，用户以为应用崩了。
-Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait
+; 指向壳：装完第一件事就是确认运行库齐不齐，缺了当场用中文说明，而不是等到下次双击才发现。
+Filename: "{app}\{#BootExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait
 
 ; ══════════════════════════════════════════════════════════════════════
 ;  兜底逻辑（[Code]）
@@ -317,6 +326,121 @@ begin
   end;
 end;
 
+/// <summary>
+/// Windows App Runtime 框架包的版本（表2-5，2026-12-13）。
+///
+/// <para>
+/// 框架依赖（瘦包）靠系统里的 Windows App Runtime 才能加载 WinUI DLL。以前这里只查 .NET，
+/// 结果「.NET 齐了但没有 WinAppRuntime」的机器装上瘦包直接打不开 —— 这是最典型的
+/// 「有合适的 .NET 却起不来」。
+/// </para>
+/// <para>
+/// 包名两种写法都要认：
+/// <c>Microsoft.WindowsAppRuntime.1.8_8000.994.2142.0_x64__…</c>（版本在第二段）与
+/// <c>Microsoft.WindowsAppRuntime.2_2.5.1.0_x64__…</c>（版本在第三段）。
+/// </para>
+/// </summary>
+function AppRuntimeVersionOf(const PackageName: String; var Major, Minor: Integer): Boolean;
+var
+  Rest, First, Second, Third: String;
+  P, Q, R: Integer;
+begin
+  Result := False;
+  Rest := Copy(PackageName, Length('Microsoft.WindowsAppRuntime.') + 1, MaxInt);
+  P := Pos('_', Rest);
+  if P = 0 then Exit;
+
+  First := Copy(Rest, 1, P - 1);
+
+  if Pos('.', First) > 0 then
+  begin
+    // 写法 A：第一段就是 <major>.<minor>
+    Q := Pos('.', First);
+    Major := StrToIntDef(Copy(First, 1, Q - 1), -1);
+    Minor := StrToIntDef(Copy(First, Q + 1, MaxInt), -1);
+  end
+  else
+  begin
+    // 写法 B：第一段是 <major>，完整版本在第二段（取它的前两段）
+    Major := StrToIntDef(First, -1);
+    Second := Copy(Rest, P + 1, MaxInt);
+    Q := Pos('_', Second);
+    if Q > 0 then Second := Copy(Second, 1, Q - 1);
+
+    Third := Second;
+    R := Pos('.', Third);
+    if R > 0 then
+    begin
+      Third := Copy(Third, R + 1, MaxInt);
+      R := Pos('.', Third);
+      if R > 0 then Third := Copy(Third, 1, R - 1);
+      Minor := StrToIntDef(Third, -1);
+    end
+    else
+      Minor := 0;
+  end;
+
+  Result := (Major >= 0) and (Minor >= 0);
+end;
+
+/// <summary>扫一个 hive 的包仓库，把最高版的 Windows App Runtime 记进 BestMajor/BestMinor。</summary>
+procedure ScanAppRuntime(const RootKey: Integer; var BestMajor, BestMinor: Integer);
+var
+  Names: TArrayOfString;
+  I, Major, Minor: Integer;
+begin
+  if not RegGetSubkeyNames(RootKey,
+       'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages',
+       Names) then
+    Exit;
+
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    if Pos('Microsoft.WindowsAppRuntime.', Names[I]) <> 1 then Continue;
+    if not AppRuntimeVersionOf(Names[I], Major, Minor) then Continue;
+
+    if (Major > BestMajor) or ((Major = BestMajor) and (Minor > BestMinor)) then
+    begin
+      BestMajor := Major;
+      BestMinor := Minor;
+    end;
+  end;
+end;
+
+/// <summary>机器上有没有 Windows App Runtime 2.5 或更高（CSH 引的是 WindowsAppSDK 2.5.1）。</summary>
+function HasWindowsAppRuntime(): Boolean;
+var
+  Major, Minor: Integer;
+begin
+  Major := 0;
+  Minor := 0;
+  ScanAppRuntime(HKCU, Major, Minor);
+  ScanAppRuntime(HKLM64, Major, Minor);
+
+  Result := (Major > 2) or ((Major = 2) and (Minor >= 5));
+end;
+
+/// <summary>
+/// 有没有 VC++ 2015-2022 x64 运行库（表2-5）。
+/// Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1：.NET 齐了、这个缺了，一样起不来，
+/// 而且连中文报错都没有。三个 DLL 都在才认（半套 VC++ 同样会失败）。
+/// </summary>
+function HasVcRuntime(): Boolean;
+var
+  Installed: Cardinal;
+begin
+  Result :=
+    FileExists(ExpandConstant('{sys}\VCRUNTIME140.dll')) and
+    FileExists(ExpandConstant('{sys}\VCRUNTIME140_1.dll')) and
+    FileExists(ExpandConstant('{sys}\msvcp140.dll'));
+
+  if Result then Exit;
+
+  Result := RegQueryDWordValue(HKLM64,
+    'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64', 'Installed', Installed)
+    and (Installed = 1);
+end;
+
 /// <summary>系统里有没有 Evergreen WebView2 运行时（按机器装 / 按用户装都认）。</summary>
 function HasWebView2(): Boolean;
 var
@@ -365,10 +489,94 @@ begin
   OpenUrl(WebView2Page);
 end;
 
+{ 把文件名里的数字补成四位，得到一个能按字典序比较的版本键：
+  "…-dv1.2.10.exe" → "…-dv000100020010.exe"，于是 1.2.10 > 1.2.9（直接用字符串比会反过来）。
+  ⛔ 不要改用 FileAge/FileSize 排序：Pascal Script 里没有 FileAge，Int64 比较会报 Type mismatch。 }
+function VersionSortKey(const Text: String): String;
+var
+  i: Integer;
+  Num, Ch: String;
+begin
+  Result := '';
+  Num := '';
+
+  for i := 1 to Length(Text) do
+  begin
+    Ch := Copy(Text, i, 1);
+    if (Ch >= '0') and (Ch <= '9') then
+      Num := Num + Ch
+    else
+    begin
+      if Num <> '' then
+      begin
+        while Length(Num) < 4 do Num := '0' + Num;
+        Result := Result + Num;
+        Num := '';
+      end;
+      if Ch <> '.' then Result := Result + Ch;
+    end;
+  end;
+
+  if Num <> '' then
+  begin
+    while Length(Num) < 4 do Num := '0' + Num;
+    Result := Result + Num;
+  end;
+end;
+
+{ 本地缓存的回滚包（表2-5，2026-12-13）
+  ⛔ 只在本机 updates 目录里找，**绝不联网下载**：找不到就走"无法回滚"的分支。
+  只认完整包 —— 名字带 -slim 的是瘦包，而机器缺运行库时它正是装不起来的那个，拿它回滚等于原地踏步。
+  也没必要拿自己（正在运行的这个安装包）当回滚目标。 }
+function FindRollbackInstaller(): String;
+var
+  FindRec: TFindRec;
+  Dir, Name, Lower, Best, SelfName, Key, BestKey: String;
+begin
+  Result := '';
+  Dir := ExpandConstant('{localappdata}\ClassSoftwareHub\updates');
+  if not DirExists(Dir) then Exit;
+
+  SelfName := Lowercase(ExtractFileName(ExpandConstant('{srcexe}')));
+  Best := '';
+  BestKey := '';
+
+  if FindFirst(AddBackslash(Dir) + '*.exe', FindRec) then
+  begin
+    try
+      repeat
+        Name := FindRec.Name;
+        Lower := Lowercase(Name);
+
+        if (Pos('-slim', Lower) = 0) and (Pos('setup', Lower) > 0) and (Lower <> SelfName) then
+        begin
+          Key := VersionSortKey(Lower);
+          if (Best = '') or (Key > BestKey) then
+          begin
+            BestKey := Key;
+            Best := Name;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+
+  if Best <> '' then
+    Result := AddBackslash(Dir) + Best;
+end;
+
 function InitializeSetup(): Boolean;
 var
   Why: String;
   Choice: Integer;
+  // 只有瘦包才会用到（完整包里运行库是自带的，不需要检查）；不包 #ifdef 会报 Hint 未使用
+  #ifdef Slim
+  Missing: String;
+  RollbackPath: String;
+  R: Integer;
+  #endif
 begin
   Result := True;
 
@@ -387,17 +595,59 @@ begin
     Exit;
   end;
 
-  // ── 1.5 瘦包前置检查（2026-12-06）────────────────────────────────
-  // 不含运行时的包要靠机器上已有的 .NET 10 桌面运行时；没有就跑不起来，
-  // 与其装完弹一个 .NET 的报错，不如在这里说清楚并给出完整包的入口。
+  // ── 1.5 瘦包前置检查（2026-12-06；2026-12-13 补齐检测项）────────────
+  // 不含运行时的包要靠机器上已有的三样东西，缺一样装完就是打不开。
+  // 与其装完弹一个英文的 .NET 报错（用户看不懂，还以为软件坏了），不如在这里一次说全。
   #ifdef Slim
+  Missing := '';
   if not HasDotNet10Desktop() then
+    Missing := Missing + #13#10 + '· .NET 10 桌面运行时';
+  if not HasWindowsAppRuntime() then
+    Missing := Missing + #13#10 + '· Windows App Runtime 2.5 或更高';
+  if not HasVcRuntime() then
+    Missing := Missing + #13#10 + '· Microsoft Visual C++ 运行库（x64）';
+
+  if Missing <> '' then
   begin
+    // ① 本地有缓存包 —— 优先回滚，而不是把用户推到网上去（2026-12-13 Nick 定）。
+    //    应用内更新是静默装的，没人可问：直接装回旧版，否则用户看到的是「更新完打不开」。
+    RollbackPath := FindRollbackInstaller();
+    if RollbackPath <> '' then
+    begin
+      if WizardSilent()
+         or (MsgBox(
+               '这个安装包不含运行库，而这台电脑缺少下面这些组件：' + #13#10 + Missing + #13#10 + #13#10 +
+               '不过本地缓存着上一个版本的完整安装包：' + #13#10 +
+               '· ' + ExtractFileName(RollbackPath) + #13#10 + #13#10 +
+               '要现在用它回滚安装吗？（旧版本是自带运行库的，装完即可使用）',
+               mbConfirmation, MB_YESNO) = IDYES) then
+      begin
+        Exec(RollbackPath, '/SILENT /SP- /NORESTART', '', SW_SHOW, ewNoWait, R);
+        Result := False;
+        Exit;
+      end;
+
+      Result := False;
+      Exit;
+    end;
+
+    // ② 本地也没有 —— 如实说清「无法自动重装」，⛔ 不从网络下载安装包
+    Missing :=
+      '这个安装包不含运行库，需要机器上已经装好下面这些组件：' + #13#10 + Missing + #13#10 + #13#10 +
+      '缺少这些组件时装上去是打不开的。本地也没有留着可用的旧版本安装包，无法自动回滚重装。';
+
+    if WizardSilent() then
+    begin
+      MsgBox(Missing + #13#10 + #13#10 +
+             '请改用「含运行时」的完整安装包。', mbCriticalError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
     Choice := MsgBox(
-      '这个安装包不含运行库，需要机器上已装 .NET 10 桌面运行时。' + #13#10 +
-      '当前没有检测到它。' + #13#10 + #13#10 +
+      Missing + #13#10 + #13#10 +
       '可以改用「含运行时」的完整安装包（体积更大，装完即可使用）。' + #13#10 + #13#10 +
-      '现在打开下载页？',
+      '现在手动打开下载页？',
       mbCriticalError, MB_YESNO);
     if Choice = IDYES then
       OpenUrl(ReleasesUrl);

@@ -541,7 +541,7 @@ public sealed partial class SoftwarePage : Page
     private void AppGrid_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is SoftwareApp app)
-            Frame.Navigate(typeof(DetailPage), app.Id);
+            Frame.Navigate(typeof(DetailPage), app.Id, NavTransitions.Enter(Frame, typeof(DetailPage)));
     }
 
     // 卡片自己的悬停反馈（容器 chrome 已关掉，见 XAML 里的 CshCardItemStyle）

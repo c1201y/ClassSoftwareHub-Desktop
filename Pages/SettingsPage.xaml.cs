@@ -562,13 +562,13 @@ public sealed partial class SettingsPage : Page
     
     private void OpenLogViewer_Click(object sender, RoutedEventArgs e)
     {
-        Frame.Navigate(typeof(LogViewerPage));
+        Frame.Navigate(typeof(LogViewerPage), null, NavTransitions.Enter(Frame, typeof(LogViewerPage)));
     }
 
     
     private void OpenHubAiSettings_Click(object sender, RoutedEventArgs e)
     {
-        Frame.Navigate(typeof(HubAiSettingsPage));
+        Frame.Navigate(typeof(HubAiSettingsPage), null, NavTransitions.Enter(Frame, typeof(HubAiSettingsPage)));
     }
 
     

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.AnnounceStickyWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      喊话桌面便签（表2-1：把老师喊话固定成桌面便签）。
+
+      形态：无标题栏浮窗（系统边框保留 ⇒ 边缘可缩放），顶部一条自绘工具条兼拖动区。
+      默认落在**右上角**、**置顶**；拖到屏幕左右边缘会收成一条缝，鼠标碰一下就弹回来。
+      ⛔ 不套 Mica/亚克力：便签要的是「贴在桌面上的一张纸」，透出后面的窗口反而看不清字。
+    -->
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="38" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="DragBar" ColumnSpacing="6" Padding="12,0,6,0" Background="Transparent"
+              PointerPressed="DragBar_PointerPressed"
+              PointerMoved="DragBar_PointerMoved"
+              PointerReleased="DragBar_PointerReleased"
+              PointerCaptureLost="DragBar_PointerReleased">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="MetaText" FontSize="11.5" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" MaxLines="1"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <ToggleButton x:Name="PinButton" Grid.Column="1" MinWidth="0"
+                          Padding="9,3,9,3" FontSize="11.5" Content="置顶"
+                          Click="PinButton_Click"
+                          ToolTipService.ToolTip="让便签始终显示在最前面" />
+
+            <Button x:Name="CloseButton" Grid.Column="2" MinWidth="0" Padding="8,4,8,4"
+                    Click="CloseButton_Click"
+                    ToolTipService.ToolTip="关闭便签"
+                    AutomationProperties.Name="关闭便签">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Padding="14,2,14,12"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="BodyText" FontSize="16" LineHeight="26"
+                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        </ScrollViewer>
+    </Grid>
+</Window>

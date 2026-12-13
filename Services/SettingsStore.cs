@@ -499,6 +499,13 @@ public sealed class AppSettings
     
     public string UpdatePendingTag { get; set; } = "";
 
+    /// <summary>
+    /// 上一次向用户展示更新日志时对应的版本号（2026-12-13）。
+    /// 升级后首次真正打开主界面时，凭它判断要不要自动弹更新日志；
+    /// 全新安装不弹，只记下当前版本，免得新装也报「本次更新」。
+    /// </summary>
+    public string LastChangelogVersion { get; set; } = "";
+
     
     
     

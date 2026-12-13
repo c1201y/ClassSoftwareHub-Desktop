@@ -235,7 +235,15 @@ public sealed class GitHubReleaseSource : IUpdateSource
         if (!name.Contains("-slim", StringComparison.OrdinalIgnoreCase)) return 1;
 
         // 瘦包本身排前面；本机装不了就排后面（等于放弃它，选完整包）。
-        return SlimPackageGate.CanRunSlim() ? 0 : 2;
+        // 原因写进日志：用户反馈「怎么老是下完整包」时，一眼就能看出是缺 VC++ 还是缺 WinAppRuntime。
+        var decision = SlimPackageGate.Explain();
+        if (!decision.Ready)
+        {
+            AppLog.Info("update", "放弃瘦包：" + decision.Reason);
+            return 2;
+        }
+
+        return 0;
     }
 
     private enum PkgArch { Unknown, X86, X64, Arm64 }

@@ -385,7 +385,7 @@ public sealed partial class DetailPage : Page
     private void Recommend_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not SoftwareApp target) return;
-        Frame.Navigate(typeof(DetailPage), target.Id);
+        Frame.Navigate(typeof(DetailPage), target.Id, NavTransitions.Enter(Frame, typeof(DetailPage)));
     }
 
     

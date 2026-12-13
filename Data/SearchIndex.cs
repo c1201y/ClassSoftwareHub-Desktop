@@ -299,8 +299,8 @@ public static class SearchIndex
                 Keywords = "sidebar 侧边栏 收起 布局 浮窗 贴边" },
         new() { Tag = "announce", Title = "教室喊话", Desc = "接收远程喊话，也可向已配对的电脑发送", Glyph = "\uE720", TopLevel = true,
                 Keywords = "announce 喊话 教室喊话 通知 广播 消息 配对码 全屏 朗读" },
-        new() { Tag = "experimental", Title = "实验性功能", Desc = "还在验证中的小功能", Glyph = "\uEA80", TopLevel = true,
-                Keywords = "experimental 实验 实验性 尝鲜 测试" },
+        // 「实验性功能」条目随分组一起撤下（2026-12-13）：唯一一项「程序专杀」已转正，分组已隐藏。
+        // 以后 catalog 非空时，记得把这条加回来。
         new() { Tag = "downloads", Title = "任务进行", Desc = "查看下载与应用更新的进度", Glyph = "\uE896", TopLevel = true,
                 Keywords = "downloads 任务 下载 进度 更新 安装" },
         new() { Tag = "submit", Title = "提交软件", Desc = "推荐软件 / 反馈收录", Glyph = "\uE898", TopLevel = true,
@@ -317,8 +317,8 @@ public static class SearchIndex
 
         new() { Tag = "easiguard", Title = "白板专杀", Desc = "结束希沃白板5 的残留进程", Glyph = "\uEA99",
                 Keywords = "easiguard 白板 专杀 希沃 easinote 进程 后台" },
-        new() { Tag = "procguard", Title = "程序专杀", Desc = "按时间点结束指定程序", Glyph = "\uE7E8",
-                Keywords = "procguard 程序 专杀 进程 结束 定时" },
+        new() { Tag = "procguard", Title = "程序专杀", Desc = "按时间点结束指定程序的后台进程", Glyph = "\uE711",
+                Keywords = "procguard 程序 专杀 进程 结束 定时 后台" },
         new() { Tag = "appdata", Title = "AppData 管理", Desc = "查看并清理 AppData 中的缓存目录", Glyph = "\uE8B7",
                 Keywords = "appdata 缓存 清理 数据 文件夹 cache" },
         new() { Tag = "repair", Title = "系统修复", Desc = "修复系统文件、组件存储与网络", Glyph = "\uE7EF",

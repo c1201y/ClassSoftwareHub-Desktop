@@ -215,7 +215,7 @@ public sealed partial class MachineCheckPage : Page
     {
         if (e.ClickedItem is not CheckRow row) return;
         if (row.Item.App.Id.Length == 0) return;
-        Frame.Navigate(typeof(DetailPage), row.Item.App.Id);
+        Frame.Navigate(typeof(DetailPage), row.Item.App.Id, NavTransitions.Enter(Frame, typeof(DetailPage)));
     }
 
     private void GoApps_Click(object sender, RoutedEventArgs e)

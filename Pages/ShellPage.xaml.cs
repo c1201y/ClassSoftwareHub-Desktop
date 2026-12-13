@@ -210,6 +210,14 @@ public sealed partial class ShellPage : UserControl
     
     private void BuildExperimentalNavItems()
     {
+        // 2026-12-13：唯一一项「程序专杀」已转正并入系统工具，catalog 为空。
+        // 分组没有子项就整块收起，不留一个点进去空空如也的壳（页与路由都保留，深链仍可进）。
+        if (ExperimentalFeatureCatalog.All.Count == 0)
+        {
+            ExperimentalNav.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         foreach (var def in ExperimentalFeatureCatalog.All)
         {
             ExperimentalNav.MenuItems.Add(new NavigationViewItem
@@ -453,9 +461,26 @@ public sealed partial class ShellPage : UserControl
 
     private void AppTitleBar_BackRequested(TitleBar sender, object args)
     {
-        if (ContentFrame.CanGoBack) ContentFrame.GoBack();
+        if (ContentFrame.CanGoBack) ContentFrame.GoBack(ResolveBackTransition());
         UpdateBackButton();
     }
+
+    // ══════════════════════════════════════════════════════
+    //  页面过渡（表2-3，2026-12-13）
+    // ══════════════════════════════════════════════════════
+
+    /// <summary>
+    /// 统一导航入口：所有页面跳转都从这里走，由 <see cref="NavTransitions"/> 挑过渡。
+    /// ⛔ 只有这里可以碰 <c>ContentFrame.Navigate</c> —— 绕过去直接调就等于退回「全部淡入」。
+    /// </summary>
+    private void NavigateFrame(Type pageType, object? parameter = null)
+    {
+        ContentFrame.Navigate(pageType, parameter, NavTransitions.Enter(ContentFrame, pageType));
+    }
+
+    /// <summary>返回的过渡（退回浅层向左退出，同级淡入）。见 <see cref="NavTransitions.Back"/>。</summary>
+    private NavigationTransitionInfo ResolveBackTransition()
+        => NavTransitions.Back(ContentFrame);
 
     
     
@@ -540,9 +565,16 @@ public sealed partial class ShellPage : UserControl
         
         
         
+        // 独立窗口型入口：只开窗，不动左侧选中与内容区（2026-12-13）
+        if (tag is "changelog" or "settings-migration")
+        {
+            NavigateTag(tag);
+            return;
+        }
+
         SelectTag(tag switch
         {
-            "feedback" or "feedback-form" or "changelog" => "about",
+            "feedback" or "feedback-form" => "about",
             _ => tag,
         });
         NavigateTag(tag);
@@ -626,18 +658,18 @@ public sealed partial class ShellPage : UserControl
     {
         SelectTag("tools");
         if (viaList && ContentFrame.CurrentSourcePageType != typeof(ToolsPage))
-            ContentFrame.Navigate(typeof(ToolsPage));
+            NavigateFrame(typeof(ToolsPage));
 
         
         
         var def = ToolCatalog.All.FirstOrDefault(t => t.Page == pageType);
         if (def is not null && ToolCarrier.RequestFor(def.WebToolId, pageType, parameter) is { } request)
         {
-            ContentFrame.Navigate(typeof(ToolHostPage), request);
+            NavigateFrame(typeof(ToolHostPage), request);
             return;
         }
 
-        ContentFrame.Navigate(pageType, parameter);
+        NavigateFrame(pageType, parameter);
     }
 
     
@@ -650,7 +682,7 @@ public sealed partial class ShellPage : UserControl
     public void NavigateToFeedbackForm(string kind)
     {
         SelectTag("feedback");
-        ContentFrame.Navigate(typeof(FeedbackFormPage), kind);
+        NavigateFrame(typeof(FeedbackFormPage), kind);
     }
 
     
@@ -708,9 +740,9 @@ public sealed partial class ShellPage : UserControl
             
             
             if (ToolCarrier.RequestFor(toolDef.WebToolId, toolDef.Page, null) is { } toolRequest)
-                ContentFrame.Navigate(typeof(ToolHostPage), toolRequest);
+                NavigateFrame(typeof(ToolHostPage), toolRequest);
             else
-                ContentFrame.Navigate(toolDef.Page);
+                NavigateFrame(toolDef.Page);
             return;
         }
 
@@ -719,44 +751,44 @@ public sealed partial class ShellPage : UserControl
             case "announce":
                 
                 
-                ContentFrame.Navigate(typeof(Tools.AnnouncePage));
+                NavigateFrame(typeof(Tools.AnnouncePage));
                 return;
             case "submit":
                 
                 
                 
                 
-                ContentFrame.Navigate(typeof(SubmitPage));
+                NavigateFrame(typeof(SubmitPage));
                 return;
             case "about":
                 
-                ContentFrame.Navigate(typeof(AboutPage));
+                NavigateFrame(typeof(AboutPage));
                 return;
             case "feedback":
-                ContentFrame.Navigate(typeof(FeedbackPage));
+                NavigateFrame(typeof(FeedbackPage));
                 return;
             case "feedback-form":
                 
                 
                 
-                ContentFrame.Navigate(typeof(FeedbackFormPage));
+                NavigateFrame(typeof(FeedbackFormPage));
                 return;
             case "downloads":
-                ContentFrame.Navigate(typeof(DownloadsPage));
+                NavigateFrame(typeof(DownloadsPage));
                 return;
             case "machinecheck":
-                ContentFrame.Navigate(typeof(MachineCheckPage));
+                NavigateFrame(typeof(MachineCheckPage));
                 return;
             case "procguard":
-                ContentFrame.Navigate(typeof(ProcessGuardPage));
+                NavigateFrame(typeof(ProcessGuardPage));
                 return;
             case "uninstaller":
                 
-                ContentFrame.Navigate(typeof(UninstallPage));
+                NavigateFrame(typeof(UninstallPage));
                 return;
             case "startup":
                 
-                ContentFrame.Navigate(typeof(StartupPage));
+                NavigateFrame(typeof(StartupPage));
                 return;
             
             
@@ -764,7 +796,7 @@ public sealed partial class ShellPage : UserControl
             
             
             case "logs":
-                ContentFrame.Navigate(typeof(LogViewerPage));
+                NavigateFrame(typeof(LogViewerPage));
                 return;
             
             
@@ -772,66 +804,66 @@ public sealed partial class ShellPage : UserControl
             case "dictionary":
                 
                 
-                ContentFrame.Navigate(typeof(DictionaryPage));
+                NavigateFrame(typeof(DictionaryPage));
                 return;
             case "experimental":
                 
-                ContentFrame.Navigate(typeof(ExperimentalPage));
+                NavigateFrame(typeof(ExperimentalPage));
                 return;
             case "changelog":
-                ContentFrame.Navigate(typeof(ChangelogPage));
+                Views.ChangelogWindow.Show();
                 return;
             case "settings-migration":
                 Views.Migration.MigrationWindow.Show();
                 return;
             case "settings":
-                ContentFrame.Navigate(typeof(SettingsPage));
+                NavigateFrame(typeof(SettingsPage));
                 return;
             case "sidebar":
-                ContentFrame.Navigate(typeof(SidebarLayoutPage));
+                NavigateFrame(typeof(SidebarLayoutPage));
                 return;
             case "sidebar-library":
-                ContentFrame.Navigate(typeof(SidebarLibraryPage));
+                NavigateFrame(typeof(SidebarLibraryPage));
                 return;
             case "sidebar-apps":
-                ContentFrame.Navigate(typeof(SidebarAppsPage));
+                NavigateFrame(typeof(SidebarAppsPage));
                 return;
             case "sidebar-look":
-                ContentFrame.Navigate(typeof(SidebarLookPage));
+                NavigateFrame(typeof(SidebarLookPage));
                 return;
             case "sidebar-tools":
-                ContentFrame.Navigate(typeof(SidebarToolsPage));
+                NavigateFrame(typeof(SidebarToolsPage));
                 return;
             case "tools-classroom":
-                ContentFrame.Navigate(typeof(ToolsPage), "classroom");
+                NavigateFrame(typeof(ToolsPage), "classroom");
                 return;
             case "tools-utility":
-                ContentFrame.Navigate(typeof(ToolsPage), "utility");
+                NavigateFrame(typeof(ToolsPage), "utility");
                 return;
             case "tools-system":
-                ContentFrame.Navigate(typeof(ToolsPage), "system");
+                NavigateFrame(typeof(ToolsPage), "system");
                 return;
             case "apps":
-                ContentFrame.Navigate(typeof(SoftwarePage), "");
+                NavigateFrame(typeof(SoftwarePage), "");
                 return;
             case "hubai":
                 
-                ContentFrame.Navigate(typeof(HubAiPage));
+                NavigateFrame(typeof(HubAiPage));
                 return;
             case "docs":
                 
-                ContentFrame.Navigate(typeof(DocLibraryPage));
+                NavigateFrame(typeof(DocLibraryPage));
                 return;
             case "hubai-settings":
                 
-                ContentFrame.Navigate(typeof(HubAiSettingsPage));
+                NavigateFrame(typeof(HubAiSettingsPage));
                 return;
             case "home":
             default:
                 if (tag.StartsWith("cat:", StringComparison.Ordinal))
-                    ContentFrame.Navigate(typeof(SoftwarePage), tag.Substring(4));
+                    NavigateFrame(typeof(SoftwarePage), tag.Substring(4));
                 else
-                    ContentFrame.Navigate(typeof(WelcomePage));
+                    NavigateFrame(typeof(WelcomePage));
                 return;
         }
     }
@@ -1073,7 +1105,7 @@ public sealed partial class ShellPage : UserControl
     {
         if (string.IsNullOrWhiteSpace(id)) return;
         SelectTag("docs");
-        ContentFrame.Navigate(typeof(DocArticlePage), id);
+        NavigateFrame(typeof(DocArticlePage), id);
     }
 
     
@@ -1084,7 +1116,7 @@ public sealed partial class ShellPage : UserControl
     {
         if (string.IsNullOrWhiteSpace(id)) return;
         SelectTag("apps");
-        ContentFrame.Navigate(typeof(DetailPage), id);
+        NavigateFrame(typeof(DetailPage), id);
     }
 
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject

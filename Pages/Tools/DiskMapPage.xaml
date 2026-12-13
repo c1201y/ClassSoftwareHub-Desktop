@@ -3,29 +3,32 @@
     x:Class="ClassSoftwareHub.Desktop.Pages.Tools.DiskMapPage"
     NavigationCacheMode="Disabled"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClassSoftwareHub.Desktop.Pages.Tools">
 
     <!--
-      ⛔ 单列竖排：工具条 → 面包屑 → 树图（吃满剩余高度）→ 排行。
-      树图是这一页的主角，其它都可以让位；⛔ 不做左右分栏。
+      磁盘空间（表2-2 重做，2026-12-13）。
+
+      参考图吧工具箱 CE 的「空间清理」取其精华：treemap 看面积、右键就地处理、切换有过渡。
+      去其糟粕：只有色块、看不到准确数字、想删还得自己找路径。
+        · 左 2/5：可读列表（名称 / 占比条 / 大小），单击即下钻，右键打开所在位置或复制路径；
+        · 右 3/5：treemap（面积=占用，单击进入下一层），保留原有图形直观性；
+        · 中间一条竖线，不各自套卡片底（全应用规约）。
+
+      ⛔ 解除限宽是本页的**明确要求**（表2-2「更好利用页面空间」），
+        所以这里不套母版的 960 居中三列——全宽铺开，树图是主角，宽度全给它。
     -->
     <Grid Background="Transparent">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="1*" />
-            <ColumnDefinition Width="998*" MaxWidth="960" />
-            <ColumnDefinition Width="1*" />
-        </Grid.ColumnDefinitions>
-
-        <Grid Grid.Column="1" Margin="24,36,24,44" RowSpacing="10">
+        <Grid Margin="24,32,24,32" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- 标题 -->
+            <!-- 页头 -->
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -34,8 +37,9 @@
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="磁盘空间" FontSize="28" FontWeight="Bold" />
-                    <TextBlock x:Name="SubtitleText" FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
-                               Text="单击方块进入下一层，单击路径返回。" />
+                    <TextBlock FontSize="12" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="按占用大小排列每个文件夹，单击进入下一层，右键可打开所在位置。" />
                 </StackPanel>
 
                 <ProgressRing x:Name="BusyRing" Grid.Column="1" Width="22" Height="22"
@@ -51,34 +55,134 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <ComboBox x:Name="DriveBox" MinWidth="210" VerticalAlignment="Center"
+                <ComboBox x:Name="DriveBox" MinWidth="260" VerticalAlignment="Center"
                           SelectionChanged="DriveBox_SelectionChanged"
                           ToolTipService.ToolTip="选择一个磁盘开始扫描" />
 
                 <Button x:Name="PickButton" Grid.Column="1" Content="选择文件夹…" Click="Pick_Click" />
                 <Button x:Name="ScanButton" Grid.Column="2" Content="重新扫描" Click="Scan_Click" />
 
-                <TextBlock x:Name="StatusText" Grid.Column="3" FontSize="12" Opacity="0.6"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="StatusText" Grid.Column="3" FontSize="12"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+
+            <!-- 容量条：当前这块盘用掉多少，一眼看满没满 -->
+            <Grid Grid.Row="2" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="CapacityText" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <ProgressBar x:Name="CapacityProgress" Grid.Column="1" Height="4"
+                             VerticalAlignment="Center" Maximum="100" />
+
+                <TextBlock x:Name="CapacityFreeText" Grid.Column="2" FontSize="12"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
 
             <!-- 面包屑 -->
-            <StackPanel x:Name="CrumbBar" Grid.Row="2" Orientation="Horizontal" Spacing="2" />
+            <StackPanel x:Name="CrumbBar" Grid.Row="3" Orientation="Horizontal" Spacing="2" />
 
-            <!-- 树图 -->
-            <Border Grid.Row="3" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                <Grid>
-                    <Canvas x:Name="MapCanvas" SizeChanged="MapCanvas_SizeChanged"
-                            Background="Transparent" />
-                    <TextBlock x:Name="EmptyText" FontSize="13" Opacity="0.55" TextWrapping="Wrap"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextAlignment="Center" Margin="40" Visibility="Collapsed" />
+            <!-- 主从：左列表 | 竖线 | 右树图 -->
+            <Grid Grid.Row="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="3*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左：可读列表 -->
+                <ListView x:Name="EntryList" SelectionMode="None" IsItemClickEnabled="True"
+                          Background="Transparent"
+                          ItemClick="EntryList_ItemClick"
+                          RightTapped="EntryList_RightTapped"
+                          Margin="0,0,16,0">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:DiskRow">
+                            <Grid ColumnSpacing="10" Padding="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="14"
+                                          VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="13.5"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1" />
+
+                                <ProgressBar Grid.Column="2" Value="{x:Bind Percent}" Width="120"
+                                             Height="3" VerticalAlignment="Center"
+                                             Maximum="100" />
+
+                                <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" FontSize="12"
+                                           MinWidth="88" TextAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- 中间竖线 -->
+                <Border Grid.Column="1" Width="1" VerticalAlignment="Stretch"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <!-- 右：当前目录 + 树图 -->
+                <Grid Grid.Column="2" Margin="16,0,0,0" RowSpacing="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="FolderTitle" FontSize="16" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                            <TextBlock x:Name="FolderPath" FontSize="11.5" MaxLines="1"
+                                       TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+
+                        <Button x:Name="OpenFolderButton" Grid.Column="1" Content="打开此文件夹"
+                                Click="OpenFolder_Click" FontSize="12" Padding="12,4,12,4"
+                                VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Grid.Row="1" CornerRadius="4"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <Grid>
+                            <Canvas x:Name="MapCanvas" SizeChanged="MapCanvas_SizeChanged"
+                                    Background="Transparent" />
+                            <TextBlock x:Name="EmptyText" FontSize="13" TextWrapping="Wrap"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextAlignment="Center" Margin="40" Visibility="Collapsed"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Grid.Row="2" FontSize="11.5" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="面积代表占用大小，色块越大占得越多；单击方块进入下一层。" />
                 </Grid>
-            </Border>
-
-            <!-- 排行（占用前几项，给树图补一个能看数字的地方） -->
-            <StackPanel Grid.Row="4" x:Name="TopList" Spacing="4" Margin="0,2,0,0" />
+            </Grid>
         </Grid>
     </Grid>
 </Page>

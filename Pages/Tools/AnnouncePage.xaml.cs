@@ -36,6 +36,9 @@ public sealed partial class AnnouncePage : Page
 
     private bool _sending;
 
+    /// <summary>本机配对码真值。⛔ 复制一律用它 —— 界面上那块可能正被星号盖着。</summary>
+    private string _myCode = "";
+
     public AnnouncePage()
     {
         InitializeComponent();
@@ -48,7 +51,8 @@ public sealed partial class AnnouncePage : Page
         IntervalCombo.SelectedIndex = s.AnnounceIntervalSec switch { 15 => 0, 60 => 2, _ => 1 };
         DurationCombo.SelectedIndex = 1;   // 30 秒，与服务端默认一致
         DefaultViewCombo.SelectedIndex = IsSendDefault(s.AnnounceDefaultView) ? 1 : 0;
-        PairCodeText.Text = AnnounceService.MyPairCode;
+        _myCode = AnnounceService.MyPairCode;
+        ShowCode(reveal: false);
         LabelBox.Text = s.AnnounceLabel;
         LanToggle.IsOn = s.AnnounceLanEnabled;
         AnimationCombo.SelectedIndex = (s.AnnounceAnimation ?? "typewriter").ToLowerInvariant() switch
@@ -254,12 +258,32 @@ public sealed partial class AnnouncePage : Page
         App.Settings.Save();
     }
 
+    /// <summary>
+    /// 配对码遮盖（表2-1）。默认盖住：教室里屏幕常亮，明文码挂在那儿等于随手可得。
+    /// ⛔ 星号个数跟着真实码长度走，别写死 6 —— 码长度以后变了也不会露馅。
+    /// </summary>
+    private void ShowCode(bool reveal)
+    {
+        var code = string.IsNullOrEmpty(_myCode) ? "000000" : _myCode;
+
+        PairCodeText.Text = reveal ? code : new string('*', code.Length);
+        PairCodeText.IsTextSelectionEnabled = reveal;
+        RevealCodeButton.Content = reveal ? "隐藏" : "显示";
+        ToolTipService.SetToolTip(RevealCodeButton, reveal ? "盖住本机配对码" : "显示本机配对码");
+    }
+
+    private void RevealCode_Click(object sender, RoutedEventArgs e)
+    {
+        // 当前是盖着 → 点开；当前露着 → 收回
+        ShowCode(reveal: PairCodeText.Text.Contains('*'));
+    }
+
     private void CopyCode_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var package = new DataPackage();
-            package.SetText(PairCodeText.Text);
+            package.SetText(_myCode.Length > 0 ? _myCode : PairCodeText.Text);
             Clipboard.SetContent(package);
         }
         catch (Exception ex)
@@ -267,6 +291,100 @@ public sealed partial class AnnouncePage : Page
             // 剪贴板被别的程序占住是常态，失败不打扰用户（码就在屏幕上）
             AppLog.Warn("announce", "复制配对码失败：" + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// 喊话记录（表2-1）：结果放在弹窗里看，页面卡片只留一句说明 + 一个按钮
+    /// （全应用规约：卡片只放固定内容，结果用弹窗）。
+    /// </summary>
+    private async void ShowHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var records = AnnounceHistory.Load();
+
+        var dialog = new ContentDialog
+        {
+            Title = "喊话记录",
+            CloseButtonText = "关闭",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            CornerRadius = new CornerRadius(8),
+        };
+
+        var host = new StackPanel { Spacing = 10, MinWidth = 380 };
+
+        if (records.Count == 0)
+        {
+            host.Children.Add(new TextBlock
+            {
+                Text = "还没有收到过喊话。",
+                FontSize = 13,
+                Foreground = Res("TextFillColorSecondaryBrush"),
+            });
+        }
+        else
+        {
+            var listHost = new StackPanel { Spacing = 12 };
+
+            foreach (var record in records)
+            {
+                var row = new StackPanel { Spacing = 2 };
+
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                head.Children.Add(new TextBlock
+                {
+                    Text = record.TimeText,
+                    FontSize = 11.5,
+                    Foreground = Res("TextFillColorSecondaryBrush"),
+                });
+
+                if (record.From.Length > 0)
+                {
+                    head.Children.Add(new TextBlock
+                    {
+                        Text = record.From,
+                        FontSize = 11.5,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    });
+                }
+
+                row.Children.Add(head);
+                row.Children.Add(new TextBlock
+                {
+                    Text = record.Text,
+                    FontSize = 13,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+
+                listHost.Children.Add(row);
+            }
+
+            host.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 420,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = listHost,
+            });
+        }
+
+        dialog.Content = host;
+        await dialog.ShowAsync();
+    }
+
+    /// <summary>按名字取主题画刷；取不到退回 null（文字用默认色，不影响阅读）。</summary>
+    private static Microsoft.UI.Xaml.Media.Brush? Res(string key)
+    {
+        try
+        {
+            if (Application.Current.Resources.TryGetValue(key, out var v)
+                && v is Microsoft.UI.Xaml.Media.Brush brush)
+            {
+                return brush;
+            }
+        }
+        catch { }
+        return null;
     }
 
     /// <summary>状态行只说人话：能不能收到。⛔ 不露退避秒数等实现细节。</summary>

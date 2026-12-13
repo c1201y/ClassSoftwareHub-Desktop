@@ -17,21 +17,38 @@ namespace ClassSoftwareHub.Desktop.Pages;
 /// <summary>发布说明里的一条（已经转过 Markdown，直接能往界面上摆）。</summary>
 public sealed class NoteLine
 {
-    public NoteLine(string text, bool isBullet)
+    public NoteLine(string text, bool isBullet, bool isQuote = false, int orderNumber = 0)
     {
         Text = text;
         IsBullet = isBullet;
+        IsQuote = isQuote;
+        OrderNumber = orderNumber;
     }
 
     public string Text { get; }
 
     public bool IsBullet { get; }
 
-    /// <summary>有圆点才留圆点那一列的宽度，正文段落不留空档。</summary>
-    public Visibility BulletVisibility => IsBullet ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>是不是 Markdown 的引用块（&gt; 段落）。</summary>
+    public bool IsQuote { get; }
 
-    /// <summary>正文段落比条目淡一点，读起来有主次。</summary>
-    public double Opacity => IsBullet ? 0.95 : 0.85;
+    /// <summary>有序列表序号（&gt;0 表示「1. xxx」这种）；0 表示无序列表或正文。</summary>
+    public int OrderNumber { get; }
+
+    /// <summary>行首标记：无序列表「•」、有序列表「1.」；引用与正文不留标记。</summary>
+    public string Marker => OrderNumber > 0 ? $"{OrderNumber}." : (IsBullet ? "•" : "");
+
+    /// <summary>有标记才留那一列宽度，正文段落与引用不留空档。</summary>
+    public Visibility MarkerVisibility => (IsBullet || OrderNumber > 0) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>引用比条目淡一档，正文段落介于两者之间。</summary>
+    public double Opacity => IsQuote ? 0.8 : (IsBullet || OrderNumber > 0 ? 0.95 : 0.85);
+
+    /// <summary>引用块左侧竖线（3px）；非引用不留边。</summary>
+    public Thickness QuoteBorderThickness => IsQuote ? new Thickness(3, 0, 0, 0) : new Thickness(0);
+
+    /// <summary>引用块的左内边距，让正文与竖线之间有呼吸。</summary>
+    public Thickness QuotePadding => IsQuote ? new Thickness(12, 2, 0, 2) : new Thickness(0);
 }
 
 /// <summary>
@@ -366,6 +383,24 @@ public sealed partial class ChangelogPage : Page
 
                 Flush();          // 上一组到此为止，新的标题开启下一组
                 title = heading;
+                continue;
+            }
+
+            // 引用块「> …」：剥掉 > 与多余空格，按引用行渲染（左侧竖线 + 淡一档）
+            if (line.StartsWith('>'))
+            {
+                var quoted = Inline(line.TrimStart('>').Trim());
+                if (quoted.Length > 0) lines.Add(new NoteLine(quoted, isBullet: false, isQuote: true));
+                continue;
+            }
+
+            // 有序列表「1. / 1) / 1、」：保留序号，用「1.」代替圆点
+            var ordered = Regex.Match(line, @"^(\d{1,3})[.)、]\s+(.+)$");
+            if (ordered.Success)
+            {
+                var text = Inline(ordered.Groups[2].Value.Trim());
+                if (text.Length > 0)
+                    lines.Add(new NoteLine(text, isBullet: false, orderNumber: int.Parse(ordered.Groups[1].Value)));
                 continue;
             }
 

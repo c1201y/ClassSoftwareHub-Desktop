@@ -1689,6 +1689,40 @@ public sealed partial class MainWindow : Window
     }
 
     
+    /// <summary>本次启动是升级后首次打开界面，且还没弹过更新日志（2026-12-13）。由 App 启动时置位。</summary>
+    public bool PendingChangelog { get; set; }
+
+    /// <summary>
+    /// 真正把主界面显示给用户时调一次：升级后首次打开界面就弹出更新日志窗，并记下「已看到该版本」。
+    /// 普通启动在 Activate 后调；静默 / 自动更新后的托盘启动，等用户从托盘唤回时（<see cref="ShowFromTray"/>）再调。
+    /// </summary>
+    public void FlushPendingChangelogNow()
+    {
+        if (!PendingChangelog) return;
+        PendingChangelog = false;
+
+        try
+        {
+            _settings.Current.LastChangelogVersion = ShellConfig.ShellVersion;
+            _settings.Save();
+        }
+        catch { /* 记不下就下次再弹，不影响本次 */ }
+
+        var q = DispatcherQueue;
+        if (q is null)
+        {
+            try { ChangelogWindow.Show(); } catch { }
+            return;
+        }
+
+        // 让主界面先把首帧画出来，再把更新日志窗叠上去（否则两个窗口同时抢前台）
+        q.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            try { ChangelogWindow.Show(); }
+            catch (Exception ex) { Core.AppLog.Warn("changelog", "弹出更新日志失败：" + ex.Message); }
+        });
+    }
+
     public void ShowFromTray()
     {
         try
@@ -1706,6 +1740,9 @@ public sealed partial class MainWindow : Window
                 p.Restore();
             Activate();
             SetForegroundWindow(hwnd);
+
+            // 静默 / 自动更新后的托盘启动：用户第一次把主界面唤出来时，再补弹更新日志（2026-12-13）
+            FlushPendingChangelogNow();
         }
         catch (Exception ex)
         {
@@ -2663,6 +2700,8 @@ public sealed partial class MainWindow : Window
         try { Views.ToolSidebarWindow.CloseForExit(); } catch { }
         try { Views.LogDetailWindow.CloseForExit(); } catch { }
         try { Views.LegalWindow.CloseForExit(); } catch { }
+        try { Views.ChangelogWindow.CloseForExit(); } catch { }
+        try { Views.AnnounceStickyWindow.CloseForExit(); } catch { }
         try { Views.SubjectToolsWindow.CloseForExit(); } catch { }
         try { Views.HashCheckWindow.CloseForExit(); } catch { }
         try { Views.ImageColorWindow.CloseForExit(); } catch { }

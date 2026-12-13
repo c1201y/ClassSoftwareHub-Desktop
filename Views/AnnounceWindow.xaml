@@ -58,12 +58,22 @@
                 <TranslateTransform x:Name="FooterShift" Y="10" />
             </StackPanel.RenderTransform>
 
-            <Button x:Name="CloseButton" Content="关闭" Click="Close_Click"
-                    HorizontalAlignment="Center" MinWidth="92" Padding="18,7"
-                    Background="#26FFFFFF" BorderThickness="0" CornerRadius="9"
-                    Foreground="#E6F2F4F7" FontSize="14"
-                    ToolTipService.ToolTip="关闭喊话（Esc）"
-                    AutomationProperties.Name="关闭喊话" />
+            <!-- 2026-12-13：加了「固定到桌面」（表2-1）。原来只有一个「关闭」按钮。 -->
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                <Button x:Name="PinToDesktopButton" Content="固定到桌面" Click="PinToDesktop_Click"
+                        MinWidth="116" Padding="18,7"
+                        Background="#26FFFFFF" BorderThickness="0" CornerRadius="9"
+                        Foreground="#E6F2F4F7" FontSize="14"
+                        ToolTipService.ToolTip="把这条喊话留在桌面右上角"
+                        AutomationProperties.Name="固定到桌面" />
+
+                <Button x:Name="CloseButton" Content="关闭" Click="Close_Click"
+                        MinWidth="92" Padding="18,7"
+                        Background="#26FFFFFF" BorderThickness="0" CornerRadius="9"
+                        Foreground="#E6F2F4F7" FontSize="14"
+                        ToolTipService.ToolTip="关闭喊话（Esc）"
+                        AutomationProperties.Name="关闭喊话" />
+            </StackPanel>
 
             <!-- 秒数单独一个定宽文本块：14 → 9 时后面那句不会跟着左右晃 -->
             <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Center">

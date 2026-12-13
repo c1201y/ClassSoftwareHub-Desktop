@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Shared.Updating;
 
 namespace ClassSoftwareHub.Desktop.Services.Updating;
 
@@ -120,6 +121,27 @@ public sealed class UpdateService
         {
             AppLog.Step("update", $"检查更新｜结果=已是最新｜最新发布={newest.Tag}｜通道内发布数={releases.Count}｜通道={ch}");
             return UpdateCheckResult.None($"已是最新（{ch} 通道）。");
+        }
+
+        // 回滚记录挡住的那一版直接跳过（2026-12-13）。
+        // 那台机器上这个包装上去起不来、靠本地缓存回滚过；不挡就会「更新→坏→回滚→再更新」无限循环。
+        // ⚠️ 只挡**恰好这一版**：换个版本号（修好了）照常提示更新。
+        var blocked = RollbackCache.ReadBlockedVersion();
+        if (!string.IsNullOrEmpty(blocked))
+        {
+            if (VersionCompare.Compare(blocked, currentVersion) == 0)
+            {
+                // 当前就跑在"被挡"的版本上 ⇒ 说明运行库已经补齐、它其实能用：记录作废
+                RollbackCache.ClearBlockMarker();
+                AppLog.Info("update", $"回滚记录作废｜当前版本={currentVersion} 已能正常运行");
+            }
+            else if (VersionCompare.Compare(blocked, newest.Version) == 0)
+            {
+                AppLog.Warn("update",
+                    $"检查更新｜结果=跳过｜原因=该版本在本机曾无法运行（已回滚）｜被挡版本={blocked}｜通道={ch}");
+                return UpdateCheckResult.None(
+                    $"检测到 {blocked}，但这个版本在这台电脑上无法运行，已自动跳过。后续版本仍会正常提示。");
+            }
         }
 
         AppLog.Done("update", $"检查更新｜结果=发现新版本｜新版本={newest.Tag}｜当前版本={currentVersion}｜通道={ch}");

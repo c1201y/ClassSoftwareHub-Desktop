@@ -107,7 +107,7 @@
 
 ### 1.4 导航结构（`Pages/ShellPage.xaml`）
 
-- 上半区：首页 / 软件下载 / Hub AI / 侧边布局 / 教室喊话 / 函数图像 / 课堂工具 / 系统工具 / 实验性功能（永远最后一位）。
+- 上半区：首页 / 软件下载 / Hub AI / 侧边布局 / 教室喊话 / 函数图像 / 课堂工具 / 系统工具 / 实验性功能（有子项时永远最后一位；catalog 为空则整组隐藏）。
 - 可自定义位置的项由 `Data/NavLayout.cs` 摆位，⛔ 不在 XAML 写死。顺序：教室类在前、系统类在后，统一排在「课堂工具」之上；教室喊话固定在「函数图像」之上。
 - 下半区：任务进行 / 关于 / 设置。「关于」收拢应用信息、反馈、更新日志、回声洞、授权、条款；`case "feedback"` / `case "changelog"` 保留。
 - 工具子项由 `ToolCatalog.All` 动态生成，工具清单只有一份。
@@ -122,7 +122,8 @@
 
 - 导航项 New / Beta 角标已整套移除（`NavBadges`、`BadgesAreFresh`、`ComposeLabel`、`MakeTextBadge`）；存档字段 `BadgeSinceVersion` / `BadgeSinceUtc` 保留不用。
 - `Controls/ExperimentalBadge` 与各页 `<ui:ExperimentalBadge FeatureId="…" />` 保留，`Update()` 恒 `Collapsed`；恢复标记就改回按 `ExperimentalFeatureCatalog.Find` 判断。
-- 「实验性功能」分组仍在，catalog 只剩「程序专杀」。口径：Beta = 已确定要做、还在打磨；实验性 = 连要不要做都没定，⛔ 不要混用。
+- 「实验性功能」分组仍在 XAML 与路由里，但 **2026-12-13 起 catalog 为空**：唯一一项「程序专杀」已转正、从 `ExperimentalFeatureCatalog` 移除并加进 `ToolCatalog`（`Group = System`），导航自动挂到「系统工具」下。`BuildExperimentalNavItems` 在 catalog 为空时把分组 `Collapsed`，catalog 非空会自动恢复；`SearchIndex` 里 tag `experimental` 的条目也随分组一并撤下，加回实验特性时要一起补。
+- 口径：Beta = 已确定要做、还在打磨；实验性 = 连要不要做都没定，⛔ 不要混用。
 
 ### 1.6 侧边栏模块（`Data/SidebarModule.cs` 是唯一清单）
 

@@ -10,6 +10,20 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!--
+              统一界面背景（表2-3，2026-12-13）。
+              NavigationView 默认会给内容区再叠一层 LayerFillColorDefault —— 就是那层「灰色模板」：
+              标题栏和侧栏是一层底、内容区是「同一层底 + 这层灰」，看过去像窗口被切成两块。
+              这里把导航相关的几层背景一律设为透明：侧栏 / 内容区 / 标题栏于是都直接落在窗口的同一片
+              材质上（默认 Mica），观感一致。
+              ⛔ 用 Transparent 而不是某个主题色：深浅两套主题都不用另写一份，也不会漏改。
+              ⛔ 不要再给 ShellPage 根节点补一层实色底 —— 那会把「材质」（Mica / 亚克力 / 纯色）设置直接盖掉。
+            -->
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+
             <!-- 快捷入口模板用：SVG 图标与 FontIcon 二选一显示 -->
             <csh:NullToCollapsed x:Key="NullToCollapsed" />
             <csh:NotNullToCollapsed x:Key="NotNullToCollapsed" />

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.Diagnostics;
 using ClassSoftwareHub.Desktop.Services.HubAi;
@@ -2133,7 +2134,7 @@ public sealed partial class HubAiPage : Page
             };
 
             var id = hit.Id;
-            button.Click += (_, _) => Frame.Navigate(typeof(DetailPage), id);
+            button.Click += (_, _) => Frame.Navigate(typeof(DetailPage), id, NavTransitions.Enter(Frame, typeof(DetailPage)));
             panel.Children.Add(button);
         }
 

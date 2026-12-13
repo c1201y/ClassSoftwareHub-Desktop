@@ -1088,6 +1088,23 @@ public partial class App : Application
             Core.AppLog.Info("startup", "主窗口构造失败: " + ex);
         }
 
+        // 更新日志：升级后首次真正打开主界面时自动弹（2026-12-13）。
+        // 全新安装 / 首次配置不弹，只记下当前版本，免得新装也报「本次更新」；
+        // 静默 / 自动更新后的托盘启动先不弹，等用户唤回主界面（ShowFromTray）时再补。
+        var changelogPending = hadSettingsFile
+            && !_oobePending
+            && !string.Equals(Settings.Current.LastChangelogVersion, Core.ShellConfig.ShellVersion, StringComparison.Ordinal);
+
+        if (!hadSettingsFile || _oobePending)
+        {
+            Settings.Current.LastChangelogVersion = Core.ShellConfig.ShellVersion;
+            Settings.Save();
+        }
+        else if (changelogPending && MainWindow is not null)
+        {
+            MainWindow.PendingChangelog = true;
+        }
+
         // 必须先解析再取走：原先 TakeShellTarget 排在 CaptureShellTarget 前面，
         // 冷启动带 --md 时目标为空，文件被静默丢掉、只亮主窗口。
         CaptureShellTarget();
@@ -1137,6 +1154,9 @@ public partial class App : Application
             {
                 Core.AppLog.Info("startup", "主窗口 Activate 失败: " + ex);
             }
+
+            // 普通（非静默）启动：主界面一显示就补弹更新日志（2026-12-13）
+            try { MainWindow?.FlushPendingChangelogNow(); } catch { /* 弹窗失败不影响启动 */ }
         }        else if (fromShellMenu)
         {
             // 右键菜单进来的这一趟：主界面不显示，只把对应的小窗口开出来。

@@ -23,18 +23,15 @@
             <ColumnDefinition Width="24" />
         </Grid.ColumnDefinitions>
 
-        <Grid Grid.Column="1" MaxWidth="960" Margin="0,36,0,44" RowSpacing="18">
+        <Grid Grid.Column="1" MaxWidth="960" Margin="0,20,0,44" RowSpacing="18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- ===== 标题区（原来那张大卡的信息压缩成一行） ===== -->
-            <StackPanel Spacing="5">
-                <TextBlock Text="更新日志" FontSize="28" FontWeight="Bold" />
-                <TextBlock x:Name="HeaderMeta" FontSize="12" Opacity="0.62"
-                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            </StackPanel>
+            <!-- ===== 窗口标题栏已写「更新日志」，这里只留一行版本 / 来源说明 ===== -->
+            <TextBlock x:Name="HeaderMeta" FontSize="12" Opacity="0.62"
+                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
 
             <Grid Grid.Row="1" ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
@@ -85,9 +82,9 @@
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="local:ReleaseRow">
                                     <StackPanel Spacing="1">
-                                        <TextBlock Text="{x:Bind Tag}" FontSize="13.5"
+                                        <TextBlock Text="{x:Bind Tag}" FontSize="14"
                                                    TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind SubLine}" FontSize="11.5"
+                                        <TextBlock Text="{x:Bind SubLine}" FontSize="12"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
@@ -95,7 +92,7 @@
                             </ListView.ItemTemplate>
                         </ListView>
 
-                        <TextBlock x:Name="StateText" Grid.Row="2" FontSize="11.5" Opacity="0.55"
+                        <TextBlock x:Name="StateText" Grid.Row="2" FontSize="12" Opacity="0.55"
                                    Margin="14,6,14,12" TextWrapping="Wrap" />
                     </Grid>
                 </Border>
@@ -116,18 +113,18 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
 
-                                            <TextBlock Text="{x:Bind Tag}" FontSize="19" FontWeight="SemiBold"
+                                            <TextBlock Text="{x:Bind Tag}" FontSize="20" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
 
                                             <Border Grid.Column="1" CornerRadius="9" Padding="7,1"
                                                     VerticalAlignment="Center"
                                                     BorderThickness="1"
                                                     BorderBrush="{x:Bind BadgeBrush}">
-                                                <TextBlock Text="{x:Bind ChannelText}" FontSize="11"
+                                                <TextBlock Text="{x:Bind ChannelText}" FontSize="11.5"
                                                            Foreground="{x:Bind BadgeBrush}" />
                                             </Border>
 
-                                            <TextBlock Grid.Column="2" Text="{x:Bind DateText}" FontSize="11.5"
+                                            <TextBlock Grid.Column="2" Text="{x:Bind DateText}" FontSize="12"
                                                        Opacity="0.5" HorizontalAlignment="Right"
                                                        VerticalAlignment="Center" />
                                         </Grid>
@@ -140,30 +137,36 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="local:NoteBlock">
                                                     <StackPanel Spacing="5" Margin="{x:Bind Margin}">
-                                                        <TextBlock Text="{x:Bind Title}" FontSize="15.5"
+                                                        <TextBlock Text="{x:Bind Title}" FontSize="16.5"
                                                                    FontWeight="SemiBold"
                                                                    Visibility="{x:Bind TitleVisibility}"
                                                                    TextWrapping="Wrap" />
                                                         <ItemsControl ItemsSource="{x:Bind Lines}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="local:NoteLine">
-                                                                    <Grid ColumnSpacing="8" Margin="0,0,0,3">
-                                                                        <Grid.ColumnDefinitions>
-                                                                            <ColumnDefinition Width="Auto" />
-                                                                            <ColumnDefinition Width="*" />
-                                                                        </Grid.ColumnDefinitions>
+                                                                    <!-- 引用行靠左侧 3px 竖线成块；其余行无边框、无内边距 -->
+                                                                    <Border Margin="0,0,0,3"
+                                                                            Padding="{x:Bind QuotePadding}"
+                                                                            BorderThickness="{x:Bind QuoteBorderThickness}"
+                                                                            BorderBrush="{ThemeResource TextFillColorTertiaryBrush}">
+                                                                        <Grid ColumnSpacing="8">
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="Auto" />
+                                                                                <ColumnDefinition Width="*" />
+                                                                            </Grid.ColumnDefinitions>
 
-                                                                        <TextBlock Text="•" FontSize="13"
-                                                                                   Opacity="0.45"
-                                                                                   Visibility="{x:Bind BulletVisibility}"
-                                                                                   VerticalAlignment="Top" />
+                                                                            <TextBlock Text="{x:Bind Marker}" FontSize="13"
+                                                                                       Opacity="0.45"
+                                                                                       Visibility="{x:Bind MarkerVisibility}"
+                                                                                       VerticalAlignment="Top" />
 
-                                                                        <TextBlock Grid.Column="1" Text="{x:Bind Text}"
-                                                                                   FontSize="13" LineHeight="21"
-                                                                                   TextWrapping="Wrap"
-                                                                                   IsTextSelectionEnabled="True"
-                                                                                   Opacity="{x:Bind Opacity}" />
-                                                                    </Grid>
+                                                                            <TextBlock Grid.Column="1" Text="{x:Bind Text}"
+                                                                                       FontSize="14" LineHeight="22"
+                                                                                       TextWrapping="Wrap"
+                                                                                       IsTextSelectionEnabled="True"
+                                                                                       Opacity="{x:Bind Opacity}" />
+                                                                        </Grid>
+                                                                    </Border>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
