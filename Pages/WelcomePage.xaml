@@ -125,7 +125,7 @@
                          没必要再摆出依附的样子，那一行已删（2026-09-26）。 -->
                     <TextBlock x:Name="ShellVersionText" FontSize="28" FontWeight="Bold"
                                TextWrapping="Wrap" />
-                    <TextBlock x:Name="CodeNameText" Text="Synesthesia" FontSize="28" FontWeight="Bold"
+                    <TextBlock x:Name="CodeNameText" Text="Sirius" FontSize="28" FontWeight="Bold"
                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                TextWrapping="Wrap" />
                 </StackPanel>
