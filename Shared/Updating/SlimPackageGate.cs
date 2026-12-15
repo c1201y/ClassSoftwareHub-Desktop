@@ -1,7 +1,4 @@
 using System;
-using System.IO;
-using System.Linq;
-using Microsoft.Win32;
 
 namespace ClassSoftwareHub.Shared.Updating;
 
@@ -38,14 +35,9 @@ public static class SlimPackageGate
     {
         try
         {
-            // 已经装着完整包 ⇒ 目录里躺着一套自包含运行时。这时再装瘦包，只会把 exe 与
-            // runtimeconfig 换成"依赖全局运行时"的版本，自包含那套留在原地 —— 混装后启动
-            // 直接失败（apphost 弹英文的 .NET 报错，用户看不懂）。所以这种情况继续下完整包。
-            if (InstalledCopyIsSelfContained())
-            {
-                return new SlimDecision(false, "当前装的是完整包（自带运行时），换瘦包会混装");
-            }
-
+            // 以前这里还会拦「当前目录是完整包（有 coreclr.dll）→ 不能换瘦包」。
+            // 2026-12-15 已去掉：瘦包安装器会在复制前清掉旧的自包含负载，完整包与瘦包可以互相覆盖；
+            // 这里只负责判断本机运行库够不够跑瘦包——运行库齐就能装。
             var report = RuntimeProbe.Check();
             return new SlimDecision(report.Ready, report.Describe());
         }
@@ -54,57 +46,6 @@ public static class SlimPackageGate
             // 判断不了就当不能 —— 宁可多下 40 MB，也不要让用户更新完打不开。
             return new SlimDecision(false, "检测运行环境时出错：" + ex.Message);
         }
-    }
-
-    /// <summary>
-    /// 本机装着的这份是不是自包含（目录里有 <c>coreclr.dll</c>）。
-    /// 完整包自包含、瘦包不带运行时，拿这个特征区分两者，不用去读版本号。
-    /// </summary>
-    private static bool InstalledCopyIsSelfContained()
-    {
-        foreach (var dir in InstalledDirectories())
-        {
-            try
-            {
-                if (File.Exists(Path.Combine(dir, "coreclr.dll"))) return true;
-            }
-            catch
-            {
-                // 某个位置读不到就试下一个
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// 可能装着本应用的目录：卸载记录里的安装位置 + 默认安装位置。
-    /// 键名与 <c>installer/ClassSoftwareHub.iss</c> 的 AppId 一致（那份注释写了永远不改）。
-    /// </summary>
-    private static IEnumerable<string> InstalledDirectories()
-    {
-        const string uninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        const string appKey = "{7A2C4D18-9F31-4C6B-8E5A-2D0B7F4A1C93}_is1";
-
-        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-        {
-            string? location = null;
-            try
-            {
-                using var key = hive.OpenSubKey(uninstallRoot + "\\" + appKey);
-                location = key?.GetValue("InstallLocation") as string;
-            }
-            catch
-            {
-                // 权限或键缺失：继续看默认位置
-            }
-
-            if (!string.IsNullOrWhiteSpace(location)) yield return location!;
-        }
-
-        yield return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Programs", "ClassSoftwareHub");
     }
 }
 

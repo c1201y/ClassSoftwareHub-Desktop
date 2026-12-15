@@ -109,7 +109,12 @@ public sealed partial class MiniTimer : UserControl
     }
 
     private void Fullscreen_Click(object sender, RoutedEventArgs e)
-        => TimerFullscreenWindow.Show(() => _remainMs, () => _totalMs, () => _running);
+    {
+        TimerFullscreenWindow.Show(() => _remainMs, () => _totalMs, () => _running);
+
+        // 进全屏后浮窗还浮在最上层会挡住中间那块字 —— 照全屏时钟的做法顺手收掉。
+        Views.ToolPaletteWindow.HidePalette();
+    }
 
     private void StartPause_Click(object sender, RoutedEventArgs e)
     {

@@ -96,6 +96,93 @@ public static class RollbackCache
         }
     }
 
+    /// <summary>安装尝试记录文件名：拉起安装器前写入目标版本，供下次启动判断失败版本。</summary>
+    public const string AttemptFileName = "install-attempt.txt";
+
+    /// <summary>安装尝试记录路径：<c>%LOCALAPPDATA%\ClassSoftwareHub\install-attempt.txt</c>。</summary>
+    public static string AttemptPath
+    {
+        get
+        {
+            try
+            {
+                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                return Path.Combine(Path.Combine(local, "ClassSoftwareHub"), AttemptFileName);
+            }
+            catch
+            {
+                return "";
+            }
+        }
+    }
+
+    /// <summary>
+    /// 在拉起安装器之前记下这次要装的版本。安装失败时应用已经退出，写不了记录；
+    /// 下次启动的 <c>UpdateService.ConsumeInstallOutcome</c> 读它来写阻止标记（2026-12-15）。
+    /// </summary>
+    public static void WriteAttempt(string? version)
+    {
+        try
+        {
+            var path = AttemptPath;
+            if (string.IsNullOrEmpty(path)) return;
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+            File.WriteAllText(path,
+                "version=" + (version ?? "") + Environment.NewLine +
+                "at=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + Environment.NewLine,
+                Encoding.UTF8);
+        }
+        catch (Exception)
+        {
+            // 记不下只是少一层保护，不拦安装
+        }
+    }
+
+    /// <summary>读这次安装尝试的目标版本；没有记录返回 <c>null</c>。</summary>
+    public static string? ReadAttemptVersion()
+    {
+        try
+        {
+            var path = AttemptPath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+
+            foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!line.Substring(0, eq).Trim().Equals("version", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var value = line.Substring(eq + 1).Trim();
+                return value.Length == 0 ? null : value;
+            }
+
+            return null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>清掉安装尝试记录（消费一次即删，避免影响下一次判断）。</summary>
+    public static void ClearAttempt()
+    {
+        try
+        {
+            var path = AttemptPath;
+            if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception)
+        {
+            // 删不掉无妨
+        }
+    }
+
     /// <summary>
     /// 在缓存目录里找「比 <paramref name="currentVersion"/> 更旧、且是完整包」的最新一份。
     /// 找不到返回 <c>null</c>（调用方据此走"无法回滚"的分支，⛔ 不要退化成联网下载）。

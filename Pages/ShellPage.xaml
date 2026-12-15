@@ -109,6 +109,16 @@
                                    IsHitTestVisible="False"
                                    Visibility="Collapsed" />
                     </Grid>
+
+                    <!-- 反馈中心：与任务进行并排，方便在标题栏直接找到（2026-12-15）。 -->
+                    <Button x:Name="FeedbackButton"
+                            Width="40" Height="40" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            AutomationProperties.Name="反馈中心" ToolTipService.ToolTip="反馈中心"
+                            Click="FeedbackButton_Click">
+                        <FontIcon Glyph="&#xE939;" FontSize="16" />
+                    </Button>
                 </StackPanel>
             </TitleBar.Content>
         </TitleBar>
