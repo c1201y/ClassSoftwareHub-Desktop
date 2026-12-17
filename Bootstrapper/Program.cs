@@ -52,6 +52,13 @@ internal static class Program
             return 2;
         }
 
+        // 完整包是自包含发布：.NET 与 Windows App SDK 都随包放在应用目录里（coreclr.dll 等在），
+        // 本来就不依赖机器上装没装全局运行时。必须先于 RuntimeProbe 放行 —— 否则没装全局 .NET 10
+        // 的电脑用完整包装完，[Run] 调起本壳时会被下面那套系统探测拦下，误报「缺少 .NET 10」
+        // （2026-12-17：部分电脑复现，实际完整包自带运行时）。
+        if (IsSelfContainedInstall(dir))
+            return Launch(appPath, args);
+
         RuntimeReport report;
         try
         {
@@ -67,6 +74,24 @@ internal static class Program
 
         ShowMissingRuntime(report, InstalledVersion(appPath));
         return 1;
+    }
+
+    /// <summary>
+    /// 当前安装目录是不是自带运行时的完整包（自包含发布）。
+    /// 用三个关键运行时文件同时存在来判断，避免把混装残留的单个文件当成完整包。
+    /// </summary>
+    private static bool IsSelfContainedInstall(string dir)
+    {
+        try
+        {
+            return File.Exists(Path.Combine(dir, "coreclr.dll"))
+                && File.Exists(Path.Combine(dir, "hostfxr.dll"))
+                && File.Exists(Path.Combine(dir, "hostpolicy.dll"));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>当前装着的版本号（取自 exe 的产品版本＝InformationalVersion）。取不到就当空。</summary>

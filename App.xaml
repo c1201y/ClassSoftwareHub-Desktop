@@ -14,13 +14,19 @@
               统一界面背景（表2-3，2026-12-13）。
               NavigationView 默认会给内容区再叠一层 LayerFillColorDefault —— 就是那层「灰色模板」：
               标题栏和侧栏是一层底、内容区是「同一层底 + 这层灰」，看过去像窗口被切成两块。
-              这里把导航相关的几层背景一律设为透明：侧栏 / 内容区 / 标题栏于是都直接落在窗口的同一片
+              这里把导航相关的几层背景设为透明：侧栏 / 内容区 / 标题栏于是都直接落在窗口的同一片
               材质上（默认 Mica），观感一致。
               ⛔ 用 Transparent 而不是某个主题色：深浅两套主题都不用另写一份，也不会漏改。
               ⛔ 不要再给 ShellPage 根节点补一层实色底 —— 那会把「材质」（Mica / 亚克力 / 纯色）设置直接盖掉。
+
+              例外（2026-12-17）：窗口变窄时导航栏会从「贴边停靠」变成「浮在内容上方」，这时它的
+              背景若是透明，下方页面文字会透出来、糊成一片。WinUI 模板里的命名正好相反（见 generic.xaml）：
+              · PaneOverlaying（窄窗浮层）沿用 NavigationViewDefaultPaneBackground；
+              · PaneNotOverlaying（宽窗停靠）才切到 NavigationViewExpandedPaneBackground。
+              所以把 Default 配成不透明的实色底（在下面 ThemeDictionaries 里按深浅色给），
+              Expanded 继续透明让宽窗保持统一材质。
             -->
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
 
@@ -315,6 +321,8 @@
             -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
+                    <!-- 窄窗浮层导航栏的不透明底（窗体的 SolidBackgroundFillColorBase：浅色 #F3F3F3） -->
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#F3F3F3" />
                     <LinearGradientBrush x:Key="HubAiCardBackground" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Color="#ECF3F0" Offset="0" />
                         <GradientStop Color="#EBEFF6" Offset="0.52" />
@@ -330,6 +338,8 @@
                     <SolidColorBrush x:Key="HubAiBubbleBackground" Color="#F1F2F2" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
+                    <!-- 窄窗浮层导航栏的不透明底（窗体的 SolidBackgroundFillColorBase：深色 #202020） -->
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#202020" />
                     <!--
                       ⚠️ 深色**不做多色氛围渐变**（2026-10-18 实测翻车）：
                           浅色下 5~8 级色差看着是"有温度"，同样的差值放在深色大面积上
@@ -354,6 +364,7 @@
                     <SolidColorBrush x:Key="HubAiBubbleBackground" Color="#2E3338" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource SystemColorWindowColor}" />
                     <LinearGradientBrush x:Key="HubAiCardBackground" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Color="{ThemeResource SystemColorWindowColor}" Offset="0" />
                         <GradientStop Color="{ThemeResource SystemColorWindowColor}" Offset="1" />
