@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Data;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -36,6 +37,14 @@ public sealed partial class MiniPickNumber : UserControl
     public MiniPickNumber()
     {
         InitializeComponent();
+        if (TouchInput.IsTouchScreen)
+        {
+            ResetButton.MinHeight = 44;
+            DrawButton.MinHeight = 44;
+            NoRepeatBox.MinHeight = 40;
+            ToNumberBox.MinHeight = 40;
+            CountNumberBox.MinHeight = 40;
+        }
 
         _roll = DispatcherQueue.CreateTimer();
         _roll.Interval = TimeSpan.FromMilliseconds(60);

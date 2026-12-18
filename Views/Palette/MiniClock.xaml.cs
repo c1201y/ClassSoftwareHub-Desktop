@@ -27,6 +27,12 @@ public sealed partial class MiniClock : UserControl
     public MiniClock()
     {
         InitializeComponent();
+        if (TouchInput.IsTouchScreen)
+        {
+            FullscreenButton.MinHeight = 44;
+            DetailsButton.MinHeight = 44;
+            ResetAppearanceButton.MinHeight = 40;
+        }
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(250);

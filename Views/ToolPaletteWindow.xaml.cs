@@ -50,6 +50,12 @@ public sealed partial class ToolPaletteWindow : Window
         InitializeComponent();
         Configure();
 
+        if (Core.TouchInput.IsTouchScreen)
+        {
+            OpenPageButton.Width = 44;
+            OpenPageButton.Height = 36;
+        }
+
         // SelectorBar 在 Loaded 时会自动选中第一项、把 _tool 冲回 pick-number，
         // 所以 ShowTool 指定的工具要等加载完再按 _tool 拨回（照 MiniPickNumber 的处理）。
         ToolPivot.Loaded += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>

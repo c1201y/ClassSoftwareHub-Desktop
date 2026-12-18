@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -26,6 +27,12 @@ public sealed partial class MiniStopwatch : UserControl
     public MiniStopwatch()
     {
         InitializeComponent();
+        if (TouchInput.IsTouchScreen)
+        {
+            StartButton.MinHeight = 44;
+            FullscreenButton.MinHeight = 44;
+            ResetButton.MinHeight = 44;
+        }
 
         _tick = DispatcherQueue.CreateTimer();
         _tick.Interval = TimeSpan.FromMilliseconds(50);

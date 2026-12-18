@@ -3537,6 +3537,7 @@ public sealed partial class ToolSidebarWindow : Window
     {
         var scale = Scale();
         var thick = CompactCollapsed ? CollapsedCompactThicknessDip : CollapsedThicknessDip;
+        if (Core.TouchInput.IsTouchScreen) thick += 10;
         var len = CompactCollapsed ? CollapsedCompactLengthDip : CollapsedLengthDip;
         var dipW = IsFlat ? len : thick;
         var dipH = IsFlat ? thick : len;

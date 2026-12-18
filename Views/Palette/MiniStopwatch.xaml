@@ -36,9 +36,9 @@
             </Grid.ColumnDefinitions>
             <Button x:Name="StartButton" Content="开始" Style="{StaticResource AccentButtonStyle}"
                     HorizontalAlignment="Stretch" Click="StartPause_Click" />
-            <Button Grid.Column="1" Content="全屏" Click="Fullscreen_Click"
+            <Button x:Name="FullscreenButton" Grid.Column="1" Content="全屏" Click="Fullscreen_Click"
                     ToolTipService.ToolTip="把秒表铺满整块屏幕，适合投影或比赛计时" />
-            <Button Grid.Column="2" Content="重置" Click="Reset_Click" />
+            <Button x:Name="ResetButton" Grid.Column="2" Content="重置" Click="Reset_Click" />
         </Grid>
     </Grid>
 </UserControl>

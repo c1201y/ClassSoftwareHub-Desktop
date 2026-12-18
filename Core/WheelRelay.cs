@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -33,11 +35,29 @@ public static class WheelRelay
     /// <summary>滚轮「一档」的位移。WinUI 的 ScrollViewer 默认一档＝3 行 ≈ 48 DIP，这里对齐它。</summary>
     private const double NotchDip = 48.0;
 
+    private const double TouchSlop = 12.0;
+
     /// <summary>一次挂载记录：接在谁身上、能转交给哪些容器、以及用来摘除的委托实例。</summary>
     private sealed class Hook
     {
         public PointerEventHandler Handler = null!;
+        public PointerEventHandler TouchDown = null!;
+        public PointerEventHandler TouchMove = null!;
+        public PointerEventHandler TouchUp = null!;
         public DependencyObject[] Targets = Array.Empty<DependencyObject>();
+
+        public ScrollViewer? PanTarget;
+        public uint PanPointerId;
+        public Point PanStart;
+        public double PanOffset;
+        public double PanLastY;
+        public long PanStamp;
+        public double PanSpeed;
+        public bool Panning;
+
+        public DispatcherQueueTimer? Fling;
+        public ScrollViewer? FlingTarget;
+        public double FlingSpeed;
     }
 
     private static readonly ConditionalWeakTable<UIElement, Hook> Hooks = new();
@@ -53,17 +73,160 @@ public static class WheelRelay
     public static void Attach(UIElement scrollHost, params DependencyObject[]? targets)
     {
         if (Hooks.TryGetValue(scrollHost, out var old))
+        {
             scrollHost.RemoveHandler(UIElement.PointerWheelChangedEvent, old.Handler);
+            scrollHost.RemoveHandler(UIElement.PointerPressedEvent, old.TouchDown);
+            scrollHost.RemoveHandler(UIElement.PointerMovedEvent, old.TouchMove);
+            scrollHost.RemoveHandler(UIElement.PointerReleasedEvent, old.TouchUp);
+            scrollHost.RemoveHandler(UIElement.PointerCanceledEvent, old.TouchUp);
+            scrollHost.RemoveHandler(UIElement.PointerCaptureLostEvent, old.TouchUp);
+            old.Fling?.Stop();
+        }
 
         var hook = new Hook
         {
             Targets = targets is { Length: > 0 } ? targets : Array.Empty<DependencyObject>(),
         };
         hook.Handler = (_, e) => OnWheel(scrollHost, hook, e);
+        hook.TouchDown = (_, e) => OnTouchDown(scrollHost, hook, e);
+        hook.TouchMove = (_, e) => OnTouchMove(scrollHost, hook, e);
+        hook.TouchUp = (_, e) => OnTouchUp(scrollHost, hook, e);
 
         Hooks.Remove(scrollHost);
         Hooks.Add(scrollHost, hook);
         scrollHost.AddHandler(UIElement.PointerWheelChangedEvent, hook.Handler, handledEventsToo: false);
+        scrollHost.AddHandler(UIElement.PointerPressedEvent, hook.TouchDown, handledEventsToo: true);
+        scrollHost.AddHandler(UIElement.PointerMovedEvent, hook.TouchMove, handledEventsToo: false);
+        scrollHost.AddHandler(UIElement.PointerReleasedEvent, hook.TouchUp, handledEventsToo: false);
+        scrollHost.AddHandler(UIElement.PointerCanceledEvent, hook.TouchUp, handledEventsToo: false);
+        scrollHost.AddHandler(UIElement.PointerCaptureLostEvent, hook.TouchUp, handledEventsToo: false);
+    }
+
+    // 触屏上的同一条路：手指落在滚动容器外面的留白里，也把这一下滑交给页面滚动。
+    private static void OnTouchDown(UIElement host, Hook hook, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch) return;
+
+        StopFling(hook);
+        if (e.Handled || hook.PanTarget is not null) return;
+        var p = e.GetCurrentPoint(host).Position;
+
+        ScrollViewer? fallback = null;
+        foreach (var target in hook.Targets)
+        {
+            var sv = Resolve(target);
+            if (sv is null || sv.ScrollableHeight <= 0) continue;
+            if (Contains(sv, host, p)) return;
+            fallback ??= sv;
+        }
+        if (fallback is null) return;
+
+        hook.PanTarget = fallback;
+        hook.PanPointerId = e.Pointer.PointerId;
+        hook.PanStart = p;
+        hook.PanOffset = fallback.VerticalOffset;
+        hook.PanLastY = p.Y;
+        hook.PanStamp = Environment.TickCount64;
+        hook.PanSpeed = 0;
+        hook.Panning = false;
+        try { host.CapturePointer(e.Pointer); } catch { }
+        e.Handled = true;
+    }
+
+    private static void OnTouchMove(UIElement host, Hook hook, PointerRoutedEventArgs e)
+    {
+        var sv = hook.PanTarget;
+        if (sv is null || e.Pointer.PointerId != hook.PanPointerId) return;
+
+        var p = e.GetCurrentPoint(host).Position;
+        var dx = p.X - hook.PanStart.X;
+        var dy = hook.PanStart.Y - p.Y;
+
+        if (!hook.Panning)
+        {
+            if (Math.Abs(dx) < TouchSlop && Math.Abs(dy) < TouchSlop) return;
+            if (Math.Abs(dx) > Math.Abs(dy))
+            {
+                hook.PanTarget = null;
+                try { host.ReleasePointerCapture(e.Pointer); } catch { }
+                return;
+            }
+            hook.Panning = true;
+        }
+
+        var to = hook.PanOffset + dy;
+        var max = sv.ScrollableHeight;
+        if (to < 0) to = 0;
+        else if (to > max) to = max;
+
+        var now = Environment.TickCount64;
+        var dt = now - hook.PanStamp;
+        if (dt > 0 && dt < 200)
+        {
+            var v = (hook.PanLastY - p.Y) / dt;
+            hook.PanSpeed = hook.PanSpeed * 0.5 + v * 0.5;
+        }
+        hook.PanLastY = p.Y;
+        hook.PanStamp = now;
+
+        e.Handled = true;
+        sv.ChangeView(null, to, null, disableAnimation: true);
+    }
+
+    private static void OnTouchUp(UIElement host, Hook hook, PointerRoutedEventArgs e)
+    {
+        var sv = hook.PanTarget;
+        if (sv is null || e.Pointer.PointerId != hook.PanPointerId) return;
+
+        var panning = hook.Panning;
+        var speed = hook.PanSpeed;
+        if (Environment.TickCount64 - hook.PanStamp > 120) speed = 0;
+
+        hook.PanTarget = null;
+        hook.Panning = false;
+        hook.PanSpeed = 0;
+        try { host.ReleasePointerCapture(e.Pointer); } catch { }
+
+        if (panning && Math.Abs(speed) > 0.25) StartFling(hook, sv, speed);
+        if (panning) e.Handled = true;
+    }
+
+    private static void StartFling(Hook hook, ScrollViewer sv, double speed)
+    {
+        StopFling(hook);
+        hook.FlingTarget = sv;
+        hook.FlingSpeed = speed;
+        hook.Fling = sv.DispatcherQueue.CreateTimer();
+        hook.Fling.Interval = TimeSpan.FromMilliseconds(16);
+        hook.Fling.IsRepeating = true;
+        hook.Fling.Tick += (_, _) => OnFlingTick(hook);
+        hook.Fling.Start();
+    }
+
+    private static void OnFlingTick(Hook hook)
+    {
+        var sv = hook.FlingTarget;
+        if (sv is null) { StopFling(hook); return; }
+
+        hook.FlingSpeed *= 0.92;
+        if (Math.Abs(hook.FlingSpeed) < 0.02) { StopFling(hook); return; }
+
+        var to = sv.VerticalOffset + hook.FlingSpeed * 16;
+        if (to <= 0 || to >= sv.ScrollableHeight)
+        {
+            sv.ChangeView(null, Math.Clamp(to, 0, sv.ScrollableHeight), null, disableAnimation: true);
+            StopFling(hook);
+            return;
+        }
+        sv.ChangeView(null, to, null, disableAnimation: true);
+    }
+
+    private static void StopFling(Hook hook)
+    {
+        hook.Fling?.Stop();
+        hook.Fling = null;
+        hook.FlingTarget = null;
+        hook.FlingSpeed = 0;
     }
 
     private static void OnWheel(UIElement host, Hook hook, PointerRoutedEventArgs e)

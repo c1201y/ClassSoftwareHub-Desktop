@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using ClassSoftwareHub.Desktop.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,15 @@ public sealed partial class MiniTimer : UserControl
     public MiniTimer()
     {
         InitializeComponent();
+        if (TouchInput.IsTouchScreen)
+        {
+            StartButton.MinHeight = 44;
+            FullscreenButton.MinHeight = 44;
+            ResetButton.MinHeight = 44;
+            HourBox.MinHeight = 40;
+            MinuteBox.MinHeight = 40;
+            SecondBox.MinHeight = 40;
+        }
 
         // 主题换了要重刷大号数字的颜色（代码里设的颜色不会自己跟着变）
         ActualThemeChanged += (_, _) => UpdateDisplay();

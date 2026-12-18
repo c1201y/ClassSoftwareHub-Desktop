@@ -51,8 +51,8 @@
         </Grid>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-            <Button Content="全屏时钟" Style="{StaticResource AccentButtonStyle}" Click="Fullscreen_Click" />
-            <Button Content="详细设置" Click="Details_Click"
+            <Button x:Name="FullscreenButton" Content="全屏时钟" Style="{StaticResource AccentButtonStyle}" Click="Fullscreen_Click" />
+            <Button x:Name="DetailsButton" Content="详细设置" Click="Details_Click"
                     ToolTipService.ToolTip="显示应用内的「时钟」工具页，可修改字体、底色、遮罩并保存预设" />
         </StackPanel>
     </Grid>
