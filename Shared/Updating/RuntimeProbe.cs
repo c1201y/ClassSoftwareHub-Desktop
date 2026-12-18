@@ -160,23 +160,33 @@ public static class RuntimeProbe
     /// <summary>目录下名为版本号的子目录里，取满足主版本要求的最高一个。</summary>
     private static string? HighestVersionIn(string dir)
     {
-        try
+        // 目录枚举可能被安全软件 / 磁盘繁忙瞬时打断（表现为「有时说有、有时说没有」）：
+        // 枚举抛异常时重试两次，别把一次瞬时 IO 失败当成没装运行时。
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            if (!Directory.Exists(dir)) return null;
+            try
+            {
+                if (!Directory.Exists(dir)) return null;
 
-            return Directory.EnumerateDirectories(dir)
-                .Select(Path.GetFileName)
-                .Where(name => !string.IsNullOrEmpty(name) && Version.TryParse(name, out _))
-                .Select(name => Version.Parse(name!))
-                .Where(v => v.Major >= MinDesktopMajor)
-                .OrderByDescending(v => v)
-                .Select(v => v.ToString())
-                .FirstOrDefault();
+                return Directory.EnumerateDirectories(dir)
+                    .Select(Path.GetFileName)
+                    .Where(name => !string.IsNullOrEmpty(name) && Version.TryParse(name, out _))
+                    .Select(name => Version.Parse(name!))
+                    .Where(v => v.Major >= MinDesktopMajor)
+                    .OrderByDescending(v => v)
+                    .Select(v => v.ToString())
+                    .FirstOrDefault();
+            }
+            catch
+            {
+                if (attempt < 2)
+                {
+                    try { System.Threading.Thread.Sleep(80); } catch { }
+                }
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        return null;
     }
 
     // ── Windows App Runtime ──────────────────────────────────
