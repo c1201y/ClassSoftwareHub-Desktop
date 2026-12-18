@@ -639,6 +639,10 @@ public sealed class UpdateService
     /// </summary>
     public static int? ConsumeInstallOutcome()
     {
+        // 先读走"这次本来要装哪个版本"（由 UpdateFlow 在拉起安装器前写入），无论有没有退出码都清掉。
+        var attemptVersion = RollbackCache.ReadAttemptVersion();
+        RollbackCache.ClearAttempt();
+
         try
         {
             var path = InstallOutcomePath;
@@ -653,6 +657,14 @@ public sealed class UpdateService
                 RebootRequired = true;
                 AppLog.Info("update", $"上次安装｜结果=成功但需重启｜原始退出码={code}｜处置=重启后完成安装");
                 return 0;
+            }
+
+            // 非 0 = 这次静默安装失败了（应用当时已经退出）。记下失败版本，更新检查会跳过它 ——
+            // 否则旧版启动后自动下载（复用本地坏包）并再次安装，形成「失败 → 回滚 → 再装」死循环。
+            if (code != 0 && !string.IsNullOrEmpty(attemptVersion))
+            {
+                RollbackCache.WriteBlockMarker(attemptVersion, $"上次静默安装失败（退出码 {code}）");
+                AppLog.Warn("update", $"上次安装未成功｜退出码={code}｜已记录跳过版本={attemptVersion}");
             }
 
             RebootRequired = false;

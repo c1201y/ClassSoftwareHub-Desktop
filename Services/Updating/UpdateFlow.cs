@@ -7,6 +7,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Shared.Updating;
 
 namespace ClassSoftwareHub.Desktop.Services.Updating;
 
@@ -411,6 +412,8 @@ public static class UpdateFlow
             //    随后必须**立刻真的退出应用**：Inno 一启动就查 AppMutex，
             //    这时应用还在的话安装会被静默取消（详见 UpdateService.RunInstaller 注释）。
             //    顺序反了（先装后退 / 不退）就是 2026-10-01「1.2 升不到 1.3」的根因。
+            // 先记下这次尝试的版本：安装失败时应用已经退出，下次启动据此跳过该版本，避免死循环。
+            RollbackCache.WriteAttempt(release.Version);
             UpdateService.RunInstaller(downloaded.FilePath);
             allowClose = true;
             await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
@@ -692,6 +695,10 @@ public static class UpdateFlow
             ? $"自动安装待装更新（无窗口）· {path}"
             : $"安装待装更新 · {path}");
 
+        var attemptedVersion = App.Settings.Current.UpdatePendingTag ?? "";
+        if (attemptedVersion.Length == 0)
+            attemptedVersion = RollbackCache.VersionFromFileName(Path.GetFileName(path)) ?? "";
+
         if (auto)
         {
             WriteTrayRelaunchFlag();
@@ -703,6 +710,8 @@ public static class UpdateFlow
             App.Settings.Save();
         }
 
+        // 记下这次尝试的版本：装失败后下次启动据此写阻止标记，防「失败 → 回滚 → 自动再装」死循环。
+        RollbackCache.WriteAttempt(attemptedVersion);
         UpdateService.RunInstaller(path, quiet: auto);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();
@@ -784,6 +793,10 @@ public static class UpdateFlow
 
         AppLog.Begin("update", $"启动时安装待装更新（无窗口）· {path}");
 
+        var attemptedVersion = s.UpdatePendingTag ?? "";
+        if (attemptedVersion.Length == 0)
+            attemptedVersion = RollbackCache.VersionFromFileName(Path.GetFileName(path)) ?? "";
+
         // 先清存档：安装失败也不会在下次启动时再退一次。
         s.UpdatePendingPath = "";
         s.UpdatePendingTag = "";
@@ -791,6 +804,9 @@ public static class UpdateFlow
 
         try
         {
+            // 记下这次尝试的版本：装失败后下次启动据此写阻止标记，防「失败 → 回滚 → 自动再装」死循环。
+            RollbackCache.WriteAttempt(attemptedVersion);
+
             // 这一趟是用户自己开的应用，装完要看到界面，所以**不**写「进托盘」标记。
             UpdateService.RunInstaller(path, quiet: true);
         }
@@ -827,6 +843,8 @@ public static class UpdateFlow
 
         AppLog.Begin("update", $"用本地安装包覆盖安装 · {installerPath}");
 
+        // 本地覆盖也记尝试版本：若包有问题装失败，下次启动会跳过这个版本，不再自动装回。
+        RollbackCache.WriteAttempt(RollbackCache.VersionFromFileName(Path.GetFileName(installerPath)) ?? "");
         UpdateService.RunInstaller(installerPath);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();

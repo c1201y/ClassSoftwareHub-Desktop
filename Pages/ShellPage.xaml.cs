@@ -333,6 +333,8 @@ public sealed partial class ShellPage : UserControl
 
     private void DownloadsButton_Click(object sender, RoutedEventArgs e) => NavigateTo("downloads");
 
+    private void FeedbackButton_Click(object sender, RoutedEventArgs e) => NavigateTo("feedback");
+
     
     private void UpdateBackButton()
     {

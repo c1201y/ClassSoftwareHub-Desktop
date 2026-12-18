@@ -80,7 +80,12 @@ public sealed partial class MiniStopwatch : UserControl
 
     /// <summary>全屏：把当前秒表时间交给全屏窗口，跟着一起走（关闭全屏不影响这里的表）。</summary>
     private void Fullscreen_Click(object sender, RoutedEventArgs e)
-        => StopwatchFullscreenWindow.Show(() => ElapsedMs, () => _running);
+    {
+        StopwatchFullscreenWindow.Show(() => ElapsedMs, () => _running);
+
+        // 进全屏后浮窗还浮在最上层会挡住中间那块字 —— 照全屏时钟的做法顺手收掉。
+        Views.ToolPaletteWindow.HidePalette();
+    }
 
     // ── 收起 / 再打开（浮窗隐藏时别白烧 CPU） ──────────────────
 

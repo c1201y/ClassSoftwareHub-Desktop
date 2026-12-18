@@ -182,8 +182,53 @@ begin
   Result := CheckForMutexes('{#AppName}.Desktop.SingleInstance');
 end;
 
+/// <summary>递归清空目录内容（保留目录本身）。删除失败返回 False。</summary>
+/// <remarks>
+/// 边枚举边删除时，FindNext 在部分系统上可能跳过条目 —— 所以外层按「本轮删掉过就再扫一遍」循环，
+/// 直到一轮里没有任何改动为止（失败时 RemovedAny=False 自然结束，不会空转）。
+/// </remarks>
+function DeleteDirContents(const Dir: String): Boolean;
+var
+  FindRec: TFindRec;
+  Item: String;
+  RemovedAny: Boolean;
+begin
+  Result := True;
+  repeat
+    RemovedAny := False;
+    if not FindFirst(AddBackslash(Dir) + '*', FindRec) then
+      Exit;
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          Item := AddBackslash(Dir) + FindRec.Name;
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            if DeleteDirContents(Item) then
+            begin
+              if RemoveDir(Item) then
+                RemovedAny := True
+              else
+                Result := False;
+            end
+            else
+              Result := False;
+          end
+          else if DeleteFile(Item) then
+            RemovedAny := True
+          else
+            Result := False;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  until not RemovedAny;
+end;
+
 /// <summary>
-/// 安装前把还在运行的旧版本关掉。
+/// 安装前把还在运行的旧版本关掉；瘦包覆盖完整包时顺带清掉旧的自包含运行时残留。
 ///
 /// ⚠️⚠️ 为什么非自己动手不可（2026-10-01 实测）：
 ///   ① 旧版本（≤ insider1.3）的更新流程调 `Application.Current.Exit()`，漏了应用自己的
@@ -201,46 +246,58 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   R: Integer;
+  #ifdef Slim
+  OldWasFull: Boolean;
+  #endif
 begin
   Result := '';
 
-  // 瘦包不能装进「已经装了完整包」的目录（2026-12-11）。
-  // 完整包是自包含的，目录里有 coreclr.dll；瘦包只带 179 个文件，覆盖掉 exe 与
-  // runtimeconfig 之后，目录就变成"自称依赖全局 .NET、却躺着一套自包含运行时"，
-  // 启动直接失败（apphost 弹英文的 .NET 报错）。在复制任何文件之前拦下。
+  // 瘦包覆盖完整包（2026-12-15 改）：完整包是自包含的，目录里有 coreclr.dll 等一套运行时；
+  // 瘦包不带这些文件，而 Inno 的 [Files] 只覆盖同名文件、不删除旧文件 —— 不清理就会变成
+  // "自称依赖全局 .NET、却躺着一套自包含运行时"的混装目录，启动直接失败（apphost 弹英文报错）。
+  // 所以在这里记下"原目录是完整包"，杀掉旧进程后清空本应用目录再复制瘦包。
   #ifdef Slim
-  if FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll') then
-  begin
-    Result := '该位置已安装含运行时的完整版本，精简安装包不能与其装在同一目录。' + #13#10 +
-              '请改用完整安装包，或先卸载当前版本再安装精简包。';
-    Exit;
-  end;
+  OldWasFull := FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll');
   #endif
 
-  if not AppIsRunning() then
-    Exit;
-
-  // 交互式安装时问一声；应用内更新的静默安装不打扰，直接关
-  if not WizardSilent() then
+  if AppIsRunning() then
   begin
-    if MsgBox('检测到 {#AppName} 正在运行，安装前需要先关闭它。' + #13#10 + #13#10 +
-              '是否继续？', mbConfirmation, MB_YESNO) = IDNO then
+    // 交互式安装时问一声；应用内更新的静默安装不打扰，直接关
+    if not WizardSilent() then
     begin
-      Result := '安装已取消：请先关闭 {#AppName} 再运行安装程序。';
-      Exit;
+      if MsgBox('检测到 {#AppName} 正在运行，安装前需要先关闭它。' + #13#10 + #13#10 +
+                '是否继续？', mbConfirmation, MB_YESNO) = IDNO then
+      begin
+        Result := '安装已取消：请先关闭 {#AppName} 再运行安装程序。';
+        Exit;
+      end;
+    end;
+
+    // ① 先好好请一次（用户若关掉了「关闭时收进托盘」，这一步它就自己退了）
+    Exec('cmd.exe', '/c taskkill /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Sleep(1500);
+
+    // ② 还不退就强杀
+    if AppIsRunning() then
+    begin
+      Exec('cmd.exe', '/c taskkill /F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, R);
+      Sleep(600);
     end;
   end;
 
-  // ① 先好好请一次（用户若关掉了「关闭时收进托盘」，这一步它就自己退了）
-  Exec('cmd.exe', '/c taskkill /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, R);
-  Sleep(1500);
-
-  // ② 还不退就强杀
-  if AppIsRunning() then
+  #ifdef Slim
+  // 仅当目录里确实躺着本应用（有主程序）时才清，避免用户把安装目录指到别处时误删其他文件。
+  // 用户数据（设置、缓存、安装包）在 %LOCALAPPDATA%\ClassSoftwareHub，不在安装目录里，不受影响。
+  if OldWasFull and FileExists(AddBackslash(WizardDirValue) + '{#AppExeName}') then
   begin
-    Exec('cmd.exe', '/c taskkill /F /IM {#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, R);
-    Sleep(600);
+    DeleteDirContents(WizardDirValue);
+    if FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll') then
+    begin
+      Result := '未能清理旧版本留下的运行时文件，请关闭占用安装目录的程序后重试。';
+      Exit;
+    end;
   end;
+  #endif
 end;
 
 /// <summary>NT 内核号 → 用户认识的商品名（6.1 = Win7 这种对应关系别让用户自己翻译）。</summary>
@@ -567,6 +624,32 @@ begin
     Result := AddBackslash(Dir) + Best;
 end;
 
+/// <summary>
+/// 记一笔「这个版本在本机装不起来/跑不起来，已回滚」（2026-12-15）。
+/// 与启动壳、桌面版的 RollbackCache 读同一份 %LOCALAPPDATA%\ClassSoftwareHub\rollback.txt：
+/// 桌面版检查更新时据此跳过该版本，否则旧版启动后会自动下载并再次安装坏包，形成死循环。
+/// 写不进去只是少一层保护，不拦回滚本身。
+/// </summary>
+function WriteRollbackMarker(const BlockedVersion, Reason: String): Boolean;
+var
+  Path, Dir: String;
+begin
+  Result := False;
+  try
+    Path := ExpandConstant('{localappdata}\ClassSoftwareHub\rollback.txt');
+    Dir := ExtractFileDir(Path);
+    if not DirExists(Dir) then
+      if not ForceDirectories(Dir) then
+        Exit;
+    Result := SaveStringToFile(Path,
+      'blocked=' + BlockedVersion + #13#10 +
+      'at=' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') + #13#10 +
+      'reason=' + Reason + #13#10, False);
+  except
+    Result := False;
+  end;
+end;
+
 function InitializeSetup(): Boolean;
 var
   Why: String;
@@ -622,6 +705,9 @@ begin
                '要现在用它回滚安装吗？（旧版本是自带运行库的，装完即可使用）',
                mbConfirmation, MB_YESNO) = IDYES) then
       begin
+        // 先记下"这一版在这台机器上跑不起来"，再拉起旧包回滚 —— 旧版启动后的自动更新检查
+        // 会跳过它，避免"更新 → 缺运行库 → 回滚 → 旧版又自动装回来"的死循环。
+        WriteRollbackMarker('{#DesktopVersion}', '缺少运行库，已回滚');
         Exec(RollbackPath, '/SILENT /SP- /NORESTART', '', SW_SHOW, ewNoWait, R);
         Result := False;
         Exit;

@@ -406,10 +406,20 @@ public sealed partial class MainWindow : Window
             var installOutcome = Services.Updating.UpdateService.ConsumeInstallOutcome();
             if (installOutcome is { } exitCode && exitCode != 0)
             {
+                // 失败版本已由 ConsumeInstallOutcome 记进回滚标记（更新检查会跳过它）；
+                // 残留的待装包路径也一并清掉，别再拿同一个包装第二次。
+                if (!string.IsNullOrEmpty(_settings.Current.UpdatePendingPath)
+                    || !string.IsNullOrEmpty(_settings.Current.UpdatePendingTag))
+                {
+                    _settings.Current.UpdatePendingPath = "";
+                    _settings.Current.UpdatePendingTag = "";
+                    _settings.Save();
+                }
+
                 Core.AppLog.Warn("update", $"上次静默安装未成功｜退出码={exitCode}｜当前版本=dv{ShellConfig.ShellVersion}");
                 ShowBalloon("上次更新可能没有成功",
                     $"安装程序返回了退出码 {exitCode}，本机仍是 dv{ShellConfig.ShellVersion}。\n" +
-                    "可到「设置 → 检查更新」再试一次。", null);
+                    "该版本已自动跳过，后续版本仍会正常提示。", null);
             }
 
             if (!_settings.Current.AutoCheckUpdate)
