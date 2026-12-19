@@ -209,6 +209,39 @@ public sealed partial class ToolSidebarWindow : Window
     
     private static readonly Dictionary<string, ToolSidebarWindow> _pool = new();
 
+    static ToolSidebarWindow()
+    {
+        Services.Overlay.OverlayArbiter.Register(new SidebarOverlayEntry());
+    }
+
+    /// <summary>
+    /// 侧栏接入共享浮层仲裁（2026-12-19，v1.3 开发清单 02）。
+    /// 侧栏本身保留原有开关（<c>SidebarEnabled</c>）；仲裁只负责「同一时刻只有一个入口展开」。
+    /// </summary>
+    private sealed class SidebarOverlayEntry : Services.Overlay.IOverlayEntry
+    {
+        public Services.Overlay.OverlayKind Kind => Services.Overlay.OverlayKind.Sidebar;
+
+        public bool IsExpanded
+        {
+            get
+            {
+                foreach (var w in _pool.Values)
+                    if (w._expanded) return true;
+                return false;
+            }
+        }
+
+        public void CollapseFromArbiter()
+        {
+            foreach (var w in _pool.Values.ToList())
+            {
+                try { if (w._expanded) w.Collapse(); }
+                catch { }
+            }
+        }
+    }
+
     
     private readonly string _edge;
 
@@ -743,34 +776,15 @@ public sealed partial class ToolSidebarWindow : Window
     {
         try
         {
-            var hwnd = WindowNative.GetWindowHandle(this);
-            _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd));
+            _appWindow = Services.Overlay.OverlayWindowHost.Attach(this);
+            if (_appWindow is null)
+            {
+                Log("浮层窗口配置失败，侧边栏未初始化");
+                return;
+            }
+
             _appWindow.Title = "工具侧边栏";
             _appWindow.Closing += (_, _) => Core.AppLog.Info("exit", $"侧边栏 Closing edge={_edge}");
-
-            _appWindow.IsShownInSwitchers = false;          
-
-            if (_appWindow.Presenter is OverlappedPresenter p)
-            {
-                p.SetBorderAndTitleBar(false, false);       
-                p.IsResizable = false;
-                p.IsMaximizable = false;
-                p.IsMinimizable = false;
-                p.IsAlwaysOnTop = true;                    
-            }
-
-            var ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
-            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex | WsExToolWindow));
-
-            // 侧边栏永远置顶，也永远要守卫（2026-12-06）：上课时被别的窗口压住就失去意义。
-            // 关闭时摘掉登记，避免守卫往已销毁的句柄发消息。
-            try
-            {
-                Services.TopmostGuard.Apply(App.Settings.Current.TopmostGuardMode);
-                Services.TopmostGuard.Track(hwnd);
-                Closed += (_, _) => Services.TopmostGuard.Untrack(hwnd);
-            }
-            catch { }
 
             
             
@@ -919,6 +933,7 @@ public sealed partial class ToolSidebarWindow : Window
         StopSlide();                                      
         _collapseEpoch++;                                 
         _expanded = true;
+        Services.Overlay.OverlayArbiter.NotifyExpanded(Services.Overlay.OverlayKind.Sidebar);
         ResetPanelOpacity();
 
         
@@ -970,6 +985,8 @@ public sealed partial class ToolSidebarWindow : Window
     private void FinishCollapse(bool fadeIn = false)
     {
         if (_expanded) return;
+
+        Services.Overlay.OverlayArbiter.NotifyCollapsed(Services.Overlay.OverlayKind.Sidebar);
 
         
         if (fadeIn) SetPanelOpacity(0f);
