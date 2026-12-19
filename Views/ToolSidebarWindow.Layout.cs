@@ -223,25 +223,39 @@ public sealed partial class ToolSidebarWindow
                     : Windows.UI.Color.FromArgb(110, 255, 255, 255)));
     }
 
+    // 过渡期强制不透明的渲染回调：存字段，触发完/关窗时可成对摘掉（2026-12-19，清单 03）。
+    private EventHandler<object>? _opaqueHoldHandler;
+
     private void HoldOpaqueForTransition(int frames = 8)
     {
         ApplyPanelBrush(opaque: true);
         try
         {
+            ReleaseOpaqueHold();
             var left = frames;
             EventHandler<object>? handler = null;
             handler = (_, _) =>
             {
                 if (left-- > 0) return;
-                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= handler!;
+                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= handler!; } catch { }
+                if (ReferenceEquals(_opaqueHoldHandler, handler)) _opaqueHoldHandler = null;
                 ApplyPanelBrush();
             };
+            _opaqueHoldHandler = handler;
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += handler;
         }
         catch
         {
             ApplyPanelBrush();       
         }
+    }
+
+    /// <summary>摘掉过渡期不透明回调（可重复调用）。</summary>
+    private void ReleaseOpaqueHold()
+    {
+        if (_opaqueHoldHandler is null) return;
+        try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _opaqueHoldHandler; } catch { }
+        _opaqueHoldHandler = null;
     }
 
     private void ResetPanelOpacity() => SetPanelOpacity(1f);
@@ -280,35 +294,43 @@ public sealed partial class ToolSidebarWindow
 
     private void ReassertCollapsed()
     {
-        DispatcherQueue.TryEnqueue(() =>
+        try
         {
-            try
+            DispatcherQueue.TryEnqueue(() =>
             {
-                if (_expanded || _appWindow is null) return;
+                try
+                {
+                    if (_expanded || _appWindow is null) return;
 
-                
-                
-                
-                if (_slideFrame is not null) return;
+                    
+                    
+                    
+                    if (_slideFrame is not null) return;
 
-                
-                
-                var size = CollapsedSize();
-                var pos = EdgePosition(size.Width, size.Height);
-                var now = _appWindow.Size;
-                var at = _appWindow.Position;
-                if (now.Width == size.Width && now.Height == size.Height
-                    && Math.Abs(at.X - pos.X) <= 2 && Math.Abs(at.Y - pos.Y) <= 2) return;
+                    
+                    
+                    var size = CollapsedSize();
+                    var pos = EdgePosition(size.Width, size.Height);
+                    var now = _appWindow.Size;
+                    var at = _appWindow.Position;
+                    if (now.Width == size.Width && now.Height == size.Height
+                        && Math.Abs(at.X - pos.X) <= 2 && Math.Abs(at.Y - pos.Y) <= 2) return;
 
-                Log("兜底落位：尺寸/位置没对上，纠一次");
-                _appWindow.MoveAndResize(new RectInt32(pos.X, pos.Y, size.Width, size.Height));
-                ApplyRoundRegion(size);
-            }
-            catch (Exception ex)
-            {
-                Log("兜底落位失败: " + ex.Message);
-            }
-        });
+                    Log("兜底落位：尺寸/位置没对上，纠一次");
+                    _appWindow.MoveAndResize(new RectInt32(pos.X, pos.Y, size.Width, size.Height));
+                    ApplyRoundRegion(size);
+                }
+                catch (Exception ex)
+                {
+                    Log("兜底落位失败: " + ex.Message);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            // 窗口正在关闭时 DispatcherQueue 可能已停，排队失败属预期，不往外抛。
+            Log("兜底落位排队失败: " + ex.Message);
+        }
     }
 
     private static Windows.UI.Color AccentColor() =>

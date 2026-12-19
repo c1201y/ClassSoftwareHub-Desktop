@@ -182,7 +182,14 @@ public sealed partial class ToolSidebarWindow : Window
         Configure();
 
         Core.AppLog.Info("exit", $"侧边栏实例已建 edge={_edge}");
-        Closed += (_, _) => Core.AppLog.Info("exit", $"侧边栏 Closed edge={_edge}");
+        Closed += (_, _) =>
+        {
+            // 关窗即收干净：动画帧回调、看门狗与空闲计时器一并停掉（2026-12-19，清单 03）。
+            try { StopSlide(); } catch { }
+            try { _idle.Stop(); } catch { }
+            ReleaseOpaqueHold();
+            Core.AppLog.Info("exit", $"侧边栏 Closed edge={_edge}");
+        };
     }
 
     public static void ShowSidebar()

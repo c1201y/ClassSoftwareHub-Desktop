@@ -255,7 +255,17 @@ public sealed partial class MainWindow
         });
     }
 
+    private bool _manualUpdateChecking;
+
     private async Task CheckUpdateManualAsync()
+    {
+        if (_manualUpdateChecking) return;
+        _manualUpdateChecking = true;
+        try { await CheckUpdateManualCoreAsync(); }
+        finally { _manualUpdateChecking = false; }
+    }
+
+    private async Task CheckUpdateManualCoreAsync()
     {
         try
         {

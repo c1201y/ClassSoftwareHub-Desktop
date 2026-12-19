@@ -325,6 +325,9 @@ public sealed partial class MainWindow
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _boundsTimer;
 
+    /// <summary>恢复窗口位置后延迟 600ms 再校一次的看门狗计时器（2026-12-19：原来是不可取消的 Task.Delay）。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _placementSettleTimer;
+
     private void ApplyPendingPlacement()
     {
         if (_placementApplied || _appWindow is null) return;
@@ -337,11 +340,16 @@ public sealed partial class MainWindow
             
             
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _ = Task.Run(async () =>
+            if (queue is not null)
             {
-                await Task.Delay(600);
-                _ = queue.TryEnqueue(ApplyPlacementCore);
-            });
+                try { _placementSettleTimer?.Stop(); } catch { }
+                var timer = queue.CreateTimer();
+                _placementSettleTimer = timer;
+                timer.Interval = TimeSpan.FromMilliseconds(600);
+                timer.IsRepeating = false;
+                timer.Tick += (_, _) => { try { ApplyPlacementCore(); } catch { } };
+                timer.Start();
+            }
         }
         catch (Exception ex) { Core.AppLog.Warn("shell", "恢复窗口位置失败：" + ex.Message); }
     }

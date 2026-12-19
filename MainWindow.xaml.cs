@@ -222,25 +222,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // 首帧等待：渲染回调与看门狗计时器都存字段，触发后或窗口关闭时成对摘掉（2026-12-19，清单 03）。
+    private EventHandler<object>? _firstFrameHandler;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _firstFrameGuardTimer;
+    private bool _firstFrameDone;
+
     private void StartToolSidebarAfterFirstFrame()
     {
-        var done = false;
-        EventHandler<object>? onFrame = null;
-        Microsoft.UI.Dispatching.DispatcherQueueTimer? guard = null;
+        _firstFrameDone = false;
+        var queue = DispatcherQueue;
 
         void Fire(string how)
         {
-            if (done) return;
-            done = true;
+            if (_firstFrameDone) return;
+            _firstFrameDone = true;
 
-            if (onFrame is not null)
-            {
-                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= onFrame; } catch { }
-            }
-            if (guard is not null)
-            {
-                try { guard.Stop(); } catch { }
-            }
+            ReleaseFirstFrameHooks();
 
             Core.AppLog.Info("startup", $"主窗口首帧就绪（{how}）→ 挂工具侧边栏");
             StartToolSidebar();
@@ -251,10 +248,10 @@ public sealed partial class MainWindow : Window
             _ = PrewarmWebRuntimeAsync();
         }
 
-        onFrame = (_, _) => Fire("首帧");
+        _firstFrameHandler = (_, _) => Fire("首帧");
         try
         {
-            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += onFrame;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += _firstFrameHandler;
         }
         catch
         {
@@ -264,17 +261,31 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var queue = DispatcherQueue;
             if (queue is not null)
             {
-                guard = queue.CreateTimer();
-                guard.Interval = TimeSpan.FromMilliseconds(2000);
-                guard.IsRepeating = false;
-                guard.Tick += (_, _) => Fire("超时兜底");
-                guard.Start();
+                _firstFrameGuardTimer = queue.CreateTimer();
+                _firstFrameGuardTimer.Interval = TimeSpan.FromMilliseconds(2000);
+                _firstFrameGuardTimer.IsRepeating = false;
+                _firstFrameGuardTimer.Tick += (_, _) => Fire("超时兜底");
+                _firstFrameGuardTimer.Start();
             }
         }
         catch { }
+    }
+
+    /// <summary>摘掉首帧等待的渲染回调与看门狗（可重复调用）。</summary>
+    private void ReleaseFirstFrameHooks()
+    {
+        if (_firstFrameHandler is not null)
+        {
+            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _firstFrameHandler; } catch { }
+            _firstFrameHandler = null;
+        }
+        if (_firstFrameGuardTimer is not null)
+        {
+            try { _firstFrameGuardTimer.Stop(); } catch { }
+            _firstFrameGuardTimer = null;
+        }
     }
 
     public bool IsVisibleNow()
@@ -283,11 +294,15 @@ public sealed partial class MainWindow : Window
         catch { return false; }
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _visibleWatchdogTimer;
+
     public void ArmStartupVisibleWatchdog()
     {
         try
         {
+            try { _visibleWatchdogTimer?.Stop(); } catch { }
             var timer = DispatcherQueue.CreateTimer();
+            _visibleWatchdogTimer = timer;
             timer.Interval = TimeSpan.FromMilliseconds(800);
             timer.IsRepeating = false;
             timer.Tick += (_, _) =>
@@ -372,6 +387,15 @@ public sealed partial class MainWindow : Window
     {
         Core.AppLog.Info("exit", $"主窗口 Closed (exitRequested={_exitRequested})");
         DownloadManager.Current.Finished -= OnDownloadFinished;
+        Services.License.ClientAuth.ActivationRequired -= OnActivationRequired;
+        Activated -= OnFirstActivated;
+        ReleaseFirstFrameHooks();
+        try { _visibleWatchdogTimer?.Stop(); } catch { }
+        _visibleWatchdogTimer = null;
+        try { _boundsTimer?.Stop(); } catch { }
+        _boundsTimer = null;
+        try { _placementSettleTimer?.Stop(); } catch { }
+        _placementSettleTimer = null;
         try { _settings.Save(); } catch { }
         try { _tray?.Dispose(); } catch { }
         _tray = null;

@@ -119,10 +119,17 @@ public sealed partial class MainWindow
 
     private bool _sheetSuspended;
 
+    // 网页浮层的代次（2026-12-19，清单 03）：每次打开/关闭都 +1，
+    // 在途的 await 回来后发现代次变了就立刻退出，不覆盖新状态。
+    private int _sheetEpoch;
+    private Storyboard? _sheetStory;
+    private int _sheetAnimEpoch;
+
     public async void ShowWebSheet(string? url, string? title = null)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
         var href = url.Trim();
+        var epoch = ++_sheetEpoch;
 
         if (!href.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
@@ -163,7 +170,17 @@ public sealed partial class MainWindow
             if (!_sheetReady)
             {
                 var env = await _runtime.GetEnvironmentAsync();
+                if (epoch != _sheetEpoch)
+                {
+                    WebSheetRing.IsActive = false;
+                    return;
+                }
                 await SheetWeb.EnsureCoreWebView2Async(env);
+                if (epoch != _sheetEpoch)
+                {
+                    WebSheetRing.IsActive = false;
+                    return;
+                }
 
                 var core = SheetWeb.CoreWebView2;
                 core.Settings.IsStatusBarEnabled = false;
@@ -183,6 +200,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
+            if (epoch != _sheetEpoch) return;
             WebSheetRing.IsActive = false;
             WebSheetTitle.Text = "网页无法打开：" + ex.Message;
         }
@@ -203,6 +221,8 @@ public sealed partial class MainWindow
 
     private void PlaySheetAnimation(bool show)
     {
+        try { _sheetStory?.Stop(); } catch { }
+        var animEpoch = ++_sheetAnimEpoch;
         var ease = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn };
 
         var fade = new DoubleAnimation
@@ -234,12 +254,13 @@ public sealed partial class MainWindow
         {
             story.Completed += (_, _) =>
             {
-                
+                if (animEpoch != _sheetAnimEpoch) return;
                 WebSheet.Visibility = Visibility.Collapsed;
                 SuspendWebSheet();
             };
         }
 
+        _sheetStory = story;
         story.Begin();
     }
 
@@ -247,11 +268,29 @@ public sealed partial class MainWindow
     {
         if (_sheetSuspended || !_sheetReady || SheetWeb?.CoreWebView2 is null) return;
 
-        try { _sheetSuspended = await WebViewMemory.SuspendAsync(SheetWeb, "网页浮层"); }
-        catch { _sheetSuspended = false; }
+        var epoch = _sheetEpoch;
+        try
+        {
+            var suspended = await WebViewMemory.SuspendAsync(SheetWeb, "网页浮层");
+            if (epoch != _sheetEpoch)
+            {
+                // 挂起期间浮层又被打开了：撤销这次挂起，别把新打开的页面冻住。
+                if (suspended) WebViewMemory.Resume(SheetWeb, "网页浮层");
+                return;
+            }
+            _sheetSuspended = suspended;
+        }
+        catch
+        {
+            if (epoch == _sheetEpoch) _sheetSuspended = false;
+        }
     }
 
-    private void CloseWebSheet() => PlaySheetAnimation(show: false);
+    private void CloseWebSheet()
+    {
+        _sheetEpoch++;
+        PlaySheetAnimation(show: false);
+    }
 
     private void WebSheetClose_Click(object sender, RoutedEventArgs e) => CloseWebSheet();
 
