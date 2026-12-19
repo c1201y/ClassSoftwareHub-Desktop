@@ -114,6 +114,7 @@ public static class IconPalette
             {
                 try
                 {
+                    using var audit = Core.NetAudit.BeginScope("IconPalette.主色取色");
                     var bytes = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
                     if (bytes.Length > 0) picked = await FromBytesAsync(bytes).ConfigureAwait(false);
                 }

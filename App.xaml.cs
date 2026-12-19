@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -1549,7 +1550,10 @@ public partial class App : Application
         {
             Core.NetAudit.FlushIfActive();
             if (!Services.LogHome.Established) return;
-            Core.AppLog.Info("exit", $"进程正常终止（退出码 {Environment.ExitCode}）");
+            var code = Environment.ExitCode;
+            Core.AppLog.Info("exit", code == 0
+                ? "进程正常终止（退出码 0）"
+                : $"进程异常终止（退出码 {code}）");
         }
         catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:1539", __ex); }
     }
@@ -1574,9 +1578,15 @@ public partial class App : Application
         }
 
         // 2026-12-19（清单 04）：Release 不再统一吞掉 UI 未处理异常。
-        // 先同步把完整现场写进 crash.log，再交给运行时终止进程 ——
-        // 不再 Handled = true 带病继续（可能停在白屏或假成功状态上）。
-        Core.CrashReporter.Record("XAML 未处理异常", ex);
-        e.Handled = false;
+        // 实测 WinUI 3：只设 e.Handled = false 并不会让进程退出，异常会被框架再抛一次后继续运行
+        // （2026-12-19 自测 --crash-test 发现进程仍在跑、crash.log 记了两遍）。
+        // 所以这里记录完整现场后显式结束进程（非零退出码），不再带病继续、也不停在白屏上。
+        if (Interlocked.Exchange(ref _crashExiting, 1) == 0)
+            Core.CrashReporter.Record("XAML 未处理异常", ex);
+        e.Handled = true;
+        try { Environment.Exit(1); } catch { /* 退出失败交给运行时兜底 */ }
     }
+
+    /// <summary>正在因未处理异常退出（防 WinUI 重复派发同一异常时重复记崩溃日志）。</summary>
+    private static int _crashExiting;
 }

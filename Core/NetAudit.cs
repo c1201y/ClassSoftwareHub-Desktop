@@ -45,6 +45,10 @@ public static class NetAudit
     private static int _active;
     private static int _written;
 
+    // 调用方可用 BeginScope 标注来源：HttpClient 的诊断回调在异步续体栈上，原生堆栈常常拿不到调用方，
+    // 用 AsyncLocal 作用域跨 await 传递最可靠（不开启审计时零开销）。
+    private static readonly AsyncLocal<string?> ScopeOrigin = new();
+
     /// <summary>本次进程是否以审计模式启动（由参数决定，不读设置）。</summary>
     public static bool Requested { get; private set; }
 
@@ -101,6 +105,28 @@ public static class NetAudit
         try { Environment.Exit(0); } catch { /* 退出失败交给运行时 */ }
     }
 
+    private sealed class NoopScope : IDisposable
+    {
+        public static readonly NoopScope Instance = new();
+        public void Dispose() { }
+    }
+
+    private sealed class ScopeState : IDisposable
+    {
+        private readonly string? _previous;
+        public ScopeState(string? previous) => _previous = previous;
+        public void Dispose() => ScopeOrigin.Value = _previous;
+    }
+
+    /// <summary>给当前异步调用链标注来源（如 <c>AppIconCache.图标下载</c>）；未处于审计模式时返回空对象。</summary>
+    public static IDisposable BeginScope(string origin)
+    {
+        if (Volatile.Read(ref _active) == 0) return NoopScope.Instance;
+        var previous = ScopeOrigin.Value;
+        ScopeOrigin.Value = origin;
+        return new ScopeState(previous);
+    }
+
     /// <summary>切换阶段标签（如首次激活后调用 <c>Mark("首屏后")</c>）。</summary>
     public static void Mark(string phase)
     {
@@ -154,18 +180,44 @@ public static class NetAudit
     {
         try
         {
+            // ① 优先用调用方显式标注的异步作用域（HttpClient 事件多数在异步续体栈上，堆栈里拿不到调用方）
+            if (ScopeOrigin.Value is { Length: > 0 } scoped) return scoped;
+
+            // ② 再尝试从当前堆栈找产品程序集的直接调用方法
             var st = new StackTrace(2, false);
             var self = typeof(NetAudit).Assembly;
             foreach (var f in st.GetFrames())
             {
                 var m = f.GetMethod();
                 var t = m?.DeclaringType;
-                if (t is null || t.Assembly != self || t == typeof(NetAudit)) continue;
-                return t.Name + "." + m!.Name;
+                if (t is null || t.Assembly != self || IsAuditType(t)) continue;
+                return FriendlyMethodName(t, m!.Name);
             }
         }
         catch { /* 取不到调用点不影响记录 */ }
-        return "未知调用点";
+        return "未标注来源";
+    }
+
+    private static string FriendlyMethodName(Type type, string methodName)
+    {
+        // 异步状态机的类型名形如 <PingOnceAsync>d__10：还原成「外层类.方法名」
+        var name = type.Name;
+        var arrow = name.StartsWith('<') ? name.IndexOf('>') : -1;
+        if (arrow > 1)
+        {
+            var outer = type.DeclaringType?.Name ?? "";
+            var method = name[1..arrow];
+            return outer.Length > 0 ? outer + "." + method : method;
+        }
+        return type.Name + "." + methodName;
+    }
+
+    /// <summary>审计器自身及其嵌套观察者类型都要跳过，否则调用点永远记成 HttpEventObserver.OnNext。</summary>
+    private static bool IsAuditType(Type? type)
+    {
+        for (var t = type; t is not null; t = t.DeclaringType)
+            if (t == typeof(NetAudit)) return true;
+        return false;
     }
 
     private static void WriteReport()

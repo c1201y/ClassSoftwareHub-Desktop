@@ -494,6 +494,7 @@ public static class AppIconCache
     {
         try
         {
+            using var audit = Core.NetAudit.BeginScope("AppIconCache.图标下载");
             using var http = new HttpClient { Timeout = FetchTimeout };
             return await http.GetByteArrayAsync(url, ct).ConfigureAwait(false);
         }
