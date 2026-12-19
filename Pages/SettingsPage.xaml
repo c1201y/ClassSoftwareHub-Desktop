@@ -394,7 +394,7 @@
 
                 <TextBlock Text="功能开关" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                 <StackPanel Spacing="4">
-                    <controls:SettingsCard Header="新功能开关"
+                    <controls:SettingsCard Header="Mercury 前瞻功能"
                                            Description="开启后可试用尚未正式发布的功能。">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE713;" />
