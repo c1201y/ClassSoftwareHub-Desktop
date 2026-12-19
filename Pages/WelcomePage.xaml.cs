@@ -79,6 +79,16 @@ public sealed partial class WelcomePage : Page
         {
             _recommendStoryboard?.Stop();
             _recommendStoryboard = null;
+
+            // 2026-12-19（清单 03 自测发现）：静态事件与共享软件模型的长生命周期订阅必须在离开页面时摘掉，
+            // 否则本页被 Frame 缓存淘汰后仍被它们持有，每次重建都会多留一份整棵视觉树（实测每轮导航 +
+            // 数百句柄、数 MB 内存）。重新进入时 Loaded 会从头订阅并在下一拍重建推荐区。
+            App.Content.Changed -= OnContentChanged;
+            Services.Updating.UpdateNotice.Changed -= OnUpdateNoticeChanged;
+            foreach (var a in _iconSubscribed) a.PropertyChanged -= OnAppIconChanged;
+            _iconSubscribed.Clear();
+            _iconLayers.Clear();
+            RecommendStrip.Children.Clear();
         };
     }
 

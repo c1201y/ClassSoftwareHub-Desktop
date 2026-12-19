@@ -29,6 +29,8 @@
     <Compile Include="..\..\Core\AppUri.cs" />
     <Compile Include="..\..\Core\LruCache.cs" />
     <Compile Include="..\..\Shared\Updating\ReleaseTagRules.cs" />
+    <Compile Include="..\..\Shared\Updating\UpdateModels.cs" />
+    <Compile Include="..\..\Shared\Updating\RollbackCache.cs" />
   </ItemGroup>
 
 </Project>

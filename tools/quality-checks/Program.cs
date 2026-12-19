@@ -2,6 +2,7 @@ using System.Text.Json;
 using ClassSoftwareHub.Desktop;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
+using ClassSoftwareHub.Desktop.Services.Updating;
 using ClassSoftwareHub.Shared.Updating;
 
 var pass = 0;
@@ -151,6 +152,73 @@ var threads = Enumerable.Range(0, 8).Select(t => Task.Run(() =>
 })).ToArray();
 await Task.WhenAll(threads);
 Check(stress.Count <= 64, $"8 线程并发写入后不超容量（实际 {stress.Count}）");
+
+// ── 8. 版本比较与回滚候选（清单 05/更新链路共用）─────────────────
+Console.WriteLine();
+Console.WriteLine("== 8. VersionCompare / RollbackCache 版本规则 ==");
+Check(VersionCompare.Compare("1.2.5", "1.2.5") == 0, "同版本相等");
+Check(VersionCompare.Compare("1.2.5", "1.2.4") > 0, "1.2.5 > 1.2.4");
+Check(VersionCompare.Compare("1.2.5-insider1.1", "1.2.5") < 0, "预览版 < 同号正式版");
+Check(VersionCompare.Compare("1.2.5-insider1.1", "1.2.5-insider1.2") < 0, "预览迭代 1.1 < 1.2");
+Check(VersionCompare.Compare("1.2.5-insider1.9", "1.2.5-insider1.10") < 0, "预览迭代按数字比（9 < 10）");
+Check(VersionCompare.Compare("dv1.2.5-insider1.1", "1.2.5-insider1.1") == 0, "dv 前缀等价");
+Check(VersionCompare.Compare("v1.2.3", "1.2.3") == 0, "v 前缀等价");
+Check(VersionCompare.Compare("1.2", "1.2.0") == 0, "缺段补 0");
+Check(VersionCompare.Compare("1.3", "1.2.9") > 0, "1.3 > 1.2.9");
+Check(VersionCompare.IsNewer("1.2.5", "1.2.4") && !VersionCompare.IsNewer("1.2.4", "1.2.4"), "IsNewer 语义");
+Check(VersionCompare.Compare("1.0.0", null) > 0 && VersionCompare.Compare(null, "1.0.0") < 0, "空版本按 0 处理");
+Check(UpdateChannels.Parse("insider") == UpdateChannel.Insider && UpdateChannels.Parse("INSIDER") == UpdateChannel.Insider, "通道解析大小写不敏感");
+Check(UpdateChannels.Parse("") == UpdateChannel.Stable && UpdateChannels.Parse(null) == UpdateChannel.Stable && UpdateChannels.Parse("bogus") == UpdateChannel.Stable, "未知通道回退正式版");
+Check(UpdateChannels.ToText(UpdateChannel.Insider) == "insider" && UpdateChannels.ToText(UpdateChannel.Stable) == "stable", "通道序列化");
+
+Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.4.exe") == "1.2.4", "从完整包文件名取版本");
+Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.5-insider1.1.exe") == "1.2.5-insider1.1", "从预览包文件名取版本");
+Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-slim-dv1.2.4.exe") == "1.2.4", "瘦包文件名也取出版本");
+Check(RollbackCache.VersionFromFileName("x-DV1.0.0.EXE") == "1.0.0", "大小写不敏感");
+Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-1.2.4.exe") is null, "无 -dv 标记返回 null");
+Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.4.zip") is null, "非 exe 返回 null");
+Check(RollbackCache.VersionFromFileName("") is null && RollbackCache.VersionFromFileName((string?)null) is null, "空名返回 null");
+
+Check(RollbackCache.CompareVersions("1.2.4", "1.2.5") < 0, "回滚比较：1.2.4 旧于 1.2.5");
+Check(RollbackCache.CompareVersions("1.2.5", "1.2.5") == 0, "回滚比较：同版本相等");
+Check(RollbackCache.CompareVersions("1.2.5-insider1.1", "1.2.5") < 0, "回滚比较：预览旧于正式");
+Check(RollbackCache.CompareVersions("1.2.5-insider1.1", "1.2.5-insider1.2") < 0, "回滚比较：预览迭代递增");
+Check(RollbackCache.CompareVersions("1.2.5-insider1.10", "1.2.5-insider1.9") > 0, "回滚比较：迭代数字按数值比");
+Check(RollbackCache.CompareVersions(null, "1.0.0") < 0 && RollbackCache.CompareVersions("1.2.4", null) > 0, "回滚比较：空值按 0 处理");
+
+// ── 9. 边界补充（AppUri / UrlGuard / 转换器）────────────────────
+Console.WriteLine();
+Console.WriteLine("== 9. 解析与守卫边界 ==");
+Check(AppUri.Parse("  csh://settings/update  ") is { Kind: AppUriKind.Settings, Target: "update" }, "首尾空白被裁掉");
+Check(AppUri.Parse("\"csh://page/downloads\"") is { Kind: AppUriKind.Page, Target: "downloads" }, "双引号包裹也认");
+Check(AppUri.Parse("csh://settings/appearance/theme") is { Kind: AppUriKind.Settings, Target: "appearance/theme" }, "两级标识保留");
+Check(AppUri.Parse("csh://settings") is null, "缺标识返回 null");
+Check(AppUri.Parse("MS-SETTINGS:display") is { Kind: AppUriKind.System, Target: "display" }, "系统设置协议大小写不敏感");
+Check(AppUri.Parse("ms-settings:") is { Kind: AppUriKind.System, Target: "" }, "空系统标识原样交出（由系统判断）");
+Check(AppUri.Parse("csh://page/downloads/extra") is { Kind: AppUriKind.Page, Target: "downloads/extra" }, "页面标识可带额外段");
+Check(AppUri.Parse("http://example.com") is null && AppUri.Parse("csh:") is null, "非应用链接与空协议拒绝");
+
+Check(!UrlGuard.IsPublicHttp("https://127.0.0.1:8080/x", out _), "回环 IP 带端口仍拒绝");
+Check(!UrlGuard.IsPublicHttp("https://[::1]/", out _), "IPv6 回环拒绝");
+Check(!UrlGuard.IsPublicHttp("https://[fe80::1]/", out _), "IPv6 链路本地拒绝");
+Check(!UrlGuard.IsPublicHttp("https://[fd00::1]/", out _), "IPv6 ULA 拒绝");
+Check(UrlGuard.IsPublicHttp("https://[2001:4860:4860::8888]/", out _), "IPv6 公网允许");
+Check(!UrlGuard.IsPublicHttp("https://169.254.1.1/", out _), "169.254/16 拒绝");
+Check(!UrlGuard.IsPublicHttp("https://100.64.0.1/", out _), "100.64/10 拒绝");
+Check(!UrlGuard.IsPublicHttp("https://172.31.255.255/", out _), "172.31 拒绝");
+Check(UrlGuard.IsPublicHttp("https://172.32.0.1/", out _), "172.32 允许");
+Check(UrlGuard.IsPublicHttp("https://223.5.5.5/", out _), "公网 DNS 允许");
+Check(!UrlGuard.IsPublicHttp("https://224.0.0.1/", out _), "组播拒绝");
+Check(!UrlGuard.IsPublicHttp("https://0.0.0.0/", out _), "0.0.0.0 拒绝");
+Check(!UrlGuard.IsPublicHttp("https://198.18.0.1/", out _), "198.18/15 基准网拒绝");
+Check(UrlGuard.IsLoopbackHttp("https://[::1]:3000") && !UrlGuard.IsLoopbackHttp("ftp://127.0.0.1"), "回环判断含 IPv6 与协议限制");
+
+var dup = JsonSerializer.Deserialize<Dictionary<string, string>>(
+    "{\"master\":\"on\",\"MASTER\":\"off\"}", opt)!;
+Check(dup.Count == 1 && dup["master"] == "off", "大小写重复键后者覆盖前者");
+var spaced = JsonSerializer.Deserialize<Dictionary<string, string>>(
+    "{\"master\":\" on \"}", opt)!;
+Check(!FeatureGate.Evaluate(spaced, FeatureGateKeys.Master), "带空格的 on 不视为开启（宁缺勿开）");
 
 Console.WriteLine();
 Console.WriteLine($"===== 通过 {pass} · 失败 {fail} =====");
