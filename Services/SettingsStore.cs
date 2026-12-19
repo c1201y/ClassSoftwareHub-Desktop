@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ClassSoftwareHub.Desktop.Services;
 
@@ -685,6 +686,17 @@ public sealed class AppSettings
     public string MarkdownEditorFont { get; set; } = "";
 
     public double MarkdownEditorFontSize { get; set; }
+
+    /// <summary>
+    /// 功能开关表（2026-12-19，v1.3 开发清单 01）：键见 <see cref="FeatureGateKeys"/>，值为 "on" / "off"。
+    /// 走 <see cref="FeatureSwitchMapConverter"/> 容错：单值损坏只当关闭，不拖垮整份设置。
+    /// ⛔ 业务代码不要直接读这张表，统一走 <see cref="FeatureGate"/>。
+    /// </summary>
+    [JsonConverter(typeof(FeatureSwitchMapConverter))]
+    public Dictionary<string, string> FeatureSwitches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>功能开关的迁移代次（2026-12-19）。只增不重跑，旧配置读入后由 <c>EnsureFeatureGates</c> 补齐。</summary>
+    public int FeatureGateRevision { get; set; }
 }
 
 
@@ -734,6 +746,7 @@ public sealed class SettingsStore
         Current = settings;
         EnsureNewSidebarModules();
         MigrateSidebarFooter();
+        EnsureFeatureGates();
         Save();
     }
 
@@ -798,8 +811,58 @@ public sealed class SettingsStore
         {
             EnsureNewSidebarModules();
             MigrateSidebarFooter();
+            EnsureFeatureGates();
             SeedUpdateAutoPrefs();
         }
+    }
+
+    /// <summary>
+    /// 功能开关的迁移与清洗（2026-12-19，v1.3 开发清单 01）。
+    ///
+    /// <para>
+    /// 旧配置里没有 <see cref="AppSettings.FeatureSwitches"/>：只补上总开关 = 关闭，
+    /// 其余子项保持「未写入」，由 <see cref="FeatureGate.IsEnabled"/> 取各自默认值 ——
+    /// 总开关关闭时全部为关，打开后仅侧栏新版默认为开。已有配置的旧字段一律不动。
+    /// </para>
+    /// <para>
+    /// 值只认 "on" / "off"：其余写法（含损坏值）按关闭写回。重复执行结果不变（幂等）。
+    /// 未知键保持原样（可能是更新版本留下的），读取时本来就会忽略。
+    /// </para>
+    /// </summary>
+    private void EnsureFeatureGates()
+    {
+        var changed = false;
+
+        var map = Current.FeatureSwitches;
+        if (map is null)
+        {
+            map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Current.FeatureSwitches = map;
+            changed = true;
+        }
+
+        if (Current.FeatureGateRevision < 1)
+        {
+            if (!map.ContainsKey(FeatureGateKeys.Master))
+            {
+                map[FeatureGateKeys.Master] = FeatureGate.Off;
+                changed = true;
+            }
+
+            Current.FeatureGateRevision = 1;
+            changed = true;
+        }
+
+        foreach (var key in map.Keys.ToList())
+        {
+            var value = map[key];
+            if (string.Equals(value, FeatureGate.On, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(value, FeatureGate.Off, StringComparison.OrdinalIgnoreCase)) continue;
+            map[key] = FeatureGate.Off;
+            changed = true;
+        }
+
+        if (changed) Save();
     }
 
     /// <summary>

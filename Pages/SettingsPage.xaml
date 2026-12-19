@@ -392,6 +392,19 @@
                 
 
 
+                <TextBlock Text="功能开关" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
+                <StackPanel Spacing="4">
+                    <controls:SettingsCard Header="新功能开关"
+                                           Description="开启后可试用尚未正式发布的功能。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE713;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="FeatureMasterSwitch" OnContent="开" OffContent="关" MinWidth="0"
+                                      Toggled="FeatureMasterSwitch_Toggled" />
+                    </controls:SettingsCard>
+                    <StackPanel x:Name="FeatureGatePanel" Spacing="4" Visibility="Collapsed" />
+                </StackPanel>
+
                 <TextBlock Text="诊断" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                 <StackPanel Spacing="4">
 

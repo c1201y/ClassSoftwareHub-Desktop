@@ -10,6 +10,7 @@ using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.License;
 using ClassSoftwareHub.Desktop.Services.Updating;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -34,6 +35,10 @@ public sealed partial class SettingsPage : Page
 
     private bool _loading = true;
     private bool _contentBusy;
+
+    // 功能开关（2026-12-19，v1.3 开发清单 01）：「键 → 开关控件」清单，卡片按 FeatureGateCatalog 生成。
+    private readonly List<(string Key, ToggleSwitch Switch)> _featureGateSwitches = new();
+    private bool _updatingFeatureGates;
     
     
     
@@ -66,9 +71,69 @@ public sealed partial class SettingsPage : Page
     {
         InitializeComponent();
 
-        
+        BuildFeatureGateCards();
+
         ActualThemeChanged += (_, _) => ApplyQuickLinkIcons();
 
+    }
+
+    /// <summary>按 FeatureGateCatalog 逐项生成功能开关卡片（2026-12-19）。</summary>
+    private void BuildFeatureGateCards()
+    {
+        foreach (var def in FeatureGateCatalog.All)
+        {
+            var toggle = new ToggleSwitch
+            {
+                OnContent = "开",
+                OffContent = "关",
+                MinWidth = 0,
+                Tag = def.Key,
+            };
+            toggle.Toggled += FeatureGateSwitch_Toggled;
+
+            var card = new SettingsCard
+            {
+                Header = def.Name,
+                Description = def.Description,
+                HeaderIcon = new FontIcon { Glyph = def.Glyph },
+                Content = toggle,
+            };
+
+            FeatureGatePanel.Children.Add(card);
+            _featureGateSwitches.Add((def.Key, toggle));
+        }
+    }
+
+    /// <summary>把总开关与各子开关刷新成当前生效值；总开关关闭时子项整块隐藏。</summary>
+    private void RefreshFeatureGates()
+    {
+        _updatingFeatureGates = true;
+        try
+        {
+            var master = FeatureGate.MasterEnabled;
+            FeatureMasterSwitch.IsOn = master;
+            FeatureGatePanel.Visibility = master ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var (key, toggle) in _featureGateSwitches)
+                toggle.IsOn = FeatureGate.IsEnabled(key);
+        }
+        finally
+        {
+            _updatingFeatureGates = false;
+        }
+    }
+
+    private void FeatureMasterSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _updatingFeatureGates) return;
+        FeatureGate.SetEnabled(FeatureGateKeys.Master, FeatureMasterSwitch.IsOn);
+        RefreshFeatureGates();
+    }
+
+    private void FeatureGateSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _updatingFeatureGates) return;
+        if (sender is not ToggleSwitch toggle || toggle.Tag is not string key) return;
+        FeatureGate.SetEnabled(key, toggle.IsOn);
     }
 
     
@@ -223,6 +288,7 @@ public sealed partial class SettingsPage : Page
         MinimizeSwitch.IsOn = s.MinimizeOnStart;
         TraySwitch.IsOn = s.CloseToTray;
         ShellMenuSwitch.IsOn = s.ShellMenuEnabled;
+        RefreshFeatureGates();
 
         // 「经典右键菜单」只对 Win11 有意义：Win10 本来就是那套菜单，露出来只会让人困惑。
         var isWin11 = Environment.OSVersion.Version.Build >= 22000;
