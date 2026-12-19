@@ -23,6 +23,32 @@ public static class OverlayWindowHost
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
+    /// <summary>浮层默认材质：亚克力（与侧栏现状一致）。</summary>
+    public static void ApplyAcrylic(Window window)
+    {
+        window.SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+    }
+
+    /// <summary>
+    /// 浮层窗口形状与命中区域（2026-12-19，v1.3 开发清单 02）。
+    /// <paramref name="preferNativeRounded"/> 为 true 且系统是 Win11 时用原生圆角，
+    /// 否则用圆角区域裁剪 —— 圆角之外不响应指针，避免透明角落挡住后面的窗口。
+    /// </summary>
+    public static void ApplyWindowShape(Window window, int width, int height, int radiusPx, bool preferNativeRounded)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+
+        if (preferNativeRounded && Core.SystemInfo.IsWin11)
+        {
+            Core.WindowChrome.ClearRoundRegion(hwnd);
+            Core.WindowChrome.SetRounded(hwnd, rounded: true);
+            return;
+        }
+
+        if (Core.SystemInfo.IsWin11) Core.WindowChrome.SetRounded(hwnd, rounded: false);
+        Core.WindowChrome.SetRoundRegion(hwnd, width, height, radiusPx);
+    }
+
     /// <summary>
     /// 把窗口配置成浮层窗口并接入置顶守卫。
     /// 返回 <see cref="AppWindow"/>；配置失败时返回 null 并记录日志，不抛出。

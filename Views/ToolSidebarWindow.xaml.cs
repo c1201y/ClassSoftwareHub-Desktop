@@ -169,7 +169,7 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
-    private const double CollapseSlideMs = 190;
+    private const double CollapseSlideMs = Services.Overlay.OverlayMotion.PanelFadeMs;
 
     
     
@@ -478,6 +478,27 @@ public sealed partial class ToolSidebarWindow : Window
     
     
     
+    /// <summary>
+    /// 关闭侧栏（总开关关掉）时释放窗口、计时器与置顶守卫登记（2026-12-19，v1.3 开发清单 02）。
+    /// 仅隐藏会让窗口与计时器常驻，反复启停容易累积残留；重新打开时按需重建实例。
+    /// </summary>
+    private static void Teardown()
+    {
+        foreach (var w in _pool.Values.ToList())
+        {
+            try
+            {
+                w.StopSlide();
+                w._idle.Stop();
+                w.Close();
+            }
+            catch { }
+        }
+
+        _pool.Clear();
+        Services.Overlay.OverlayArbiter.NotifyCollapsed(Services.Overlay.OverlayKind.Sidebar);
+    }
+
     private static List<ToolSidebarWindow> SyncInstances(string? ratioEdge = null, double ratio = -1)
     {
         var want = DesiredEdges();
@@ -600,7 +621,7 @@ public sealed partial class ToolSidebarWindow : Window
     
     public static void ApplySetting(string? ratioEdge = null, double ratio = -1)
     {
-        if (!App.Settings.Current.SidebarEnabled) { HideSidebar(); return; }
+        if (!App.Settings.Current.SidebarEnabled) { Teardown(); return; }
         foreach (var w in SyncInstances(ratioEdge, ratio))
         {
             w.Present();
@@ -789,7 +810,7 @@ public sealed partial class ToolSidebarWindow : Window
             
             
             
-            SystemBackdrop = new DesktopAcrylicBackdrop();
+            Services.Overlay.OverlayWindowHost.ApplyAcrylic(this);
             ApplyPanelBrush();
             ThemeHost.Apply(Root, external: true);         
             BuildToolButtons();                            
@@ -1206,7 +1227,7 @@ public sealed partial class ToolSidebarWindow : Window
     {
         App.Settings.Current.SidebarEnabled = false;
         App.Settings.Save();
-        HideSidebar();                                    
+        ApplySetting();
     }
 
     
@@ -2796,7 +2817,7 @@ public sealed partial class ToolSidebarWindow : Window
         catch (Exception ex) { Log("滑入落位失败: " + ex.Message); }
         ApplyRoundRegion(size);                           
 
-        TweenWindow(start, finalPos, 220);
+        TweenWindow(start, finalPos, Services.Overlay.OverlayMotion.ExpandSlideMs);
     }
 
     
@@ -2837,7 +2858,7 @@ public sealed partial class ToolSidebarWindow : Window
 
         
         var watchdog = DispatcherQueue.CreateTimer();
-        watchdog.Interval = TimeSpan.FromMilliseconds(ms + 400);
+        watchdog.Interval = TimeSpan.FromMilliseconds(ms + Services.Overlay.OverlayMotion.SlideWatchdogGraceMs);
         watchdog.IsRepeating = false;
         watchdog.Tick += (_, _) =>
         {
@@ -2867,7 +2888,7 @@ public sealed partial class ToolSidebarWindow : Window
         
         var thickness = IsFlat ? size.Height : size.Width;
         var to = OutwardOffset(from, thickness + 2);
-        TweenWindow(from, to, 240, done);
+        TweenWindow(from, to, Services.Overlay.OverlayMotion.CollapseSlideMs, done);
         return true;
     }
 
@@ -2901,12 +2922,12 @@ public sealed partial class ToolSidebarWindow : Window
             var slide = compositor.CreateVector3KeyFrameAnimation();
             slide.InsertKeyFrame(1f, Vector3.Zero,
                 compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f)));
-            slide.Duration = TimeSpan.FromMilliseconds(190);
+            slide.Duration = TimeSpan.FromMilliseconds(Services.Overlay.OverlayMotion.ContentSlideInMs);
             v.StartAnimation("Offset", slide);
 
             var fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(1f, 1f);
-            fade.Duration = TimeSpan.FromMilliseconds(190);
+            fade.Duration = TimeSpan.FromMilliseconds(Services.Overlay.OverlayMotion.ContentSlideInMs);
             v.StartAnimation("Opacity", fade);
         }
         catch (Exception ex)
@@ -3507,22 +3528,10 @@ public sealed partial class ToolSidebarWindow : Window
         if (_appWindow is null) return;
         try
         {
-            var hwnd = WindowNative.GetWindowHandle(this);
-            var collapsed = !_expanded;
-
-            if (Core.SystemInfo.IsWin11 && !collapsed)
-            {
-                
-                Core.WindowChrome.ClearRoundRegion(hwnd);
-                Core.WindowChrome.SetRounded(hwnd, rounded: true);
-                return;
-            }
-
-            
-            if (Core.SystemInfo.IsWin11) Core.WindowChrome.SetRounded(hwnd, rounded: false);
-
-            var radius = (int)Math.Round(8 * Scale());     
-            Core.WindowChrome.SetRoundRegion(hwnd, size.Width, size.Height, radius);
+            var radius = (int)Math.Round(8 * Scale());
+            // 展开态走系统原生圆角，收起态用圆角区域裁剪（透明角落不拦指针）。
+            Services.Overlay.OverlayWindowHost.ApplyWindowShape(this, size.Width, size.Height, radius,
+                preferNativeRounded: _expanded);
         }
         catch (Exception ex)
         {
