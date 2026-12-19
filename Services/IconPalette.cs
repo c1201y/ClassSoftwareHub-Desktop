@@ -34,6 +34,14 @@ public static class IconPalette
     /// <summary>⛔ 共用一个 HttpClient：每次 new 会积压 socket（列表页一次预热几十个）。</summary>
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2.5) };
 
+    /// <summary>内容更新（图标纪元抬高）时清空主色缓存，避免继续用旧图算出的颜色。</summary>
+    public static void Invalidate()
+    {
+        lock (Cache) Cache.Clear();
+        lock (Pending) Pending.Clear();
+        Core.AppLog.Info("palette", "图标主色缓存已随内容更新清空");
+    }
+
     /// <summary>缓存里已有的颜色（**同步**给）。用来让详情页一进来就是最终色，别先刷强调色再跳。</summary>
     public static bool TryGetCached(string? url, out Color color)
     {
@@ -96,12 +104,11 @@ public static class IconPalette
         Color? picked = null;
         try
         {
-            // ① 本机已经有这张图 → **直接拿它算色，不走网络**。
-            //    取色只要"大致对"，而这张就是同一个 URL 下下来的，没有先等 2.5 秒超时的理由
-            //    （2026-10-24：网络不通时详情页会先顶强调色、再跳成正确色，观感就是"颜色换了一下"）。
-            picked = await PickFromLocalAsync(url).ConfigureAwait(false);
+            // ① 本机有**新鲜**的这张图 → 直接拿它算色，不走网络。
+            //    ⛔ 陈旧（上一纪元的旧图）不算数：内容更新后图标可能已经换了，要用新图重算。
+            picked = await PickFromLocalAsync(url, freshOnly: true).ConfigureAwait(false);
 
-            // ② 本机没有才联网；联网失败再退回本机那张试一次
+            // ② 本机没有（或只有旧图）才联网；联网失败再退回本机那张试一次
             //    （覆盖"缓存是陈旧的、刚刚才被下载下来"这种本机有但时序靠后的情况）。
             if (picked is null)
             {
@@ -115,7 +122,7 @@ public static class IconPalette
                     Core.AppLog.Exception("palette", ex, "取图标主色");
                 }
 
-                if (picked is null) picked = await PickFromLocalAsync(url).ConfigureAwait(false);
+                if (picked is null) picked = await PickFromLocalAsync(url, freshOnly: false).ConfigureAwait(false);
             }
         }
         finally
@@ -138,9 +145,12 @@ public static class IconPalette
     /// 为什么单独走原始字节而不用 <see cref="AppIconCache.TryGet"/>：后者给的是已经解码过、
     /// 还限宽 128 的 <c>ImageSource</c>；主色统计要自己按 48×48 采样，必须拿到原始字节。
     /// </summary>
-    private static async Task<Color?> PickFromLocalAsync(string url)
+    private static async Task<Color?> PickFromLocalAsync(string url, bool freshOnly)
     {
-        if (!AppIconCache.TryGetLocalPath(url, out var path)) return null;
+        var ok = freshOnly
+            ? AppIconCache.TryGetFreshLocalPath(url, out var path)
+            : AppIconCache.TryGetLocalPath(url, out path);
+        if (!ok) return null;
 
         try
         {

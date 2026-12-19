@@ -122,6 +122,36 @@ Check(AppUri.Parse("csh://settings/") is null, "缺标识拒绝");
 Check(AppUri.Parse("") is null && AppUri.Parse(null) is null, "空串/null 拒绝");
 Check(AppUri.Parse(AppUri.ForArticle("clear-c")) is { Kind: AppUriKind.Article, Target: "clear-c" }, "构造 → 解析往返一致");
 
+// ── 7. LruCache（图标内存缓存容器，清单 05）────────────────────
+Console.WriteLine();
+Console.WriteLine("== 7. LruCache 有上限 LRU ==");
+var lru = new LruCache<string, int>(3);
+lru.Set("a", 1); lru.Set("b", 2); lru.Set("c", 3);
+Check(lru.Count == 3, "容量内保留全部 3 项");
+Check(lru.TryGet("a", out var va) && va == 1, "读取返回值");
+lru.Set("d", 4);
+Check(lru.Count == 3, "超出容量后仍为 3 项");
+Check(!lru.TryGet("b", out _), "最久未用的 b 被淘汰");
+Check(lru.TryGet("a", out _) && lru.TryGet("c", out _) && lru.TryGet("d", out _), "刚被访问过的 a 与较新的 c/d 保留");
+lru.Set("c", 30);
+Check(lru.TryGet("c", out var vc) && vc == 30 && lru.Count == 3, "覆盖已有键更新值且不增项");
+Check(lru.Remove("c") && !lru.TryGet("c", out _), "Remove 删除指定项");
+lru.Set("e", 5); lru.Set("f", 6);
+var removedCount = lru.RemoveWhere(k => k == "e" || k == "f");
+Check(removedCount == 2 && !lru.TryGet("e", out _) && !lru.TryGet("f", out _), "RemoveWhere 按条件批量删除");
+lru.Clear();
+Check(lru.Count == 0, "Clear 清空");
+var stress = new LruCache<int, int>(64);
+for (var i = 0; i < 5000; i++) stress.Set(i % 500, i);
+Check(stress.Count == 64, $"大量写入后仍不超过容量（实际 {stress.Count}）");
+Check(stress.TryGet(499, out _), "最近写入的项仍在缓存");
+var threads = Enumerable.Range(0, 8).Select(t => Task.Run(() =>
+{
+    for (var i = 0; i < 2000; i++) stress.Set((t * 100 + i) % 300, i);
+})).ToArray();
+await Task.WhenAll(threads);
+Check(stress.Count <= 64, $"8 线程并发写入后不超容量（实际 {stress.Count}）");
+
 Console.WriteLine();
 Console.WriteLine($"===== 通过 {pass} · 失败 {fail} =====");
 return fail == 0 ? 0 : 1;

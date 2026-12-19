@@ -49,15 +49,21 @@ public sealed partial class SoftwarePage : Page
     /// </summary>
     private List<SoftwareApp> _shown = new();
 
+    // 当前列表的图标地址（与 _shown 同序，供可见区预取按下标切片；2026-12-19，清单 05）。
+    private List<string?> _iconUrls = new();
+    private bool _prefetchScheduled;
+    private ScrollViewer? _tileScroll;
+    private ScrollViewer? _compactScroll;
+
     public SoftwarePage()
     {
         InitializeComponent();
 
         // 卡片宽度按可用宽度自适应（2026-10-24 Nick：「右边空的能开蜜雪冰城了」）
-        TileGrid.Loaded += (_, _) => FitCards();
-        TileGrid.SizeChanged += (_, _) => FitCards();
-        CompactGrid.Loaded += (_, _) => FitCards();
-        CompactGrid.SizeChanged += (_, _) => FitCards();
+        TileGrid.Loaded += (_, _) => { FitCards(); HookScroll(TileGrid, ref _tileScroll); SchedulePrefetch(); };
+        TileGrid.SizeChanged += (_, _) => { FitCards(); SchedulePrefetch(); };
+        CompactGrid.Loaded += (_, _) => { FitCards(); HookScroll(CompactGrid, ref _compactScroll); SchedulePrefetch(); };
+        CompactGrid.SizeChanged += (_, _) => { FitCards(); SchedulePrefetch(); };
 
         // 两侧留白 / 标题行上的滚轮也转给卡片列表（见 Core/WheelRelay.cs）
         Core.WheelRelay.Attach(this, TileGrid, CompactGrid);
@@ -176,7 +182,11 @@ public sealed partial class SoftwarePage : Page
         App.Content.Changed -= OnContentChanged;
         App.Content.Changed += OnContentChanged;
 
-        if (Fingerprint() == _appliedKey) return;   // 状态没变 → 保留现有卡片，别重建
+        if (Fingerprint() == _appliedKey)
+        {
+            SchedulePrefetch();
+            return;
+        }
 
         BuildChips();
         Apply();
@@ -185,6 +195,7 @@ public sealed partial class SoftwarePage : Page
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         App.Content.Changed -= OnContentChanged;
+        Services.ContentIcons.CancelPrefetch();
         base.OnNavigatedFrom(e);
     }
 
@@ -237,6 +248,7 @@ public sealed partial class SoftwarePage : Page
         var tile = _view != "grid";
         TileGrid.Visibility = tile ? Visibility.Visible : Visibility.Collapsed;
         CompactGrid.Visibility = tile ? Visibility.Collapsed : Visibility.Visible;
+        SchedulePrefetch();
     }
 
     /// <summary>
@@ -421,6 +433,8 @@ public sealed partial class SoftwarePage : Page
 
         // 这一页的 AI 就该知道页上有什么：清单存下来，提问时现采成 JSON（见 BuildAiContext）
         _shown = list;
+        _iconUrls = list.Select(a => (string?)a.Icon).ToList();
+        SchedulePrefetch();
 
         var baseTitle = _category.Length == 0
             ? (_keyword.Length == 0 ? "软件下载" : $"搜索：{_keyword}")
@@ -448,7 +462,96 @@ public sealed partial class SoftwarePage : Page
         const int limit = 32;
 
         for (var i = 0; i < list.Count && i < limit; i++)
-            Services.IconPalette.Preload(list[i].Icon);
+        {
+            // 2026-12-19（清单 05）：预热只吃本地新鲜图标，不在列表构建时（可能正是首屏）触发联网取色。
+            if (Services.AppIconCache.TryGetFreshLocalPath(list[i].Icon, out _))
+                Services.IconPalette.Preload(list[i].Icon);
+        }
+    }
+
+    // ══════════════════ 可见区图标预取（2026-12-19，清单 05）══════════════════
+
+    private void HookScroll(GridView grid, ref ScrollViewer? slot)
+    {
+        try
+        {
+            if (slot is not null) return;
+            var found = FindDescendantScrollViewer(grid);
+            if (found is null) return;
+            slot = found;
+            found.ViewChanged += (_, _) => SchedulePrefetch();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Swallow("software", "SoftwarePage.HookScroll", ex);
+        }
+    }
+
+    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            var found = FindDescendantScrollViewer(child);
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>合并同一帧内的多次触发（滚动 / 尺寸变化），在低优先级队列里算一次可见区。</summary>
+    private void SchedulePrefetch()
+    {
+        if (_prefetchScheduled) return;
+        _prefetchScheduled = true;
+        if (DispatcherQueue is { } queue)
+            queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => { _prefetchScheduled = false; PrefetchAroundViewport(); });
+        else
+        {
+            _prefetchScheduled = false;
+            PrefetchAroundViewport();
+        }
+    }
+
+    /// <summary>
+    /// 只把「当前可见行 + 上方一行 + 下方一屏」的本地缓存图标交给 ContentIcons 限并发预解码。
+    /// ⛔ 预取不联网：本地没有 / 已陈旧的项直接跳过，由按需加载路径处理。
+    /// </summary>
+    private void PrefetchAroundViewport()
+    {
+        try
+        {
+            var total = _iconUrls.Count;
+            if (total == 0) return;
+
+            var compact = _view == "grid";
+            var grid = compact ? CompactGrid : TileGrid;
+            var gridView = grid;
+            if (compact) HookScroll(CompactGrid, ref _compactScroll);
+            else HookScroll(TileGrid, ref _tileScroll);
+            var scroll = compact ? _compactScroll : _tileScroll;
+            if (scroll is null || gridView.ItemsPanelRoot is not ItemsWrapGrid panel) return;
+            if (panel.ItemWidth < 1 || panel.ItemHeight < 1 || panel.ActualWidth < 1) return;
+
+            var columns = Math.Max(1, (int)Math.Floor(panel.ActualWidth / panel.ItemWidth + 0.001));
+            var rowHeight = panel.ItemHeight;
+            var firstVisibleRow = Math.Max(0, (int)Math.Floor(scroll.VerticalOffset / rowHeight));
+            var visibleRows = Math.Max(1, (int)Math.Ceiling(scroll.ViewportHeight / rowHeight));
+            var totalRows = (total + columns - 1) / columns;
+
+            var startRow = Math.Max(0, firstVisibleRow - 1);                       // 邻近（上方一行）
+            var endRow = Math.Min(totalRows, firstVisibleRow + visibleRows * 2);   // 可见 + 下一屏
+            var start = startRow * columns;
+            var end = Math.Min(total, endRow * columns);
+            if (end > start)
+                Services.ContentIcons.PrefetchRange(_iconUrls, start, end - start, Services.ContentIcons.DefaultPixels);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Swallow("software", "SoftwarePage.PrefetchAroundViewport", ex);
+        }
     }
 
     /// <summary>

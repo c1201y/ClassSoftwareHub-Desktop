@@ -608,7 +608,9 @@ public sealed partial class WelcomePage : Page
     private static Microsoft.UI.Xaml.Media.ImageSource? LocalIcon(SoftwareApp app)
     {
         if (string.IsNullOrWhiteSpace(app.Icon)) return null;
-        return AppIconCache.TryGet(app.Icon, out var local, out _) ? local : null;
+        // 只拿新鲜的本地图；陈旧值返回 null，交给 app.IconImage 处理（远端新图 + 后台换缓存），
+        // 避免主页把上一纪元的旧图当成最终结果显示（2026-12-19，清单 05）。
+        return Services.ContentIcons.GetFreshLocalIcon(app.Icon, Services.ContentIcons.DefaultPixels);
     }
 
     
@@ -790,9 +792,6 @@ public sealed partial class WelcomePage : Page
         return card;
     }
 
-    private static readonly System.Net.Http.HttpClient IconHttp =
-        new() { Timeout = TimeSpan.FromSeconds(6) };
-
     private static readonly Dictionary<string, Task<Windows.UI.Color?>> IconColorCache =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -837,7 +836,11 @@ public sealed partial class WelcomePage : Page
     {
         try
         {
-            var bytes = await IconHttp.GetByteArrayAsync(url);
+            // 2026-12-19（清单 05）：主页取色预热只读本地新鲜图标缓存，绝不因为首屏卡片去联网。
+            // 本地还没有这张图时返回 null，卡片保留默认底色（图标本身由按需加载路径处理）。
+            if (!AppIconCache.TryGetFreshLocalPath(url, out var localPath)) return null;
+            var bytes = await System.IO.File.ReadAllBytesAsync(localPath);
+            if (bytes.Length == 0) return null;
 
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(bytes.AsBuffer());

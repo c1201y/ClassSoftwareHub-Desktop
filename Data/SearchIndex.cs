@@ -158,8 +158,8 @@ public static class SearchIndex
 
     private static SearchHit AppHit(SoftwareApp app, bool byName)
     {
-        // 图标只取本机已缓存的那份（列表是同步构建的，不在这里发起下载）。
-        Services.AppIconCache.TryGet(app.Icon, out var icon, out _);
+        // 图标只取本机新鲜缓存；陈旧值不显示旧图（改走远端新地址并后台刷新），本地没有返回 null。
+        var icon = Services.ContentIcons.GetSearchIcon(app.Icon, 48);
 
         return new SearchHit
         {

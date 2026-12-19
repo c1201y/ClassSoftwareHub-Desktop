@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services;
 
 namespace ClassSoftwareHub.Desktop.Data;
@@ -246,7 +247,13 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
                         //    （首页推荐卡就是先建 monogram 再取 crisp），不发这一下它永远读不到已加载。
                         Raise(nameof(IconPlaceholder));
 
-                        if (stale) _ = AppIconCache.EnsureCachedAsync(Icon);   // 后台换新，下次进来就已经是新的
+                        if (stale)
+                        {
+                            // SVG 没有 Failed 事件，不能改成远端源（网络挂了就只剩占位字形）；
+                            // 先用旧图顶着，等新图落盘后再换源并通知界面（旧代结果由缓存层按纪元丢弃）。
+                            if (svg) _ = RefreshStaleIconAsync(Icon);
+                            else _ = AppIconCache.EnsureCachedAsync(Icon);
+                        }
                         return _icon;
                     }
 
@@ -280,10 +287,11 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
         // SVG 图标（chrome 等）BitmapImage 解不了 → 用 SvgImageSource 解（矢量，缩放不糊）
         if (uri.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             return new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(uri);
-        var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(uri);
-        // 卡片上图标最大也就 72px（详情页），按原图解码（动不动 256/512）纯属浪费：
+        // ⚠️ DecodePixelWidth 必须在 UriSource 之前设：设完 UriSource 就按原尺寸开始解码了。
+        // 卡片上图标最大也就 92px（详情页），按原图解码（动不动 256/512）纯属浪费：
         // 教学机 8G 内存，一页 50 多个图标就是几十 MB。这里限宽解码（等比，高度自动）。
-        bmp.DecodePixelWidth = 128;
+        var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 128 };
+        bmp.UriSource = uri;
         return bmp;
     }
 
@@ -296,7 +304,9 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
             var uri = new Uri("file:///" + icon.Replace('\\', '/'));
             if (icon.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
                 return new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(uri);
-            return new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(uri) { DecodePixelWidth = 128 };
+            var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 128 };
+            bmp.UriSource = uri;
+            return bmp;
         }
         catch { return null; }
     }
@@ -345,6 +355,39 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
             // 占位字形自然留在那儿（正好是想的效果）。也因此它对 fallback 无感 —— 见 IconImage 分支 ①。
             svg.Opened += (_, _) => { _iconLoaded = true; Raise(nameof(IconPlaceholder)); };
         }
+    }
+
+    /// <summary>
+    /// 陈旧 SVG 的后台换新：落盘成功后重新取新鲜本地源，回到 UI 线程换掉当前图标并通知界面
+    /// （2026-12-19，清单 05：调用方不能把陈旧值当最终结果一直显示）。
+    /// </summary>
+    private async Task RefreshStaleIconAsync(string icon)
+    {
+        try
+        {
+            var updated = await AppIconCache.EnsureCachedAsync(icon);
+            if (!updated) return;
+
+            void Apply()
+            {
+                try
+                {
+                    if (!AppIconCache.TryGet(icon, out var fresh, out var stillStale) || fresh is null || stillStale) return;
+                    _icon = fresh;
+                    _iconLoaded = true;
+                    _iconBrush = null;
+                    _iconBrushMade = false;
+                    Raise(nameof(IconImage));
+                    Raise(nameof(IconPlaceholder));
+                }
+                catch { /* 换源失败保留旧图，下次进入页面按新缓存重建 */ }
+            }
+
+            var q = App.MainWindow?.DispatcherQueue;
+            if (q is null || q.HasThreadAccess) Apply();
+            else q.TryEnqueue(Apply);
+        }
+        catch { /* 网络失败时继续显示旧图（本来就是兜底），下次访问会再试 */ }
     }
 
     private Microsoft.UI.Xaml.Media.Brush? _iconBrush;

@@ -27,6 +27,7 @@
     <Compile Include="..\..\Services\FeatureGate.cs" />
     <Compile Include="..\..\Core\UrlGuard.cs" />
     <Compile Include="..\..\Core\AppUri.cs" />
+    <Compile Include="..\..\Core\LruCache.cs" />
     <Compile Include="..\..\Shared\Updating\ReleaseTagRules.cs" />
   </ItemGroup>
 
