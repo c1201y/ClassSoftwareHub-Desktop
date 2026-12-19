@@ -766,8 +766,8 @@ public sealed partial class SidebarLibraryPage : Page
         
         
         
-        try { _pressSource.CancelDirectManipulations(); } catch { }
-        try { _pressSource.CapturePointer(_heldPointer); } catch { }
+        try { _pressSource.CancelDirectManipulations(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:769", __ex); }
+        try { _pressSource.CapturePointer(_heldPointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:770", __ex); }
         Log($"触摸闸门到点 -> 接管 {_dragId}");
     }
 
@@ -1214,7 +1214,7 @@ public sealed partial class SidebarLibraryPage : Page
             _ghostVisual.StartAnimation("Scale.X", anim);
             _ghostVisual.StartAnimation("Scale.Y", anim);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:1217", __ex); }
     }
 
     
@@ -1518,7 +1518,7 @@ public sealed partial class SidebarLibraryPage : Page
                 vis.StartAnimation("Scale.Y", dip);
             }
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:1521", __ex); }
 
         
         StartTween(g, t =>
@@ -1529,7 +1529,7 @@ public sealed partial class SidebarLibraryPage : Page
                 if (ring is not null) ring.Opacity = 1 - t;
                 if (fromZ > 0.5) g.Translation = new Vector3(0, 0, (float)(fromZ * (1 - t)));
             }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:1532", __ex); }
         }, 0, 1, SettleMs, done: done);
     }
 
@@ -1977,10 +1977,7 @@ public sealed partial class SidebarLibraryPage : Page
         {
             Core.AppLog.Info("layout", text);
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLibraryPage", "Pages/SidebarLibraryPage.xaml.cs:1980", __ex); }
     }
 
     private void MoveTo(string id, int index)

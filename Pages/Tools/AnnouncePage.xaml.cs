@@ -383,7 +383,7 @@ public sealed partial class AnnouncePage : Page
                 return brush;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnouncePage", "Pages/Tools/AnnouncePage.xaml.cs:386", __ex); }
         return null;
     }
 

@@ -190,7 +190,7 @@ public static class AudioService
                 var ctx = Guid.Empty;
                 if (v.SetMasterVolume(ToScalar(percent), ref ctx) >= 0) ok = true;
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AudioService", "Services/Audio/AudioService.cs:193", __ex); }
         }
         return ok;
     }
@@ -206,7 +206,7 @@ public static class AudioService
                 var ctx = Guid.Empty;
                 if (v.SetMute(muted, ref ctx) >= 0) ok = true;
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AudioService", "Services/Audio/AudioService.cs:209", __ex); }
         }
         return ok;
     }
@@ -340,6 +340,6 @@ public static class AudioService
         {
             if (Marshal.IsComObject(o)) Marshal.ReleaseComObject(o);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AudioService", "Services/Audio/AudioService.cs:343", __ex); }
     }
 }

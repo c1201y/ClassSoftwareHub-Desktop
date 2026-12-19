@@ -146,7 +146,7 @@ public static class AnnounceService
             if (!_running) return;
             _running = false;
             IsRunning = false;
-            try { _loopCts?.Cancel(); } catch { }
+            try { _loopCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("AnnounceService", "Shared/Net/AnnounceService.cs:149", __ex); }
             _loopCts = null;
         }
         AppLog.Info("announce", "喊话轮询｜结果=已停止");
@@ -485,7 +485,7 @@ public static class AnnounceService
                     using var doc = JsonDocument.Parse(body);
                     if (doc.RootElement.TryGetProperty("error", out var e)) err = e.GetString() ?? "";
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("AnnounceService", "Shared/Net/AnnounceService.cs:488", __ex); }
 
                 // 限流 / 无设备这类确定性失败不用换入口重试，直接回
                 if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests

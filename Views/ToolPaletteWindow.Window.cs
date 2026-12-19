@@ -128,7 +128,7 @@ public sealed partial class ToolPaletteWindow
             bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(160, 255, 255, 255) : Windows.UI.Color.FromArgb(140, 0, 0, 0);
             bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(40, 255, 255, 255) : Windows.UI.Color.FromArgb(30, 0, 0, 0);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.Window.cs:131", __ex); }
     }
 
     /// <summary>加上 WS_EX_TOOLWINDOW：窗口不出现在任务栏上（入口是托盘里的图标）。</summary>
@@ -191,7 +191,7 @@ public sealed partial class ToolPaletteWindow
 
         // 兜底：粗估标题栏 + 边框（约 40 dip 高、16 dip 宽），宁可大一点
         try { _appWindow.Resize(new SizeInt32(wantW + (int)Math.Round(16 * scale), wantH + (int)Math.Round(40 * scale))); }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.Window.cs:194", __ex); }
     }
 
     /// <summary>
@@ -254,7 +254,7 @@ public sealed partial class ToolPaletteWindow
             App.Settings.Current.PalettePosVersion = PositionVersion;
             App.Settings.Save();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.Window.cs:257", __ex); }
     }
 
     private const int SW_HIDE = 0;

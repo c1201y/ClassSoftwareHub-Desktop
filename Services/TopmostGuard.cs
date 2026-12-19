@@ -144,7 +144,7 @@ public static class TopmostGuard
     public static void Untrack(Microsoft.UI.Xaml.Window window)
     {
         try { Untrack(WinRT.Interop.WindowNative.GetWindowHandle(window)); }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TopmostGuard", "Services/TopmostGuard.cs:147", __ex); }
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ public static class TopmostGuard
 
         if (_timer is not null)
         {
-            try { _timer.Stop(); } catch { }
+            try { _timer.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TopmostGuard", "Services/TopmostGuard.cs:185", __ex); }
             _timer = null;
         }
     }

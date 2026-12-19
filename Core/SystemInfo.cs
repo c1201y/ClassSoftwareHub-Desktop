@@ -356,7 +356,7 @@ public static class SystemInfo
                     total += d.TotalSize;
                     free += d.TotalFreeSpace;
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemInfo", "Core/SystemInfo.cs:359", __ex); }
             }
             if (total <= 0) return models.Count > 0 ? string.Join(" + ", models) : "";
 
@@ -394,7 +394,7 @@ public static class SystemInfo
                 if (model.Length > 0 && !result.Contains(model)) result.Add(model);
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemInfo", "Core/SystemInfo.cs:397", __ex); }
         return result;
     }
 
@@ -599,7 +599,7 @@ public static class SystemInfo
                 }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemInfo", "Core/SystemInfo.cs:602", __ex); }
         return "";
     }
 
@@ -856,7 +856,7 @@ public static class SystemInfo
             if (k?.GetValue("InstallTime") is long ft && ft > 0)
                 return DateTime.FromFileTime(ft).ToString("yyyy-MM-dd");
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemInfo", "Core/SystemInfo.cs:859", __ex); }
         return "";
     }
 
@@ -933,7 +933,7 @@ public static class SystemInfo
                 if (k is not null) return true;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemInfo", "Core/SystemInfo.cs:936", __ex); }
         return false;
     }
 

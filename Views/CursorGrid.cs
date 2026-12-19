@@ -17,6 +17,6 @@ public sealed class CursorGrid : Grid
     public void SetCursor(InputCursor? cursor)
     {
         try { ProtectedCursor = cursor; }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("CursorGrid", "Views/CursorGrid.cs:20", __ex); }
     }
 }

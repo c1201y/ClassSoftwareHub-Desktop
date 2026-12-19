@@ -76,7 +76,7 @@ public static class PresenceHeartbeat
         {
             if (!_running) return;
             _running = false;
-            try { _loopCts?.Cancel(); } catch { }
+            try { _loopCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("PresenceHeartbeat", "Shared/Backend/PresenceHeartbeat.cs:79", __ex); }
             _loopCts?.Dispose();
             _loopCts = null;
         }
@@ -164,6 +164,6 @@ public static class PresenceHeartbeat
 
     private static void SafeLog(string module, string message)
     {
-        try { SharedHost.Current.Info(module, message); } catch { }
+        try { SharedHost.Current.Info(module, message); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("PresenceHeartbeat", "Shared/Backend/PresenceHeartbeat.cs:167", __ex); }
     }
 }

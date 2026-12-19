@@ -150,20 +150,28 @@ public static class FeatureGate
     public const string On = "on";
     public const string Off = "off";
 
-    public static bool MasterEnabled =>
-        string.Equals(ReadRaw(FeatureGateKeys.Master), On, StringComparison.OrdinalIgnoreCase);
+    public static bool MasterEnabled => Evaluate(App.Settings.Current.FeatureSwitches, FeatureGateKeys.Master);
 
-    public static bool IsEnabled(string key)
+    public static bool IsEnabled(string key) => Evaluate(App.Settings.Current.FeatureSwitches, key);
+
+    /// <summary>
+    /// 纯函数求值（不读 <see cref="App"/> 设置，供离线测试与设置页预览共用）：
+    /// 键名大小写不敏感；传进来的字典应与 <see cref="FeatureSwitchMapConverter"/> 产出一致（大小写不敏感）。
+    /// </summary>
+    public static bool Evaluate(IReadOnlyDictionary<string, string>? switches, string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return false;
-        if (string.Equals(key, FeatureGateKeys.Master, StringComparison.OrdinalIgnoreCase)) return MasterEnabled;
-        if (!MasterEnabled) return false;
+
+        var master = switches is not null
+                     && switches.TryGetValue(FeatureGateKeys.Master, out var masterRaw)
+                     && string.Equals(masterRaw, On, StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(key, FeatureGateKeys.Master, StringComparison.OrdinalIgnoreCase)) return master;
+        if (!master) return false;
 
         var def = FeatureGateCatalog.Find(key);
         if (def is null) return false;
 
-        var raw = ReadRaw(def.Key);
-        if (raw is null) return def.DefaultOn;
+        if (switches is null || !switches.TryGetValue(def.Key, out var raw) || raw is null) return def.DefaultOn;
         return string.Equals(raw, On, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -176,11 +184,6 @@ public static class FeatureGate
         App.Settings.Save();
     }
 
-    private static string? ReadRaw(string key)
-    {
-        var map = App.Settings.Current.FeatureSwitches;
-        return map is not null && map.TryGetValue(key, out var raw) ? raw : null;
-    }
 }
 
 /// <summary>

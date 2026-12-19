@@ -207,7 +207,7 @@ public static class ProcessGuard
                 return true;
             }, IntPtr.Zero);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ProcessGuard", "Data/ProcessGuard.cs:210", __ex); }
         return found;
     }
 

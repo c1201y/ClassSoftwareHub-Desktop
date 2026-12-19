@@ -67,7 +67,7 @@ public static class BrightnessService
 
         _ = Task.Run(async () =>
         {
-            try { await Task.Delay(50).ConfigureAwait(false); } catch { }
+            try { await Task.Delay(50).ConfigureAwait(false); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("BrightnessService", "Services/BrightnessService.cs:70", __ex); }
 
             int target;
             lock (Gate)
@@ -313,7 +313,7 @@ public static class BrightnessService
             var exited = p.WaitForExit(4000);
             if (!exited)
             {
-                try { p.Kill(entireProcessTree: true); } catch { }
+                try { p.Kill(entireProcessTree: true); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("BrightnessService", "Services/BrightnessService.cs:316", __ex); }
                 return null;
             }
 

@@ -51,7 +51,7 @@ public sealed partial class QrCodeToolPage : Page
         var raw = InputBox.Text?.Trim() ?? "";
         if (raw.Length == 0) return (false, null, null);
 
-        try { if (File.Exists(raw)) return (true, raw, null); } catch { }
+        try { if (File.Exists(raw)) return (true, raw, null); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QrCodeToolPage", "Pages/Tools/QrCodeToolPage.xaml.cs:54", __ex); }
 
         var link = NormalizeLink(raw);
         return link.Length > 0 ? (false, null, link) : (false, null, null);

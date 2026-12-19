@@ -96,6 +96,6 @@ public static class AnnounceSound
 
     public static void Stop()
     {
-        try { _player?.Pause(); } catch { }
+        try { _player?.Pause(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceSound", "Services/AnnounceSound.cs:99", __ex); }
     }
 }

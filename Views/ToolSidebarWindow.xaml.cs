@@ -81,7 +81,7 @@ public sealed partial class ToolSidebarWindow : Window
             foreach (var w in _pool.Values.ToList())
             {
                 try { if (w._expanded) w.Collapse(); }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:84", __ex); }
             }
         }
     }
@@ -185,8 +185,8 @@ public sealed partial class ToolSidebarWindow : Window
         Closed += (_, _) =>
         {
             // 关窗即收干净：动画帧回调、看门狗与空闲计时器一并停掉（2026-12-19，清单 03）。
-            try { StopSlide(); } catch { }
-            try { _idle.Stop(); } catch { }
+            try { StopSlide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:188", __ex); }
+            try { _idle.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:189", __ex); }
             ReleaseOpaqueHold();
             Core.AppLog.Info("exit", $"侧边栏 Closed edge={_edge}");
         };
@@ -211,7 +211,7 @@ public sealed partial class ToolSidebarWindow : Window
     {
         foreach (var w in _pool.Values.ToList())
         {
-            try { w.Close(); } catch { }
+            try { w.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:214", __ex); }
         }
         _pool.Clear();
         Core.AppLog.Info("exit", "侧边栏实例已请求 Close");
@@ -231,7 +231,7 @@ public sealed partial class ToolSidebarWindow : Window
                 w._idle.Stop();
                 w.Close();
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:234", __ex); }
         }
 
         _pool.Clear();
@@ -303,7 +303,7 @@ public sealed partial class ToolSidebarWindow : Window
                 if (App.Settings.Current.SidebarPinned) continue;
                 w.Collapse();
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:306", __ex); }
         }
     }
 
@@ -316,7 +316,7 @@ public sealed partial class ToolSidebarWindow : Window
                 if (!w._expanded) continue;
                 w.Collapse(animate: false);               
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:319", __ex); }
         }
     }
 
@@ -346,7 +346,7 @@ public sealed partial class ToolSidebarWindow : Window
         foreach (var w in _pool.Values)
         {
             try { w.SnapToSetting(); }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:349", __ex); }
         }
     }
 
@@ -359,7 +359,7 @@ public sealed partial class ToolSidebarWindow : Window
                 if (!w._expanded) continue;
                 w.SnapToSetting();
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:362", __ex); }
         }
     }
 
@@ -419,7 +419,7 @@ public sealed partial class ToolSidebarWindow : Window
                                               dark: Root.ActualTheme == ElementTheme.Dark);
                     RefreshWindowShape();                  
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:422", __ex); }
             };
 
             ApplyEdgeLayout();
@@ -481,7 +481,7 @@ public sealed partial class ToolSidebarWindow : Window
         
         VolumeFlyoutGroup.CloseAll();
 
-        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }
+        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:484", __ex); }
     }
 
     private void Expand()
@@ -776,7 +776,7 @@ public sealed partial class ToolSidebarWindow : Window
         {
             Core.AppLog.Info("sidebar", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.xaml.cs:779", __ex); }
     }
 
 }

@@ -57,7 +57,7 @@ public sealed partial class SubmitWindow : Window
     {
         // 外链一律交给系统浏览器，别在这个小窗口里乱开
         e.Handled = true;
-        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(e.Uri)); } catch { }
+        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(e.Uri)); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SubmitWindow", "Views/SubmitWindow.xaml.cs:60", __ex); }
     }
 
     private void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -104,7 +104,7 @@ public sealed partial class SubmitWindow : Window
     /// <summary>兜底：这个窗口打不开（缺 WebView2 / 网络问题）时，去系统浏览器打开提交页。</summary>
     private void Browser_Click(object sender, RoutedEventArgs e)
     {
-        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(ShellConfig.SubmitPageUrl)); } catch { }
+        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(ShellConfig.SubmitPageUrl)); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SubmitWindow", "Views/SubmitWindow.xaml.cs:107", __ex); }
         Close();
     }
 

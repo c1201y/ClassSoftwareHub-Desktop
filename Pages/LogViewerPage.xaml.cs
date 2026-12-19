@@ -156,7 +156,7 @@ public sealed partial class LogViewerPage : Page
                 catch { /* 单个文件读不到就跳过，别拖垮整张列表 */ }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:159", __ex); }
 
         // app.log 恒排第一（它是主文件），其余按最后写入倒序
         return list
@@ -241,7 +241,7 @@ public sealed partial class LogViewerPage : Page
         // ⚠️ 先量长度、再读内容：万一读的这一刻文件还在长，长度会大于实际解析到的内容，
         //    下一轮就会因为"又长了"再跟一次；反过来（先读后量）会把这批新增**永久漏掉**。
         long size = 0;
-        try { size = new FileInfo(f.Path).Length; } catch { }
+        try { size = new FileInfo(f.Path).Length; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:244", __ex); }
 
         var (text, _) = LogReader.ReadTail(f.Path, LogReader.ListMaxBytes, LogReader.ListMaxLines);
         _loadedSize = size;
@@ -355,7 +355,7 @@ public sealed partial class LogViewerPage : Page
             size = info.Length;
             modified = info.LastWriteTime;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:358", __ex); }
 
         var truncated = _all.Count >= LogReader.ListMaxLines;
         StatusText.Text = BuildStatus(f, size, modified, truncated);
@@ -390,7 +390,7 @@ public sealed partial class LogViewerPage : Page
             LogList.UpdateLayout();
             LogList.ScrollIntoView(_view[^1]);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:393", __ex); }
     }
 
     /// <summary>ListView 模板里的 ScrollViewer，拿它判断"用户是否停在底部"。</summary>
@@ -573,7 +573,7 @@ public sealed partial class LogViewerPage : Page
                 UseShellExecute = true,
             });
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:576", __ex); }
     }
 
     /// <summary>
@@ -691,7 +691,7 @@ public sealed partial class LogViewerPage : Page
 
     private void StopFollow()
     {
-        try { _followTimer?.Stop(); } catch { }
+        try { _followTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:694", __ex); }
         _followTimer = null;
     }
 

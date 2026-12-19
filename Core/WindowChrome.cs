@@ -130,7 +130,7 @@ public static class WindowChrome
         {
             AppLog.Info("chrome", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:133", __ex); }
     }
 
     /// <summary>
@@ -289,7 +289,7 @@ public static class WindowChrome
             var corner = rounded ? CornerRound : CornerDoNotRound;
             _ = DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:292", __ex); }
     }
 
     // ── Win10 的窗口圆角（2026-10-11）──────────────────────────────────────────
@@ -379,7 +379,7 @@ public static class WindowChrome
                 _ = DwmSetWindowAttribute(hwnd, 19, ref value, sizeof(int));
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:382", __ex); }
     }
 
     // ── 窗口底色兜底（2026-10-04）──────────────────────────────────
@@ -452,7 +452,7 @@ public static class WindowChrome
             var none = unchecked((int)ColorNone);
             _ = DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref none, sizeof(int));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:455", __ex); }
     }
 
     /// <summary>恢复系统默认边框（要用的时候再说，先留着）。</summary>
@@ -466,7 +466,7 @@ public static class WindowChrome
             var color = unchecked((int)ColorDefault);
             _ = DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref color, sizeof(int));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:469", __ex); }
     }
 
     /// <summary>小圆角（浮窗想更收敛一点时用）。</summary>
@@ -478,6 +478,6 @@ public static class WindowChrome
             var corner = CornerRoundSmall;
             _ = DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WindowChrome", "Core/WindowChrome.cs:481", __ex); }
     }
 }

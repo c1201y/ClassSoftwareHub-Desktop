@@ -140,7 +140,7 @@ public static class CacheHome
                 foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     try { bytes += new FileInfo(file).Length; count++; }
-                    catch {  }
+                    catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("CacheHome", "Services/CacheHome.cs:143", __ex); }
                 }
             }
             catch (Exception ex)

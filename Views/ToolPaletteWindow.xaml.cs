@@ -80,7 +80,7 @@ public sealed partial class ToolPaletteWindow : Window
 
             case "clock":
                 HidePalette();   // 全屏前面不能挡着浮窗（照 MiniClock 全屏的做法）
-                try { ClockFullscreenWindow.Show(null, Root.ActualTheme == ElementTheme.Dark); } catch { }
+                try { ClockFullscreenWindow.Show(null, Root.ActualTheme == ElementTheme.Dark); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:83", __ex); }
                 break;
 
             default:             // 随机抽号
@@ -116,7 +116,7 @@ public sealed partial class ToolPaletteWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:119", __ex); }
         Core.AppLog.Info("exit", "浮窗实例已请求 Close");
     }
 
@@ -135,7 +135,7 @@ public sealed partial class ToolPaletteWindow : Window
         {
             Core.AppLog.Info("palette", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:138", __ex); }
     }
 
     private void ShowPalette(string? toolId)
@@ -172,12 +172,12 @@ public sealed partial class ToolPaletteWindow : Window
         }
 
         _visible = true;
-        try { Root.Focus(FocusState.Programmatic); } catch { }     // Esc 收起
+        try { Root.Focus(FocusState.Programmatic); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:175", __ex); }     // Esc 收起
 
         FlyoutFade.In(Root, 150);
 
         // 里面的表该走的走起来
-        try { ClockView.Resume(); TimerView.Resume(); StopwatchView.Resume(); } catch { }
+        try { ClockView.Resume(); TimerView.Resume(); StopwatchView.Resume(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:180", __ex); }
     }
 
     /// <summary>
@@ -190,7 +190,7 @@ public sealed partial class ToolPaletteWindow : Window
         SavePosition();
 
         // 收起 = 没人看：停掉里面的表，顺手把内存还给系统
-        try { ClockView.Pause(); TimerView.Pause(); StopwatchView.Pause(); } catch { }
+        try { ClockView.Pause(); TimerView.Pause(); StopwatchView.Pause(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:193", __ex); }
 
         // 先淡出，播完再藏 —— 别"啪"一下消失（系统 Flyout 收起也是淡出）
         var epoch = ++_fadeEpoch;

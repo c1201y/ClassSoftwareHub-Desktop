@@ -83,7 +83,7 @@ public sealed partial class TypedownWindow : Window
     {
         var window = _instance;
         _instance = null;
-        try { window?.Close(); } catch { }
+        try { window?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:86", __ex); }
     }
 
     private void Configure()
@@ -478,8 +478,8 @@ document.addEventListener('keydown', function (e) {
         {
             if (renderer is not null)
             {
-                try { PdfHost.Children.Remove(renderer); } catch { }
-                try { renderer.Close(); } catch { }
+                try { PdfHost.Children.Remove(renderer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:481", __ex); }
+                try { renderer.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:482", __ex); }
             }
 
             PdfHost.Width = 0;
@@ -576,7 +576,7 @@ document.addEventListener('keydown', function (e) {
             _ = _web?.CoreWebView2?.ExecuteScriptAsync(
                 "document.querySelector('.muya-editor')?.focus()");
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:579", __ex); }
     }
 
     // ── 复制与导出文本 ──────────────────────────────────────────
@@ -748,7 +748,7 @@ document.addEventListener('keydown', function (e) {
 
         if (web is null) return;
 
-        try { Host.Children.Remove(web); } catch { }
+        try { Host.Children.Remove(web); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:751", __ex); }
         WebViewMemory.Close(web, $"新版编辑器（{reason}）");
     }
 
@@ -790,6 +790,6 @@ document.addEventListener('keydown', function (e) {
                 work.X + Math.Max(0, (work.Width - size.Width) / 2),
                 work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TypedownWindow", "Views/Markdown/TypedownWindow.xaml.cs:793", __ex); }
     }
 }

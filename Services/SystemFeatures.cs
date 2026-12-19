@@ -248,7 +248,7 @@ public static class SystemFeatures
         }
         finally
         {
-            try { if (File.Exists(path)) File.Delete(path); } catch { }
+            try { if (File.Exists(path)) File.Delete(path); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemFeatures", "Services/SystemFeatures.cs:251", __ex); }
         }
     }
 

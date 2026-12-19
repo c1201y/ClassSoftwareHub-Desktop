@@ -142,7 +142,7 @@ public sealed class DocContent
         var text = (value ?? "").Trim().Replace('\\', '/');
         if (text.StartsWith("./", StringComparison.Ordinal)) text = text[2..];
         text = text.TrimStart('/');
-        try { text = Uri.UnescapeDataString(text); } catch { }
+        try { text = Uri.UnescapeDataString(text); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("DocArticle", "Services/Docs/DocArticle.cs:145", __ex); }
         return text;
     }
 }

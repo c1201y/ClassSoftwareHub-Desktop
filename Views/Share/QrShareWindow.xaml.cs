@@ -51,7 +51,7 @@ public sealed partial class QrShareWindow : Window
     {
         var window = _instance;
         _instance = null;
-        try { window?.Close(); } catch { }
+        try { window?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QrShareWindow", "Views/Share/QrShareWindow.xaml.cs:54", __ex); }
     }
 
     private void Configure()
@@ -110,7 +110,7 @@ public sealed partial class QrShareWindow : Window
                 work.X + Math.Max(0, (work.Width - size.Width) / 2),
                 work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QrShareWindow", "Views/Share/QrShareWindow.xaml.cs:113", __ex); }
     }
 
     private void Load(string path)

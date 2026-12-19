@@ -181,7 +181,7 @@ public static class RuntimeProbe
             {
                 if (attempt < 2)
                 {
-                    try { System.Threading.Thread.Sleep(80); } catch { }
+                    try { System.Threading.Thread.Sleep(80); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("RuntimeProbe", "Shared/Updating/RuntimeProbe.cs:184", __ex); }
                 }
             }
         }

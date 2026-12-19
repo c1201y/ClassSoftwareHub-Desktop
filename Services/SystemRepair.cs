@@ -490,7 +490,7 @@ public static class SystemRepair
 
                         lock (writeGate)
                         {
-                            try { writer.WriteLine("错误：" + line); } catch { }
+                            try { writer.WriteLine("错误：" + line); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemRepair", "Services/SystemRepair.cs:493", __ex); }
                         }
                     }
                 }
@@ -511,7 +511,7 @@ public static class SystemRepair
                 if ((DateTime.UtcNow - lastBeat).TotalSeconds >= 2)
                 {
                     lastBeat = DateTime.UtcNow;
-                    try { File.WriteAllText(beatPath, DateTime.UtcNow.Ticks.ToString()); } catch { }
+                    try { File.WriteAllText(beatPath, DateTime.UtcNow.Ticks.ToString()); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemRepair", "Services/SystemRepair.cs:514", __ex); }
                 }
 
                 // ── 中止哨兵 ──
@@ -564,7 +564,7 @@ public static class SystemRepair
         try { exitCode = process.HasExited ? process.ExitCode : -1; }
         catch { exitCode = -1; }
 
-        try { File.WriteAllText(beatPath, DateTime.UtcNow.Ticks.ToString()); } catch { }
+        try { File.WriteAllText(beatPath, DateTime.UtcNow.Ticks.ToString()); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemRepair", "Services/SystemRepair.cs:567", __ex); }
 
         var note = cancelled ? "已中止" : (exitCode == 0 ? "" : $"命令返回代码 {exitCode}");
 
@@ -713,7 +713,7 @@ public static class SystemRepair
                 if (percent != lastPct)
                 {
                     lastPct = percent;
-                    try { File.WriteAllText(pctPath, percent.ToString()); } catch { }
+                    try { File.WriteAllText(pctPath, percent.ToString()); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SystemRepair", "Services/SystemRepair.cs:716", __ex); }
                 }
             }
 

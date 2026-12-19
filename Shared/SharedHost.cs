@@ -50,6 +50,16 @@ public static class SharedHost
 
     public static ISharedHost Current => _current;
 
+    /// <summary>
+    /// 记录一个原先被空白 catch 吞掉的异常（共享层版，2026-12-19）。
+    /// 只依赖 <see cref="ISharedHost.Warn"/>，两个仓库的宿主都有，不引入新契约。
+    /// </summary>
+    public static void Swallow(string module, string site, Exception ex)
+    {
+        try { Current.Warn(module, $"{site} 已忽略异常：{ex.GetType().Name}: {ex.Message}"); }
+        catch { /* 日志自身失败不再升级 */ }
+    }
+
     /// <summary>装上自定义宿主（只在需要替换默认行为时调；例如换授权弹窗实现）。</summary>
     public static void Use(ISharedHost host)
     {

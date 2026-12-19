@@ -197,10 +197,7 @@ public sealed partial class MainWindow
             manager.Show(note);
             return;
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Updates.cs:200", __ex); }
 
         ShowBalloon($"ClassSoftwareHub {tag} 下载完成", "安装包已通过校验，打开应用即可安装。",
             () => { ShowFromTray(); Shell.NavigateTo("home"); });
@@ -243,7 +240,7 @@ public sealed partial class MainWindow
         var q = DispatcherQueue;
         if (q is null)
         {
-            try { ChangelogWindow.Show(); } catch { }
+            try { ChangelogWindow.Show(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Updates.cs:246", __ex); }
             return;
         }
 

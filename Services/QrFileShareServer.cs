@@ -278,8 +278,8 @@ public sealed class QrFileShareServer : IDisposable
 
     public void Dispose()
     {
-        try { _cts.Cancel(); } catch { }
-        try { _listener.Stop(); } catch { }
+        try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QrFileShareServer", "Services/QrFileShareServer.cs:281", __ex); }
+        try { _listener.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QrFileShareServer", "Services/QrFileShareServer.cs:282", __ex); }
         _cts.Dispose();
     }
 }

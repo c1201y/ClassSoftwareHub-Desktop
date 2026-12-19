@@ -160,7 +160,7 @@ public sealed partial class FreeViewWindow : Window
     {
         if (_instance is not null)
         {
-            try { _instance.Activate(); } catch { }
+            try { _instance.Activate(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:163", __ex); }
             return;
         }
         _ = BeginAsync();
@@ -171,7 +171,7 @@ public sealed partial class FreeViewWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:174", __ex); }
     }
 
     private static async Task BeginAsync()
@@ -204,7 +204,7 @@ public sealed partial class FreeViewWindow : Window
             _instance = w;
 
             w.Activate();
-            try { w.KeyCatcher.Focus(FocusState.Programmatic); } catch { }
+            try { w.KeyCatcher.Focus(FocusState.Programmatic); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:207", __ex); }
             w.StartIntro();
 
             AppLog.Info("freeview", $"自由视角已打开：{frame.Width}x{frame.Height}px @{bounds.X},{bounds.Y}");
@@ -232,7 +232,7 @@ public sealed partial class FreeViewWindow : Window
                 if (area is not null) return area.OuterBounds;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:235", __ex); }
 
         return DisplayArea.Primary.OuterBounds;
     }
@@ -378,7 +378,7 @@ public sealed partial class FreeViewWindow : Window
     {
         if (!_toolbarRising) return;
         _toolbarRising = false;
-        try { CompositionTarget.Rendering -= OnToolbarRiseFrame; } catch { }
+        try { CompositionTarget.Rendering -= OnToolbarRiseFrame; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:381", __ex); }
     }
 
     private void OnToolbarRiseFrame(object? sender, object e)
@@ -415,7 +415,7 @@ public sealed partial class FreeViewWindow : Window
     {
         if (!_gliding) return;
         _gliding = false;
-        try { CompositionTarget.Rendering -= OnGlideFrame; } catch { }
+        try { CompositionTarget.Rendering -= OnGlideFrame; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:418", __ex); }
     }
 
     private void OnGlideFrame(object? sender, object e)
@@ -561,7 +561,7 @@ public sealed partial class FreeViewWindow : Window
                 _lastPoint = cp.Position;
             }
 
-            try { Viewport.CapturePointer(e.Pointer); } catch { }
+            try { Viewport.CapturePointer(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:564", __ex); }
             e.Handled = true;
             return;
         }
@@ -585,7 +585,7 @@ public sealed partial class FreeViewWindow : Window
 
         _dragPointer = e.Pointer.PointerId;
         _lastPoint = cp.Position;
-        try { Viewport.CapturePointer(e.Pointer); } catch { }
+        try { Viewport.CapturePointer(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:588", __ex); }
         e.Handled = true;
     }
 
@@ -668,7 +668,7 @@ public sealed partial class FreeViewWindow : Window
         if (_dragPointer == id)
         {
             _dragPointer = null;
-            try { Viewport.ReleasePointerCapture(e.Pointer); } catch { }
+            try { Viewport.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:671", __ex); }
         }
     }
 
@@ -763,7 +763,7 @@ public sealed partial class FreeViewWindow : Window
     {
         if (!_exiting) return;
         _exiting = false;
-        try { CompositionTarget.Rendering -= OnExitFrame; } catch { }
+        try { CompositionTarget.Rendering -= OnExitFrame; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FreeViewWindow", "Views/FreeViewWindow.xaml.cs:766", __ex); }
     }
 
     private void OnExitFrame(object? sender, object e)

@@ -26,7 +26,7 @@ internal static class ChipLook
     {
         void Set(string key, Brush brush)
         {
-            try { button.Resources[key] = brush; } catch { }
+            try { button.Resources[key] = brush; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ChipLook", "Controls/ChipLook.cs:29", __ex); }
         }
 
         var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);

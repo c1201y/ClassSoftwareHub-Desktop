@@ -274,7 +274,7 @@ public partial class App : Application
             else
                 DismissTextMenuBecauseClickAway();
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:277", __ex); }
     }
 
     
@@ -294,7 +294,7 @@ public partial class App : Application
         if (!flyout.IsOpen) return;      
 
         try { flyout.Hide(); }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:297", __ex); }
     }
 
     
@@ -466,10 +466,7 @@ public partial class App : Application
                         flyout.Hide();
                         Core.AppLog.Info("ui", "右键菜单：点别处之后平台又把它弹回来了，已收起");
                     }
-                    catch
-                    {
-                        
-                    }
+                    catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:469", __ex); }
                 });
             };
 
@@ -512,10 +509,7 @@ public partial class App : Application
                         }
                     }
                 }
-                catch
-                {
-                    
-                }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:515", __ex); }
             }
 
             var count = VisualTreeHelper.GetChildrenCount(n);
@@ -534,10 +528,7 @@ public partial class App : Application
             dp.SetText(text);
             Clipboard.SetContent(dp);
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:537", __ex); }
     }
 
     private static async Task PasteFromClipboardAsync(TextBox tb)
@@ -553,26 +544,29 @@ public partial class App : Application
             
             tb.SelectedText = text;
         }
-        catch
-        {
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:556", __ex); }
     }
 
     public App()
     {
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+        // 首屏联网审计（2026-12-19，清单 04）：诊断开关只影响本次运行，不写任何设置。
         var argv = Environment.GetCommandLineArgs();
+        if (Core.NetAudit.TryParse(argv, out var auditSeconds))
+            Core.NetAudit.Start(auditSeconds);
+
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+
         for (var i = 0; i < argv.Length - 1; i++)
         {
             if (!argv[i].Equals(Services.LeftoverCleaner.ApplySwitch, StringComparison.OrdinalIgnoreCase))
@@ -698,6 +692,13 @@ public partial class App : Application
         {
             _instanceMutex = mutex;
             TryCreateActivateSignal();
+            return;
+        }
+
+        if (Core.NetAudit.Requested)
+        {
+            // 审计采样要能独立启动：即使已有实例在运行，也不转交参数、不弹「已在运行」。
+            _instanceMutex = mutex;
             return;
         }
 
@@ -1011,7 +1012,7 @@ public partial class App : Application
             Services.LogHome.Ensure();
             Services.CacheHome.Ensure();
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:1014", __ex); }
 
         // 共享层（2026-12-05）：与 Win7 版共用同一份源码，默认宿主已绑定本仓库的
         // AppLog / ShellConfig / DeviceFingerprint，不需要初始化。
@@ -1065,6 +1066,7 @@ public partial class App : Application
         var relaunchedToTray = Services.Updating.UpdateFlow.ConsumeTrayRelaunchFlag();
 
         var startupHidesWindow = relaunchedToTray
+            || Core.NetAudit.Requested
             || Environment.GetCommandLineArgs().Any(a =>
                 a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("--palette", StringComparison.OrdinalIgnoreCase));
@@ -1086,6 +1088,15 @@ public partial class App : Application
         catch (Exception ex)
         {
             Core.AppLog.Info("startup", "主窗口构造失败: " + ex);
+        }
+
+        // 诊断：--crash-test 在首次激活时抛一个 UI 异常，用来验收崩溃日志与「不吞异常」（2026-12-19，清单 04）。
+        // 只由显式启动参数触发，正常使用不会命中；⛔ 不要在界面或文档里向用户暴露这个参数。
+        if (MainWindow is { } crashProbe
+            && Environment.GetCommandLineArgs().Any(a => a.Equals("--crash-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            crashProbe.Activated += static (_, _) =>
+                throw new InvalidOperationException("诊断注入：验证崩溃日志与未处理异常策略");
         }
 
         // 更新日志：升级后首次真正打开主界面时自动弹（2026-12-13）。
@@ -1501,13 +1512,16 @@ public partial class App : Application
     
     private static void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
     {
-        try
+        if (e.ExceptionObject is Exception ex)
         {
-            var tail = $"CLR 未处理异常（即将终止={e.IsTerminating}）";
-            if (e.ExceptionObject is Exception ex) Core.AppLog.Exception("crash", ex, tail);
-            else Core.AppLog.Error("crash", tail + "：" + e.ExceptionObject);
+            Core.CrashReporter.Record($"CLR 未处理异常（即将终止={e.IsTerminating}）", ex);
         }
-        catch { }
+        else
+        {
+            Core.CrashReporter.RecordRaw(
+                "CLR 未处理异常",
+                $"即将终止={e.IsTerminating} 对象={e.ExceptionObject}");
+        }
     }
 
     
@@ -1517,8 +1531,8 @@ public partial class App : Application
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
         try { Core.AppLog.Exception("crash", e.Exception, "后台任务未观察异常（已吞，不升级为进程级）"); }
-        catch { }
-        try { e.SetObserved(); } catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:1520", __ex); }
+        try { e.SetObserved(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:1521", __ex); }
     }
 
     
@@ -1533,38 +1547,36 @@ public partial class App : Application
     {
         try
         {
+            Core.NetAudit.FlushIfActive();
             if (!Services.LogHome.Established) return;
             Core.AppLog.Info("exit", $"进程正常终止（退出码 {Environment.ExitCode}）");
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("App", "App.xaml.cs:1539", __ex); }
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        
-        
-        
-        var layoutCycle = e.Exception is Microsoft.UI.Xaml.LayoutCycleException;
+        var ex = e.Exception;
+        var layoutCycle = ex is Microsoft.UI.Xaml.LayoutCycleException;
 
-        try
+        try { Telemetry.TrackException(ex, layoutCycle ? "xaml_layout_cycle" : "xaml_unhandled"); }
+        catch (Exception trackEx)
         {
-            Telemetry.TrackException(e.Exception, "xaml_unhandled");
-
-            
-            
-            Core.AppLog.Exception("crash", e.Exception,
-                layoutCycle ? "XAML 布局循环（可忽略，不致命）" : "XAML 未处理异常");
+            Core.AppLog.Swallow("App", "App.xaml.cs:OnUnhandledException.Telemetry", trackEx);
         }
-        catch {  }
 
-        
-        
-        
-        
-#if DEBUG
-        e.Handled = layoutCycle;
-#else
-        e.Handled = true;
-#endif
+        if (layoutCycle)
+        {
+            // 布局循环是 XAML 已知的非致命情况，记一条后继续运行。
+            Core.AppLog.Exception("crash", ex, "XAML 布局循环（可忽略，不致命）");
+            e.Handled = true;
+            return;
+        }
+
+        // 2026-12-19（清单 04）：Release 不再统一吞掉 UI 未处理异常。
+        // 先同步把完整现场写进 crash.log，再交给运行时终止进程 ——
+        // 不再 Handled = true 带病继续（可能停在白屏或假成功状态上）。
+        Core.CrashReporter.Record("XAML 未处理异常", ex);
+        e.Handled = false;
     }
 }

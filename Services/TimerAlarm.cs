@@ -102,6 +102,6 @@ public static class TimerAlarm
     /// <summary>停铃（重新开始 / 重置 / 换模式 / 离开页面时调，别让上一轮的铃追着响）。</summary>
     public static void Stop()
     {
-        try { _player?.Pause(); } catch { }
+        try { _player?.Pause(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TimerAlarm", "Services/TimerAlarm.cs:105", __ex); }
     }
 }

@@ -37,7 +37,7 @@ public sealed class FlyoutSlider
         _epoch++;
         if (_frame is not null)
         {
-            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _frame; } catch { }
+            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _frame; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutSlider", "Views/FlyoutSlider.cs:40", __ex); }
             _frame = null;
         }
         _watchdog?.Stop();

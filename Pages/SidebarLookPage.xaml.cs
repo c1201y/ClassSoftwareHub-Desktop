@@ -315,7 +315,7 @@ public sealed partial class SidebarLookPage : Page
     private void HeightSaveTimer_Tick(DispatcherQueueTimer sender, object args)
     {
         sender.Stop();
-        try { App.Settings.Save(); } catch { }
+        try { App.Settings.Save(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SidebarLookPage", "Pages/SidebarLookPage.xaml.cs:318", __ex); }
     }
 
     private void HeightAuto_Toggled(object sender, RoutedEventArgs e)

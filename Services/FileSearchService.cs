@@ -137,7 +137,7 @@ public sealed class FileSearchService
         lock (_gate)
         {
             _started = true;
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:140", __ex); }
         }
 
         _ = Task.Factory.StartNew(() =>
@@ -150,7 +150,7 @@ public sealed class FileSearchService
     /// <summary>按当前设置的范围重建（磁盘勾选变了之后调用）。</summary>
     public void RebuildForScopeChange()
     {
-        try { File.Delete(CachePath); } catch { }
+        try { File.Delete(CachePath); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:153", __ex); }
         Rebuild();
     }
 
@@ -357,7 +357,7 @@ public sealed class FileSearchService
         CancellationTokenSource cts;
         lock (_gate)
         {
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:360", __ex); }
             cts = new CancellationTokenSource();
             _cts = cts;
         }
@@ -546,7 +546,7 @@ public sealed class FileSearchService
 
                     roots.Add(root);
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:549", __ex); }
             }
         }
         catch (Exception ex)
@@ -577,10 +577,10 @@ public sealed class FileSearchService
                     if (drive.DriveType != DriveType.Fixed && drive.DriveType != DriveType.Removable) continue;
                     list.Add(drive.RootDirectory.FullName.TrimEnd('\\'));
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:580", __ex); }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:583", __ex); }
         return list;
     }
 
@@ -654,7 +654,7 @@ public sealed class FileSearchService
     {
         if (_queue is not null) return;
         try { _queue = DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue; }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:657", __ex); }
     }
 
     /// <summary>状态变了通知界面；进度打点限流，别让后台线程把 UI 线程刷满。</summary>
@@ -667,7 +667,7 @@ public sealed class FileSearchService
         var queue = _queue;
         if (queue is null || !queue.TryEnqueue(() =>
             {
-                try { Changed?.Invoke(); } catch { }
+                try { Changed?.Invoke(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchService", "Services/FileSearchService.cs:670", __ex); }
             }))
         {
             // 队列还没抓到（或已关闭）：不跨线程动界面，让下一次查询自己读状态

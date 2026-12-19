@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     {
         _balloonAction = onClick;
         try { _tray?.ShowBalloon(title, text); }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Tray.cs:39", __ex); }
     }
 
     private void InitTray()
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
 
         if (action is not null)
         {
-            try { action(); } catch { }
+            try { action(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Tray.cs:114", __ex); }
             return;
         }
 
@@ -182,7 +182,7 @@ public sealed partial class MainWindow
 
     public void HideToTray()
     {
-        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }
+        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Tray.cs:185", __ex); }
         
         Services.MemoryTrimmer.TrimLater(1200);
     }
@@ -192,7 +192,7 @@ public sealed partial class MainWindow
         if (_settings.Current.TrayHideHintShown) return;
 
         _settings.Current.TrayHideHintShown = true;
-        try { _settings.Save(); } catch { }
+        try { _settings.Save(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Tray.cs:195", __ex); }
 
         ShowBalloon("程序仍在后台运行",
             "点「×」是把窗口收进托盘，程序并没有退出。点托盘图标或桌面图标都可以重新打开主界面。",

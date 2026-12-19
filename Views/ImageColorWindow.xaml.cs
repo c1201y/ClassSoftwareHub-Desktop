@@ -97,7 +97,7 @@ public sealed partial class ImageColorWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ImageColorWindow", "Views/ImageColorWindow.xaml.cs:100", __ex); }
     }
 
     

@@ -200,7 +200,7 @@ public static class LogReader
                 if (res[key] is Brush fallback) return fallback;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogReader", "Services/LogReader.cs:203", __ex); }
         return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 128, 128, 128));
     }
 

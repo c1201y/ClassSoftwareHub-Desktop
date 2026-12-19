@@ -211,7 +211,7 @@ public sealed class TrayIcon : IDisposable
         {
             Core.AppLog.Info("tray", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayIcon", "Services/TrayIcon.cs:214", __ex); }
     }
 
     /// <summary>建窗口 + 把图标挂上托盘。失败返回 false（不会抛）。</summary>
@@ -279,7 +279,7 @@ public sealed class TrayIcon : IDisposable
         {
             if (_hwnd != IntPtr.Zero) KillTimer(_hwnd, (UIntPtr)RetryTimerId);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayIcon", "Services/TrayIcon.cs:282", __ex); }
     }
 
     private bool AddIcon()
@@ -335,7 +335,7 @@ public sealed class TrayIcon : IDisposable
             };
             Shell_NotifyIcon(NIM_MODIFY, ref data);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayIcon", "Services/TrayIcon.cs:338", __ex); }
     }
 
     /// <summary>
@@ -542,7 +542,7 @@ public sealed class TrayIcon : IDisposable
             UnregisterClass(_className, GetModuleHandle(null));
             if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayIcon", "Services/TrayIcon.cs:545", __ex); }
         _hwnd = IntPtr.Zero;
         _hIcon = IntPtr.Zero;
     }

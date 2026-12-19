@@ -530,9 +530,7 @@ public sealed partial class ToolSidebarWindow
             image.Visibility = Visibility.Visible;
             fallback.Visibility = Visibility.Collapsed;
         }
-        catch
-        {
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Modules.cs:533", __ex); }
     }
 
     private void AddPinnedPlaceholder(int index, int cols, int rowOffset)

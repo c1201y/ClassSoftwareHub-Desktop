@@ -55,7 +55,7 @@ public sealed partial class MarkdownWindow : Window
     {
         var window = _instance;
         _instance = null;
-        try { window?.Close(); } catch { }
+        try { window?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownWindow", "Views/Markdown/MarkdownWindow.xaml.cs:58", __ex); }
     }
 
     private void Configure()
@@ -175,7 +175,7 @@ public sealed partial class MarkdownWindow : Window
                 work.X + Math.Max(0, (work.Width - size.Width) / 2),
                 work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownWindow", "Views/Markdown/MarkdownWindow.xaml.cs:178", __ex); }
     }
 
     private void Load(string path)

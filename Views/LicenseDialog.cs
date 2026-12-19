@@ -140,7 +140,7 @@ public static class LicenseDialog
                 if (Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out var v) && v is Brush b)
                     return b;
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LicenseDialog", "Views/LicenseDialog.cs:143", __ex); }
             return new SolidColorBrush(Microsoft.UI.Colors.IndianRed);
         }
     }

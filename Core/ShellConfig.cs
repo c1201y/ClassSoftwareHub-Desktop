@@ -235,7 +235,7 @@ public static class ShellConfig
                 if (System.Array.IndexOf(SubmitEndpoints, remembered) >= 0) list.Add(remembered);
             }
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellConfig", "Core/ShellConfig.cs:238", __ex); }
 
         foreach (var endpoint in SubmitEndpoints)
             if (!list.Contains(endpoint)) list.Add(endpoint);
@@ -252,7 +252,7 @@ public static class ShellConfig
             System.IO.File.WriteAllText(
                 System.IO.Path.Combine(AppPaths.DataDir, SubmitEndpointFile), baseUrl);
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellConfig", "Core/ShellConfig.cs:255", __ex); }
     }
 
     

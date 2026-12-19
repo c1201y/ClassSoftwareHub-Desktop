@@ -116,7 +116,7 @@ public sealed class ScrollCaptureSession : IDisposable
     public ScrollShot Finish()
     {
         _stopped = true;
-        try { _cts.Cancel(); } catch { }
+        try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:119", __ex); }
 
         lock (_gate)
         {
@@ -128,14 +128,14 @@ public sealed class ScrollCaptureSession : IDisposable
     public void Cancel()
     {
         _stopped = true;
-        try { _cts.Cancel(); } catch { }
+        try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:131", __ex); }
         lock (_gate) { _header = _footer = _body = _last = null; }
     }
 
     public void Dispose()
     {
-        try { _cts.Cancel(); } catch { }
-        try { _cts.Dispose(); } catch { }
+        try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:137", __ex); }
+        try { _cts.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:138", __ex); }
     }
 
     // ── 主循环 ─────────────────────────────────────────────────
@@ -479,7 +479,7 @@ public sealed class ScrollCaptureSession : IDisposable
 
     private void Notify()
     {
-        try { Progress?.Invoke(); } catch { }
+        try { Progress?.Invoke(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:482", __ex); }
     }
 
     // ── 像素工具 ───────────────────────────────────────────────

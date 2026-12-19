@@ -82,7 +82,7 @@ public sealed partial class LegalWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LegalWindow", "Views/LegalWindow.xaml.cs:85", __ex); }
         AppLog.Info("exit", "条款窗口实例已请求 Close");
     }
 

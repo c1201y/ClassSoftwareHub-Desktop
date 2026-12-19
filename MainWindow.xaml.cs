@@ -91,8 +91,9 @@ public sealed partial class MainWindow : Window
         _ = SyncContentAsync();
 
         
-        _startMinimized = Environment.GetCommandLineArgs()
-            .Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        _startMinimized = Core.NetAudit.Requested
+            || Environment.GetCommandLineArgs()
+                .Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         
         _startPalette = Environment.GetCommandLineArgs()
             .Any(a => a.Equals("--palette", StringComparison.OrdinalIgnoreCase));
@@ -126,6 +127,7 @@ public sealed partial class MainWindow : Window
         if (_firstActivated) return;
         _firstActivated = true;
         Activated -= OnFirstActivated;
+        Core.NetAudit.Mark("首屏后");
 
         
         
@@ -270,7 +272,7 @@ public sealed partial class MainWindow : Window
                 _firstFrameGuardTimer.Start();
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:273", __ex); }
     }
 
     /// <summary>摘掉首帧等待的渲染回调与看门狗（可重复调用）。</summary>
@@ -278,12 +280,12 @@ public sealed partial class MainWindow : Window
     {
         if (_firstFrameHandler is not null)
         {
-            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _firstFrameHandler; } catch { }
+            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _firstFrameHandler; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:281", __ex); }
             _firstFrameHandler = null;
         }
         if (_firstFrameGuardTimer is not null)
         {
-            try { _firstFrameGuardTimer.Stop(); } catch { }
+            try { _firstFrameGuardTimer.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:286", __ex); }
             _firstFrameGuardTimer = null;
         }
     }
@@ -300,7 +302,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            try { _visibleWatchdogTimer?.Stop(); } catch { }
+            try { _visibleWatchdogTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:303", __ex); }
             var timer = DispatcherQueue.CreateTimer();
             _visibleWatchdogTimer = timer;
             timer.Interval = TimeSpan.FromMilliseconds(800);
@@ -347,10 +349,7 @@ public sealed partial class MainWindow : Window
             if (changed)
                 Core.AppLog.Info("content", $"{result.Message}；{oldSource} → {App.Content.Source}");
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:350", __ex); }
         finally
         {
             App.Content.SetSyncing(false);
@@ -390,16 +389,16 @@ public sealed partial class MainWindow : Window
         Services.License.ClientAuth.ActivationRequired -= OnActivationRequired;
         Activated -= OnFirstActivated;
         ReleaseFirstFrameHooks();
-        try { _visibleWatchdogTimer?.Stop(); } catch { }
+        try { _visibleWatchdogTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:393", __ex); }
         _visibleWatchdogTimer = null;
-        try { _boundsTimer?.Stop(); } catch { }
+        try { _boundsTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:395", __ex); }
         _boundsTimer = null;
-        try { _placementSettleTimer?.Stop(); } catch { }
+        try { _placementSettleTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:397", __ex); }
         _placementSettleTimer = null;
-        try { _settings.Save(); } catch { }
-        try { _tray?.Dispose(); } catch { }
+        try { _settings.Save(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:399", __ex); }
+        try { _tray?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:400", __ex); }
         _tray = null;
-        try { _trayTools?.Dispose(); } catch { }
+        try { _trayTools?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:402", __ex); }
         _trayTools = null;
 
         
@@ -589,10 +588,10 @@ public sealed partial class MainWindow : Window
         
         
         SaveWindowState(flush: true);
-        try { _settings.Save(); } catch { }
-        try { _tray?.Dispose(); } catch { }
+        try { _settings.Save(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:592", __ex); }
+        try { _tray?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:593", __ex); }
         _tray = null;
-        try { _trayTools?.Dispose(); } catch { }
+        try { _trayTools?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:595", __ex); }
         _trayTools = null;
         FinishExit();
     }
@@ -610,24 +609,24 @@ public sealed partial class MainWindow : Window
         
         
         
-        try { _hotkeys?.Dispose(); } catch { }   
+        try { _hotkeys?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:613", __ex); }   
         Core.AppLog.Info("exit", "开始显式关闭所有窗口");
-        try { Views.ToolPaletteWindow.CloseForExit(); } catch { }
-        try { Views.QqFeedbackGuideWindow.CloseForExit(); } catch { }
-        try { Views.ToolSidebarWindow.CloseForExit(); } catch { }
-        try { Views.LogDetailWindow.CloseForExit(); } catch { }
-        try { Views.LegalWindow.CloseForExit(); } catch { }
-        try { Views.ChangelogWindow.CloseForExit(); } catch { }
-        try { Views.AnnounceStickyWindow.CloseForExit(); } catch { }
-        try { Views.SubjectToolsWindow.CloseForExit(); } catch { }
-        try { Views.HashCheckWindow.CloseForExit(); } catch { }
-        try { Views.ImageColorWindow.CloseForExit(); } catch { }
-        try { Views.QuickLookupWindow.CloseForExit(); } catch { }
-        try { Views.FileSearchWindow.CloseForExit(); } catch { }
-        try { Views.FreeViewWindow.CloseForExit(); } catch { }
-        try { Views.Markdown.TypedownWindow.CloseForExit(); } catch { }
-        try { Views.Markdown.MarkdownStudioWindow.CloseForExit(); } catch { }
-        try { Close(); } catch { }
+        try { Views.ToolPaletteWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:615", __ex); }
+        try { Views.QqFeedbackGuideWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:616", __ex); }
+        try { Views.ToolSidebarWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:617", __ex); }
+        try { Views.LogDetailWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:618", __ex); }
+        try { Views.LegalWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:619", __ex); }
+        try { Views.ChangelogWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:620", __ex); }
+        try { Views.AnnounceStickyWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:621", __ex); }
+        try { Views.SubjectToolsWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:622", __ex); }
+        try { Views.HashCheckWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:623", __ex); }
+        try { Views.ImageColorWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:624", __ex); }
+        try { Views.QuickLookupWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:625", __ex); }
+        try { Views.FileSearchWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:626", __ex); }
+        try { Views.FreeViewWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:627", __ex); }
+        try { Views.Markdown.TypedownWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:628", __ex); }
+        try { Views.Markdown.MarkdownStudioWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:629", __ex); }
+        try { Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:630", __ex); }
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 
         try { Application.Current.Exit(); }

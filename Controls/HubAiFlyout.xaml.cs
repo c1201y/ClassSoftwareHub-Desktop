@@ -201,7 +201,7 @@ public sealed partial class HubAiFlyout : UserControl
 
     private void Stop()
     {
-        try { _runtime?.Stop(); } catch { }
+        try { _runtime?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("HubAiFlyout", "Controls/HubAiFlyout.xaml.cs:204", __ex); }
     }
 
     // ── 运行时 ───────────────────────────────────────────────────────────
@@ -573,7 +573,7 @@ public sealed partial class HubAiFlyout : UserControl
             Messages.UpdateLayout();
             MessagesScroll.ChangeView(null, MessagesScroll.ScrollableHeight, null, disableAnimation: true);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("HubAiFlyout", "Controls/HubAiFlyout.xaml.cs:576", __ex); }
     }
 
     /// <summary>生成中：发送键变「停止」。</summary>
@@ -645,7 +645,7 @@ public sealed partial class HubAiFlyout : UserControl
     /// <summary>撤掉「正在思考」气泡并停表。</summary>
     private void HideThinking()
     {
-        try { _thinkingTimer?.Stop(); } catch { }
+        try { _thinkingTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("HubAiFlyout", "Controls/HubAiFlyout.xaml.cs:648", __ex); }
 
         if (_thinkingBubble is not null)
         {

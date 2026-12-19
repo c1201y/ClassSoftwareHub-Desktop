@@ -64,14 +64,14 @@ public sealed class FlyoutChrome
         SetWindowLongPtr(Hwnd, GwlExStyle, new IntPtr(ex | WsExToolWindow));
 
         // 跟侧边栏同一个底：亚克力
-        try { window.SystemBackdrop = new DesktopAcrylicBackdrop(); } catch { }
+        try { window.SystemBackdrop = new DesktopAcrylicBackdrop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:67", __ex); }
 
         ApplyMaterial();
 
         root.ActualThemeChanged += (_, _) =>
         {
             ApplyMaterial();
-            try { Finish(root.ActualTheme == ElementTheme.Dark); } catch { }
+            try { Finish(root.ActualTheme == ElementTheme.Dark); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:74", __ex); }
         };
     }
 
@@ -88,7 +88,7 @@ public sealed class FlyoutChrome
                 ? Color.FromArgb(95, 20, 20, 20)
                 : Color.FromArgb(110, 255, 255, 255));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:91", __ex); }
     }
 
     /// <summary>窗口所在显示器的缩放比（96dpi = 1.0）。</summary>
@@ -138,7 +138,7 @@ public sealed class FlyoutChrome
     /// <summary>立刻藏起来（滑出动画播完后由动画回调调它）。</summary>
     public void HideDirect()
     {
-        try { ShowWindow(Hwnd, SW_HIDE); } catch { }
+        try { ShowWindow(Hwnd, SW_HIDE); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:141", __ex); }
     }
 
     // ── Win32 ────────────────────────────────────────────────────────────
@@ -256,7 +256,7 @@ public static class FlyoutFade
     public static void Prepare(UIElement element)
     {
         try { ElementCompositionPreview.GetElementVisual(element).Opacity = 0f; }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:259", __ex); }
     }
 
     public static void In(UIElement element, double ms)
@@ -277,7 +277,7 @@ public static class FlyoutFade
         }
         catch
         {
-            try { element.Opacity = 1.0; } catch { }
+            try { element.Opacity = 1.0; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:280", __ex); }
         }
     }
 
@@ -309,7 +309,7 @@ public static class FlyoutFade
         }
         catch
         {
-            try { element.Opacity = 0.0; } catch { }
+            try { element.Opacity = 0.0; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FlyoutChrome", "Views/FlyoutChrome.cs:312", __ex); }
             done?.Invoke();
         }
     }

@@ -113,7 +113,7 @@ public static class ThemeHost
                 if (weak.TryGetTarget(out var root) && root is not null)
                     root.RequestedTheme = ThemeFor(external);
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeHost", "Services/ThemeHost.cs:116", __ex); }
         }
     }
 }

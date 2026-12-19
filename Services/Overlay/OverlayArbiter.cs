@@ -88,7 +88,7 @@ public static class OverlayArbiter
         foreach (var other in others)
         {
             try { other.CollapseFromArbiter(); }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("OverlayArbiter", "Services/Overlay/OverlayArbiter.cs:91", __ex); }
         }
     }
 
@@ -117,7 +117,7 @@ public static class OverlayArbiter
         foreach (var entry in expanded)
         {
             try { entry.CollapseFromArbiter(); }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("OverlayArbiter", "Services/Overlay/OverlayArbiter.cs:120", __ex); }
         }
     }
 

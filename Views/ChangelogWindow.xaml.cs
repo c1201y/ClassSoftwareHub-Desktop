@@ -64,7 +64,7 @@ public sealed partial class ChangelogWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ChangelogWindow", "Views/ChangelogWindow.xaml.cs:67", __ex); }
         AppLog.Info("exit", "更新日志窗口实例已请求 Close");
     }
 

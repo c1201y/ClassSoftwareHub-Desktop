@@ -151,7 +151,7 @@ public static class TweakStore
             }
             finally
             {
-                try { if (File.Exists(path)) File.Delete(path); } catch { }
+                try { if (File.Exists(path)) File.Delete(path); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TweakStore", "Services/TweakStore.cs:154", __ex); }
             }
         }
 

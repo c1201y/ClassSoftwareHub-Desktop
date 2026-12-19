@@ -91,7 +91,7 @@ public sealed partial class MigrationWindow : Window
                 work.X + Math.Max(0, (work.Width - size.Width) / 2),
                 work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MigrationWindow", "Views/Migration/MigrationWindow.xaml.cs:94", __ex); }
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)

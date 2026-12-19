@@ -64,7 +64,7 @@ public static class ThemeBrush
             if (App.MainWindow?.Content is FrameworkElement main && main.ActualTheme != ElementTheme.Default)
                 return main.ActualTheme == ElementTheme.Dark;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeBrush", "Services/ThemeBrush.cs:67", __ex); }
 
         try
         {
@@ -73,7 +73,7 @@ public static class ThemeBrush
             if (name == "light") return false;
             if (name == "dark") return true;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeBrush", "Services/ThemeBrush.cs:76", __ex); }
 
         return Application.Current.RequestedTheme == ApplicationTheme.Dark;
     }
@@ -103,7 +103,7 @@ public static class ThemeBrush
             sb.Append(" card=#").Append(c.Color.A.ToString("X2")).Append(c.Color.R.ToString("X2")).Append(c.Color.G.ToString("X2")).Append(c.Color.B.ToString("X2"));
             Core.AppLog.Info("theme", sb.ToString());
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeBrush", "Services/ThemeBrush.cs:106", __ex); }
     }
 
     /// <summary>按树主题取笔刷；传的 key 跟 XAML 里那个名字一样（如 "TextFillColorPrimaryBrush"）。</summary>
@@ -127,7 +127,7 @@ public static class ThemeBrush
         {
             if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeBrush", "Services/ThemeBrush.cs:130", __ex); }
         return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
 
@@ -152,7 +152,7 @@ public static class ThemeBrush
         {
             if (Application.Current.Resources.TryGetValue(key, out var v) && v is Color c) return c;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ThemeBrush", "Services/ThemeBrush.cs:155", __ex); }
         return null;
     }
 

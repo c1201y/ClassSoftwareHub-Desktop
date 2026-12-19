@@ -287,7 +287,7 @@ public static class ScreenCapture
             if (DwmGetWindowAttribute(hwnd, DwmwaExtendedFrameBounds, out var dwm, Marshal.SizeOf<Rect>()) == 0)
                 b = dwm;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScreenCapture", "Services/ScreenCapture.cs:290", __ex); }
 
         if (b.Right <= b.Left || b.Bottom <= b.Top) b = r;
 
@@ -332,7 +332,7 @@ public static class ScreenCapture
                     if (DwmGetWindowAttribute(hwnd, DwmwaExtendedFrameBounds, out var dwm, Marshal.SizeOf<Rect>()) == 0)
                         b = dwm;
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScreenCapture", "Services/ScreenCapture.cs:335", __ex); }
 
                 if (b.Right <= b.Left || b.Bottom <= b.Top) b = r;
 
@@ -378,7 +378,7 @@ public static class ScreenCapture
         {
             Core.AppLog.Info("snip", msg);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScreenCapture", "Services/ScreenCapture.cs:381", __ex); }
     }
 
     // ── Win32 ────────────────────────────────────────────────

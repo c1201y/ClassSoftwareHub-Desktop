@@ -76,7 +76,7 @@ public sealed partial class QuickLookupWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QuickLookupWindow", "Views/QuickLookupWindow.xaml.cs:79", __ex); }
     }
 
     // ── 窗口配置 ─────────────────────────────────────────────────────────

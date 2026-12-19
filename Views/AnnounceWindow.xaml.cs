@@ -445,9 +445,9 @@ public sealed partial class AnnounceWindow : Window
         if (_exiting) return;
         _exiting = true;
 
-        try { _tick.Stop(); } catch { }
-        try { _typeTimer?.Stop(); } catch { }
-        try { AnnounceSound.Stop(); } catch { }
+        try { _tick.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:448", __ex); }
+        try { _typeTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:449", __ex); }
+        try { AnnounceSound.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:450", __ex); }
 
         Fade(BodyHost, BodyHost.Opacity, 0, 260);
         Fade(FromText, FromText.Opacity, 0, 220);
@@ -716,9 +716,9 @@ public sealed partial class AnnounceWindow : Window
     {
         IsShowing = false;
         _current = null;
-        try { _typeTimer?.Stop(); } catch { }
-        try { AnnounceSound.Stop(); } catch { }
-        try { _acrylic?.Dispose(); } catch { }
+        try { _typeTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:719", __ex); }
+        try { AnnounceSound.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:720", __ex); }
+        try { _acrylic?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:721", __ex); }
         _acrylic = null;
         TtsStop();
     }
@@ -755,10 +755,10 @@ public sealed partial class AnnounceWindow : Window
 
     private void TtsStop()
     {
-        try { _ttsPlayer?.Pause(); } catch { }
-        try { _ttsPlayer?.Dispose(); } catch { }
-        try { _ttsStream?.Dispose(); } catch { }
-        try { _ttsSynth?.Dispose(); } catch { }
+        try { _ttsPlayer?.Pause(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:758", __ex); }
+        try { _ttsPlayer?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:759", __ex); }
+        try { _ttsStream?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:760", __ex); }
+        try { _ttsSynth?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceWindow", "Views/AnnounceWindow.xaml.cs:761", __ex); }
         _ttsPlayer = null;
         _ttsStream = null;
         _ttsSynth = null;

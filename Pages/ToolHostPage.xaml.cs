@@ -329,7 +329,7 @@ public sealed partial class ToolHostPage : Page
             _idleTimer.Stop();
             _idleTimer = null;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolHostPage", "Pages/ToolHostPage.xaml.cs:332", __ex); }
     }
 
     /// <summary>

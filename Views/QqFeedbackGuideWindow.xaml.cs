@@ -77,7 +77,7 @@ public sealed partial class QqFeedbackGuideWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QqFeedbackGuideWindow", "Views/QqFeedbackGuideWindow.xaml.cs:80", __ex); }
         Core.AppLog.Info("exit", "QQ反馈窗实例已请求 Close");
     }
 
@@ -182,7 +182,7 @@ public sealed partial class QqFeedbackGuideWindow : Window
                 ? Windows.UI.Color.FromArgb(40, 255, 255, 255)
                 : Windows.UI.Color.FromArgb(30, 0, 0, 0);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QqFeedbackGuideWindow", "Views/QqFeedbackGuideWindow.xaml.cs:185", __ex); }
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ public sealed partial class QqFeedbackGuideWindow : Window
     private void HideSelf()
     {
         _visible = false;
-        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch { }
+        try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("QqFeedbackGuideWindow", "Views/QqFeedbackGuideWindow.xaml.cs:266", __ex); }
     }
 
     // ── 截图 ─────────────────────────────────────────────────────────────

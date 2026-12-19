@@ -419,9 +419,7 @@ public static class DotNetEnvironment
         {
             if (File.Exists(path)) File.Delete(path);
         }
-        catch
-        {
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("DotNetEnvironment", "Services/DotNetEnvironment.cs:422", __ex); }
     }
 
     // ───────────────────────────── 工具 ─────────────────────────────

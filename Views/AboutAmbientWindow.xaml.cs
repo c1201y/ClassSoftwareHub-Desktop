@@ -323,7 +323,7 @@ public sealed partial class AboutAmbientWindow : Window
     private void Root_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         _dragging = false;
-        try { Root.ReleasePointerCapture(e.Pointer); } catch { }
+        try { Root.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AboutAmbientWindow", "Views/AboutAmbientWindow.xaml.cs:326", __ex); }
     }
 
     private void Planet_Pressed(object sender, PointerRoutedEventArgs e)

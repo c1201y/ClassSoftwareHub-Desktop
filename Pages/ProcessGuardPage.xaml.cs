@@ -201,7 +201,7 @@ public sealed partial class ProcessGuardPage : Page
         {
             if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ProcessGuardPage", "Pages/ProcessGuardPage.xaml.cs:204", __ex); }
         return null;
     }
 
@@ -318,7 +318,7 @@ public sealed partial class ProcessGuardPage : Page
             if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var acc) && acc is Style s)
                 add.Style = s;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ProcessGuardPage", "Pages/ProcessGuardPage.xaml.cs:321", __ex); }
         add.Click += (_, _) =>
         {
             var h = hh.SelectedItem as string ?? "00";
@@ -411,7 +411,7 @@ public sealed partial class ProcessGuardPage : Page
             if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var acc) && acc is Style s)
                 dialog.PrimaryButtonStyle = s;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ProcessGuardPage", "Pages/ProcessGuardPage.xaml.cs:414", __ex); }
 
         var root = new StackPanel { Spacing = 12 };
 
@@ -521,7 +521,7 @@ public sealed partial class ProcessGuardPage : Page
             if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var acc) && acc is Style s)
                 dialog.PrimaryButtonStyle = s;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ProcessGuardPage", "Pages/ProcessGuardPage.xaml.cs:524", __ex); }
 
         var listHost = new StackPanel { Spacing = 2 };
         var resultText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };

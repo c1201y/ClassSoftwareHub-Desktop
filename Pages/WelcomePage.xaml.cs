@@ -1057,7 +1057,7 @@ public sealed partial class WelcomePage : Page
                 Banner.Source = new BitmapImage(new Uri(path)) { DecodePixelHeight = 280 };
             }
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WelcomePage", "Pages/WelcomePage.xaml.cs:1060", __ex); }
     }
 
     private void Card_PointerEntered(object sender, PointerRoutedEventArgs e)

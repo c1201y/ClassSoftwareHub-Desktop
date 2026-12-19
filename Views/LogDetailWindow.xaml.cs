@@ -116,7 +116,7 @@ public sealed partial class LogDetailWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:119", __ex); }
         AppLog.Info("exit", "日志详细视图实例已请求 Close");
     }
 
@@ -211,7 +211,7 @@ public sealed partial class LogDetailWindow : Window
                 ? Windows.UI.Color.FromArgb(40, 255, 255, 255)
                 : Windows.UI.Color.FromArgb(30, 0, 0, 0);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:214", __ex); }
     }
 
     /// <summary>按逻辑像素（dip）定客户区大小，并夹进当前屏幕（小屏上别长出屏幕外）。</summary>
@@ -324,10 +324,10 @@ public sealed partial class LogDetailWindow : Window
                     var info = new FileInfo(path);
                     list.Add(new LogFile { Path = path, Name = info.Name, Size = info.Length, Modified = info.LastWriteTime });
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:327", __ex); }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:330", __ex); }
 
         return list
             .OrderByDescending(f => f.Name.Equals("app.log", StringComparison.OrdinalIgnoreCase))
@@ -401,7 +401,7 @@ public sealed partial class LogDetailWindow : Window
 
         // ⚠️ 先量长度、再读内容（理由同主页面：顺序反了会把"读的这一刻新增的行"永久漏掉）
         long size = 0;
-        try { size = new FileInfo(f.Path).Length; } catch { }
+        try { size = new FileInfo(f.Path).Length; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:404", __ex); }
 
         var (text, truncated) = LogReader.ReadTail(f.Path, LogReader.DetailMaxBytes, LogReader.DetailMaxLines);
         _loadedSize = size;
@@ -509,7 +509,7 @@ public sealed partial class LogDetailWindow : Window
             LogList.UpdateLayout();
             LogList.ScrollIntoView(_view[^1]);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:512", __ex); }
     }
 
     private ScrollViewer? ListScroll
@@ -670,7 +670,7 @@ public sealed partial class LogDetailWindow : Window
                 UseShellExecute = true,
             });
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:673", __ex); }
     }
 
     /// <summary>把全部会话打成一个 zip 放到桌面（跟主页面那个导出同一套做法）。</summary>
@@ -703,7 +703,7 @@ public sealed partial class LogDetailWindow : Window
                             src.CopyTo(dst);
                             count++;
                         }
-                        catch { }
+                        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:706", __ex); }
                     }
                 }
             }
@@ -738,7 +738,7 @@ public sealed partial class LogDetailWindow : Window
 
     private void StopFollow()
     {
-        try { _followTimer?.Stop(); } catch { }
+        try { _followTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:741", __ex); }
         _followTimer = null;
     }
 
@@ -775,7 +775,7 @@ public sealed partial class LogDetailWindow : Window
 
             ScrollToEnd();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:778", __ex); }
     }
 
     /// <summary>增量续读：只把新多出来的那几行解析出来追加进列表。

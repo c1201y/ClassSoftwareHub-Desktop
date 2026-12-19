@@ -188,11 +188,11 @@ public static class AnnounceLanService
         {
             if (!IsRunning && _cts is null) return;
 
-            try { _cts?.Cancel(); } catch { }
+            try { _cts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceLanService", "Services/AnnounceLanService.cs:191", __ex); }
 
-            try { _udp?.Dispose(); } catch { }
-            try { _sender?.Dispose(); } catch { }
-            try { _socket?.Close(); } catch { }
+            try { _udp?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceLanService", "Services/AnnounceLanService.cs:193", __ex); }
+            try { _sender?.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceLanService", "Services/AnnounceLanService.cs:194", __ex); }
+            try { _socket?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceLanService", "Services/AnnounceLanService.cs:195", __ex); }
 
             _udp = null;
             _sender = null;

@@ -277,6 +277,6 @@ public static class ContentUpdater
     /// <summary>删掉半截的 <c>.part</c>；删不掉就留着（下次同步会覆盖），别让它把异常顶出去。</summary>
     private static void DeletePart(string part)
     {
-        try { File.Delete(part); } catch { }
+        try { File.Delete(part); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("ContentUpdater", "Shared/Net/ContentUpdater.cs:280", __ex); }
     }
 }

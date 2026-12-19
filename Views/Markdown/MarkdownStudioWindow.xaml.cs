@@ -103,7 +103,7 @@ public sealed partial class MarkdownStudioWindow : Window
     {
         var window = _instance;
         _instance = null;
-        try { window?.Close(); } catch { }
+        try { window?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:106", __ex); }
     }
 
     private void Configure()
@@ -513,7 +513,7 @@ public sealed partial class MarkdownStudioWindow : Window
     {
         if (FontBox.SelectedItem is not string family || Editor is null) return;
 
-        try { Editor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(family); } catch { }
+        try { Editor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(family); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:516", __ex); }
         App.Settings.Current.MarkdownEditorFont = family;
         App.Settings.Save();
     }
@@ -774,8 +774,8 @@ public sealed partial class MarkdownStudioWindow : Window
         {
             if (renderer is not null)
             {
-                try { PdfHost.Children.Remove(renderer); } catch { }
-                try { renderer.Close(); } catch { }
+                try { PdfHost.Children.Remove(renderer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:777", __ex); }
+                try { renderer.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:778", __ex); }
             }
 
             PdfHost.Width = 0;
@@ -864,7 +864,7 @@ public sealed partial class MarkdownStudioWindow : Window
 
         if (web is null) return;
 
-        try { PreviewHost.Children.Remove(web); } catch { }
+        try { PreviewHost.Children.Remove(web); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:867", __ex); }
         WebViewMemory.Close(web, "Markdown 工作台");
     }
 
@@ -905,6 +905,6 @@ public sealed partial class MarkdownStudioWindow : Window
                 work.X + Math.Max(0, (work.Width - size.Width) / 2),
                 work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownStudioWindow", "Views/Markdown/MarkdownStudioWindow.xaml.cs:908", __ex); }
     }
 }

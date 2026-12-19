@@ -1520,10 +1520,7 @@ public sealed class SettingsStore
             if (File.Exists(FilePath))
                 File.Copy(FilePath, FilePath + ".bad", overwrite: true);
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsStore", "Services/SettingsStore.cs:1523", __ex); }
     }
 
     /// <summary>
@@ -1575,9 +1572,6 @@ public sealed class SettingsStore
         {
             Core.AppLog.Info("settings", message);
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsStore", "Services/SettingsStore.cs:1578", __ex); }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -95,23 +96,62 @@ public static class AppLog
     /// </summary>
     public static void Exception(string module, Exception ex, string? what = null)
     {
-        try
-        {
-            var sb = new StringBuilder();
-
-            if (!string.IsNullOrWhiteSpace(what)) sb.Append(what!.Trim()).Append('｜');
-            sb.Append(ex.GetType().Name)
-              .Append(" 0x").Append(ex.HResult.ToString("X8"))
-              .Append(": ").Append(ex.Message);
-
-            var where = SafeContext();
-            if (where.Length > 0) sb.Append("\n  · 当时：").Append(where);
-
-            sb.Append('\n').Append(Indent(ex.ToString()));
-            Write(module, LogLevel.Error, sb.ToString());
-        }
+        try { Write(module, LogLevel.Error, FormatException(ex, what)); }
         catch { /* 记日志这件事本身绝不能把调用方搞挂 */ }
     }
+
+    private static string FormatException(Exception ex, string? what)
+    {
+        var sb = new StringBuilder();
+
+        if (!string.IsNullOrWhiteSpace(what)) sb.Append(what!.Trim()).Append('｜');
+        sb.Append(ex.GetType().Name)
+          .Append(" 0x").Append(ex.HResult.ToString("X8"))
+          .Append(": ").Append(ex.Message);
+
+        var where = SafeContext();
+        if (where.Length > 0) sb.Append("\n  · 当时：").Append(where);
+
+        sb.Append('\n').Append(Indent(ex.ToString()));
+        return sb.ToString();
+    }
+
+    // 原先写成裸 `catch { }` 的位置，统一从这里记述（2026-12-19，清单 04）。
+    // 同一个调用点每个会话只落一条完整记录（含堆栈、当时页面），之后只按 1/10/100 次里程碑补一行计数，
+    // 避免高频探针式调用把日志刷爆，又能证明「某处一直失败、不是偶发」。
+    private static readonly ConcurrentDictionary<(string Module, string Site), int> SwallowCounts = new();
+
+    /// <summary>
+    /// 记录一个原先被空白 catch 吞掉的异常（<b>按调用点去重</b>，级别为警告，含完整堆栈）。
+    ///
+    /// <para>用于区分：带注释说明的 <c>catch {{ /* 可忽略 */ }}</c> 保持原样（预期且无需记）；
+    /// 没有任何说明的空白 catch 一律改走这里，让「静默失败」在日志里至少留下第一次现场。</para>
+    ///
+    /// <para><paramref name="site"/> 传「文件:行号」，便于定位；<paramref name="module"/> 传功能模块名。</para>
+    /// </summary>
+    public static void Swallow(string module, string site, Exception ex)
+    {
+        try
+        {
+            var mod = module ?? "";
+            var key = (mod, site ?? "");
+            var n = SwallowCounts.AddOrUpdate(key, 1, static (_, c) => c + 1);
+            if (n == 1)
+            {
+                Write(mod, LogLevel.Warning, "已忽略异常｜" + key.Item2 + "｜" + FormatException(ex, null));
+                return;
+            }
+            if (n == 10 || n == 100 || (n > 100 && n % 100 == 0))
+            {
+                Write(mod, LogLevel.Warning,
+                    $"{key.Item2} 已重复失败 {n} 次（{ex.GetType().Name}: {ex.Message}）");
+            }
+        }
+        catch { /* 连日志都写不出去时只能放弃 */ }
+    }
+
+    /// <summary>清空 <see cref="Swallow"/> 的按点计数（仅供自动化测试使用）。</summary>
+    public static void ResetSwallowCounts() => SwallowCounts.Clear();
 
     /// <summary>链路开始（<c>▶</c>）。<paramref name="what"/> 里请带上关键入参（链接、版本号、文件名…）。</summary>
     public static void Begin(string module, string what) => Info(module, "▶ " + what);
@@ -203,7 +243,7 @@ public static class AppLog
                     new UTF8Encoding(false));
             }
         }
-        catch { }
+        catch { /* 日志落盘失败只能放弃：这里绝不能再调 AppLog（会递归进 Write） */ }
     }
 
     private static string TagOf(LogLevel level) => level switch

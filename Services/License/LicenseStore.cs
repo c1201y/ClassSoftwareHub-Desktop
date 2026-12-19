@@ -233,7 +233,7 @@ public static class LicenseStore
         catch (JsonException ex)
         {
             AppLog.Exception("license", ex, "解析授权令牌，格式损坏");
-            try { File.Delete(Path); } catch { }
+            try { File.Delete(Path); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LicenseStore", "Services/License/LicenseStore.cs:236", __ex); }
             return null;
         }
 

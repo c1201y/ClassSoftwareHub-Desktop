@@ -428,7 +428,7 @@ public static class FeedbackDraftStore
 
     public static void Clear()
     {
-        try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+        try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("Feedback", "Data/Feedback.cs:431", __ex); }
     }
 
     /// <summary>

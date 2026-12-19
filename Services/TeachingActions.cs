@@ -139,7 +139,7 @@ public static class TeachingActions
                 var fg = GetForegroundWindow();
                 if (EligibleAppWindow(fg)) _lastForeign = fg;
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:142", __ex); }
         };
         timer.Start();
         _focusWatcher = timer;
@@ -363,7 +363,7 @@ public static class TeachingActions
                 var sent = SendWinChord(VkR);
                 Log($"运行对话框：SendInput 插入 {sent} 个事件" + (sent == 0 ? $"（被拦了？err={Marshal.GetLastWin32Error()}）" : ""));
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:366", __ex); }
         };
         timer.Start();
     }
@@ -443,7 +443,7 @@ public static class TeachingActions
                 var sent = SendWinChord(VkV);
                 Log($"剪贴板历史：SendInput 插入 {sent} 个事件" + (sent == 0 ? $"（被拦了？err={Marshal.GetLastWin32Error()}）" : ""));
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:446", __ex); }
         };
         timer.Start();
     }
@@ -642,7 +642,7 @@ public static class TeachingActions
                     {
                         if (p.CloseMainWindow()) ok++;
                     }
-                    catch { }
+                    catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:645", __ex); }
                     finally { p.Dispose(); }
                 }
                 Log($"系统放大镜：关闭（{ok}/{running.Length} 个窗口收到关闭消息）");
@@ -675,7 +675,7 @@ public static class TeachingActions
                     var sent = SendChord(VkControl, VkMenu, VkL);
                     Log($"系统放大镜：切镜头模式 SendInput 插入 {sent} 个事件" + (sent == 0 ? "（被拦了？）" : ""));
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:678", __ex); }
             };
             timer.Start();
         }
@@ -733,7 +733,7 @@ public static class TeachingActions
             {
                 if (PostMessage(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero)) ok++;
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:736", __ex); }
         }
 
         Log($"关闭全部：{ok}/{list.Count} 个窗口收到关闭消息");
@@ -898,7 +898,7 @@ public static class TeachingActions
                 count++;
                 if (detail.Length < 300) detail.Append($"[{TitleOf(hwnd)}/{cls}→{ok}] ");
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:901", __ex); }
             return true;
         }, IntPtr.Zero);
 
@@ -921,10 +921,10 @@ public static class TeachingActions
                     if (!IsOwnWindow(now)) return;              
                     SetForegroundWindow(previous);
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:924", __ex); }
             });
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:927", __ex); }
     }
 
     
@@ -1090,7 +1090,7 @@ public static class TeachingActions
                 using var p = System.Diagnostics.Process.GetProcessById((int)pid);
                 ours = string.Equals(p.ProcessName, "ClassSoftwareHub", StringComparison.OrdinalIgnoreCase);
             }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:1093", __ex); }
 
             _ourPidCache[pid] = ours;
             return ours;
@@ -1196,6 +1196,6 @@ public static class TeachingActions
         {
             Core.AppLog.Info("teaching", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TeachingActions", "Services/TeachingActions.cs:1199", __ex); }
     }
 }

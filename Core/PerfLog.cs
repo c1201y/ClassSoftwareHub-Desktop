@@ -74,11 +74,11 @@ public static class PerfLog
             done = true;
             if (frameHandler is not null)
             {
-                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= frameHandler; } catch { }
+                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= frameHandler; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PerfLog", "Core/PerfLog.cs:77", __ex); }
             }
             if (guard is not null)
             {
-                try { guard.Stop(); } catch { }
+                try { guard.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PerfLog", "Core/PerfLog.cs:81", __ex); }
             }
             Write($"{Clock.ElapsedMilliseconds,7}ms  切页 {tag,-16} → {pageName,-20} 构造+解析 {constructMs,5}ms   到首帧 {frameText}");
         }
@@ -107,7 +107,7 @@ public static class PerfLog
                 guard.Start();
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PerfLog", "Core/PerfLog.cs:110", __ex); }
     }
 
     /// <summary>可复用的计时块：<c>using (PerfLog.Scope("加载软件清单")) { ... }</c>。</summary>

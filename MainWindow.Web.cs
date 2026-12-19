@@ -216,12 +216,12 @@ public sealed partial class MainWindow
             else
                 OpenExternal(e.Uri);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:219", __ex); }
     }
 
     private void PlaySheetAnimation(bool show)
     {
-        try { _sheetStory?.Stop(); } catch { }
+        try { _sheetStory?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:224", __ex); }
         var animEpoch = ++_sheetAnimEpoch;
         var ease = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn };
 
@@ -299,7 +299,7 @@ public sealed partial class MainWindow
     private void WebSheetExternal_Click(object sender, RoutedEventArgs e)
     {
         var url = _sheetUrl;
-        try { url = SheetWeb?.CoreWebView2?.Source ?? url; } catch { }
+        try { url = SheetWeb?.CoreWebView2?.Source ?? url; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:302", __ex); }
         OpenExternal(url);
     }
 
@@ -323,7 +323,7 @@ public sealed partial class MainWindow
         
             if (_downloadDialog is { } previous)
             {
-                try { previous.Hide(); } catch { }
+                try { previous.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:326", __ex); }
                 await Task.Yield();
             }
 
@@ -369,7 +369,7 @@ public sealed partial class MainWindow
             
                 if (task.IsFinished)
                 {
-                    try { dialog.Hide(); } catch { }
+                    try { dialog.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:372", __ex); }
                 }
             }
 
@@ -380,7 +380,7 @@ public sealed partial class MainWindow
             {
                 _downloadDialog = dialog;
                 try { await dialog.ShowAsync(); }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Web.cs:383", __ex); }
                 finally
                 {
                     task.PropertyChanged -= OnTaskChanged;

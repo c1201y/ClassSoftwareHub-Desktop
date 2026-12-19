@@ -131,7 +131,7 @@ public sealed partial class StickerWindow : Window
             acc1.Invoked += (_, a) => { Root.Opacity = 1.0; a.Handled = true; };
             Root.KeyboardAccelerators.Add(acc1);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:134", __ex); }
 
         // 触屏/笔：交给 XAML 的 Manipulation（单指拖 = 挪位 / 边缘拖 = 改大小 / 双指捏 = 缩放）。
         // 鼠标那条路（绝对光标）保持原样，两条路按 PointerDeviceType 分工，不会打架。
@@ -187,7 +187,7 @@ public sealed partial class StickerWindow : Window
             var dpi = GetDpiForWindow(_hwnd);
             if (dpi > 0) return dpi / 96.0;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:190", __ex); }
         return 1.0;
     }
 
@@ -230,7 +230,7 @@ public sealed partial class StickerWindow : Window
         _mode = _zone == 0 ? Mode.Move : Mode.Resize;
         _startCursor = CursorNow();
         _startRect = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, _pxW, _pxH);
-        try { Root.CapturePointer(e.Pointer); } catch { }
+        try { Root.CapturePointer(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:233", __ex); }
         e.Handled = true;
     }
 
@@ -405,7 +405,7 @@ public sealed partial class StickerWindow : Window
     {
         if (_mode == Mode.None) return;
         _mode = Mode.None;
-        try { Root.ReleasePointerCapture(e.Pointer); } catch { }
+        try { Root.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:408", __ex); }
         e.Handled = true;
     }
 
@@ -491,7 +491,7 @@ public sealed partial class StickerWindow : Window
                 _ => null,
             });
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:494", __ex); }
     }
 
     private static readonly Microsoft.UI.Input.InputCursor? _cursorWE = MakeCursor(
@@ -512,7 +512,7 @@ public sealed partial class StickerWindow : Window
     private void CloseSticker()
     {
         ScreenCapture.Log("贴图关闭");
-        try { Close(); } catch { }
+        try { Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:515", __ex); }
     }
 
     private static POINT CursorNow() => GetCursorPos(out var p) ? p : default;
@@ -530,7 +530,7 @@ public sealed partial class StickerWindow : Window
             FlashStory.Stop();
             EdgeLine.Opacity = opacity;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:533", __ex); }
     }
 
     private void HideEdge()
@@ -540,7 +540,7 @@ public sealed partial class StickerWindow : Window
             FlashStory.Stop();
             EdgeLine.Opacity = 0;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:543", __ex); }
     }
 
     /// <summary>亮一下再淡出：告诉用户"这里有一张贴图"，之后不再打扰。</summary>
@@ -551,7 +551,7 @@ public sealed partial class StickerWindow : Window
             FlashStory.Stop();
             FlashStory.Begin();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:554", __ex); }
     }
 
     internal static void KillSystemBorder(IntPtr hwnd)
@@ -561,7 +561,7 @@ public sealed partial class StickerWindow : Window
             var none = unchecked((IntPtr)(long)0xFFFFFFFE);
             DwmSetWindowAttribute(hwnd, 34, ref none, IntPtr.Size);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("StickerWindow", "Views/StickerWindow.xaml.cs:564", __ex); }
     }
 
     [DllImport("dwmapi.dll")]

@@ -367,8 +367,8 @@ public static class PageFileService
         }
         finally
         {
-            try { if (File.Exists(manifest)) File.Delete(manifest); } catch { }
-            try { if (File.Exists(outcome)) File.Delete(outcome); } catch { }
+            try { if (File.Exists(manifest)) File.Delete(manifest); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PageFileService", "Services/PageFileService.cs:370", __ex); }
+            try { if (File.Exists(outcome)) File.Delete(outcome); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PageFileService", "Services/PageFileService.cs:371", __ex); }
         }
     }
 

@@ -205,7 +205,7 @@ public sealed partial class SnipOverlayWindow : Window
 
             w.Reset();
             w.Activate();                                  // WinUI 的窗口靠 Activate 显示（没有 Show()）
-            try { w.KeyCatcher.Focus(FocusState.Programmatic); } catch { }
+            try { w.KeyCatcher.Focus(FocusState.Programmatic); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:208", __ex); }
 
             Log($"框选层已开: 虚拟屏={vx},{vy} {vw}x{vh} 缩放={w._scale:0.##}");
         }
@@ -271,7 +271,7 @@ public sealed partial class SnipOverlayWindow : Window
                 ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Cross)
                 : null);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:274", __ex); }
 
         Highlight(ModeRect, mode == SnipMode.Rect);
         Highlight(ModeWindow, mode == SnipMode.Window);
@@ -279,7 +279,7 @@ public sealed partial class SnipOverlayWindow : Window
         Highlight(ModeScroll, mode == SnipMode.Scroll);
 
         // 长截屏模式下这颗按钮是「开始」，点了才进入滚动截取
-        try { DoneText.Text = mode == SnipMode.Scroll ? "开始" : "完成"; } catch { }
+        try { DoneText.Text = mode == SnipMode.Scroll ? "开始" : "完成"; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:282", __ex); }
 
         Redraw();
     }
@@ -301,7 +301,7 @@ public sealed partial class SnipOverlayWindow : Window
                 b.BorderThickness = new Thickness(1);
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:304", __ex); }
     }
 
     // ── 指针 ─────────────────────────────────────────────────
@@ -367,7 +367,7 @@ public sealed partial class SnipOverlayWindow : Window
             _pressDip = pt;
         }
 
-        try { Root.CapturePointer(pointer); } catch { }
+        try { Root.CapturePointer(pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:370", __ex); }
         HideLens();
     }
 
@@ -400,7 +400,7 @@ public sealed partial class SnipOverlayWindow : Window
 
         var wasNew = _drag == DragKind.New;
         _drag = DragKind.None;
-        try { Root.ReleasePointerCapture(e.Pointer); } catch { }
+        try { Root.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:403", __ex); }
 
         if (_sel is Rect s && (s.Width < 4 || s.Height < 4))
         {
@@ -1044,7 +1044,7 @@ public sealed partial class SnipOverlayWindow : Window
             var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
             if (dpi > 0) return dpi / 96.0;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:1047", __ex); }
         return 1.0;
     }
 

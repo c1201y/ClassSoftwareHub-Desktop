@@ -108,7 +108,7 @@ public sealed partial class FileSearchWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:111", __ex); }
     }
 
     private FileSearchWindow()
@@ -135,8 +135,8 @@ public sealed partial class FileSearchWindow : Window
         Closed += (_, _) =>
         {
             StopLayoutAnimation();
-            try { FileSearchService.Current.Changed -= OnIndexChanged; } catch { }
-            try { _queryCts?.Cancel(); } catch { }
+            try { FileSearchService.Current.Changed -= OnIndexChanged; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:138", __ex); }
+            try { _queryCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:139", __ex); }
             _debounce.Stop();
 
             if (ReferenceEquals(_instance, this)) _instance = null;
@@ -272,7 +272,7 @@ public sealed partial class FileSearchWindow : Window
             QueryBox.Focus(FocusState.Programmatic);
             QueryBox.SelectAll();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:275", __ex); }
     }
 
     /// <summary>收起高度按搜索框行的实际高度校正一次（上下各 12 的留白由 XAML 决定）。</summary>
@@ -379,7 +379,7 @@ public sealed partial class FileSearchWindow : Window
     private void ResizeClamped(int heightPx)
     {
         try { _appWindow?.ResizeClient(new SizeInt32(_widthPx, heightPx)); }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:382", __ex); }
         ApplyRoundRegion(heightPx);
     }
 
@@ -434,7 +434,7 @@ public sealed partial class FileSearchWindow : Window
     {
         var query = QueryBox.Text ?? "";
 
-        try { _queryCts?.Cancel(); } catch { }
+        try { _queryCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:437", __ex); }
         var cts = new CancellationTokenSource();
         _queryCts = cts;
 

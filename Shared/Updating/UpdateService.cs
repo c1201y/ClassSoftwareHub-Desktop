@@ -296,7 +296,7 @@ public sealed class UpdateService
                     File.Move(temp, destinationFile, overwrite: true);
 
                     long finalSize = 0;
-                    try { finalSize = new FileInfo(destinationFile).Length; } catch { }
+                    try { finalSize = new FileInfo(destinationFile).Length; } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("UpdateService", "Shared/Updating/UpdateService.cs:299", __ex); }
                     AppLog.Done("update",
                         $"更新包就绪｜文件={package.Name}｜体积={AppLog.Size(finalSize)}｜校验={note}", sw.Elapsed);
 
@@ -471,7 +471,7 @@ public sealed class UpdateService
 
     private static void TryDelete(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("UpdateService", "Shared/Updating/UpdateService.cs:474", __ex); }
     }
 
     // ── "这条线路最近发过坏包"的记账（进程内，不落盘）──
@@ -545,7 +545,7 @@ public sealed class UpdateService
                 ? $"（{AppLog.Size(new FileInfo(installerPath).Length)}）"
                 : "（⚠ 文件不存在，安装必然失败）";
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("UpdateService", "Shared/Updating/UpdateService.cs:548", __ex); }
         AppLog.Info("update", $"拉起安装程序｜程序={installerPath}{sizeText}");
 
         // Inno Setup 静默参数：/SP- 不显示"准备安装"提示，/CLOSEAPPLICATIONS 自动关掉占用的应用。

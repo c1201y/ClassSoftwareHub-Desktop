@@ -676,7 +676,7 @@ public sealed class DownloadManager
         }
         finally
         {
-            try { task.Cancellation.Dispose(); } catch { }
+            try { task.Cancellation.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("DownloadManager", "Services/DownloadManager.cs:679", __ex); }
             Changed?.Invoke();
         }
     }

@@ -34,7 +34,7 @@ public static class ShotSaver
             var d = App.Settings.Current.ShotSaveDir;
             if (!string.IsNullOrWhiteSpace(d)) return d;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShotSaver", "Services/ShotSaver.cs:37", __ex); }
         return Dir();
     }
 

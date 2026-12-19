@@ -98,7 +98,7 @@ public sealed partial class FeedbackPage : Page
 
             HeroBanner.Background = brush;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FeedbackPage", "Pages/FeedbackPage.xaml.cs:101", __ex); }
     }
 
     // ════════════════════════════════════════════════════════════════

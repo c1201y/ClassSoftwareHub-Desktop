@@ -215,7 +215,7 @@ public sealed partial class SettingsPage : Page
 
         if (target is null)
         {
-            try { RootScroll.ChangeView(null, 0, null, disableAnimation: true); } catch { }
+            try { RootScroll.ChangeView(null, 0, null, disableAnimation: true); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:218", __ex); }
             Core.AppLog.Info("settings", $"链接指向的分组认不出「{section}」，已停在页面顶部");
             return;
         }
@@ -619,7 +619,7 @@ public sealed partial class SettingsPage : Page
             Directory.CreateDirectory(dir);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:622", __ex); }
     }
 
     
@@ -872,7 +872,7 @@ public sealed partial class SettingsPage : Page
             if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
                 AboutIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:875", __ex); }
     }
 
     private void Quick_ItemClick(object sender, ItemClickEventArgs e)
@@ -1130,7 +1130,7 @@ public sealed partial class SettingsPage : Page
         _ = Task.Run(() =>
         {
             try { InstallerCleanup.Clean(target); }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1133", __ex); }
         }).ContinueWith(_ =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -1308,7 +1308,7 @@ public sealed partial class SettingsPage : Page
         _ = Task.Run(() =>
         {
             try { Services.CacheHome.Clean(target); }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1311", __ex); }
         }).ContinueWith(_ =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -1495,7 +1495,7 @@ public sealed partial class SettingsPage : Page
             System.IO.Directory.CreateDirectory(Services.CacheHome.Root);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Services.CacheHome.Root}\"") { UseShellExecute = true });
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1498", __ex); }
     }
 
     
@@ -1733,7 +1733,7 @@ public sealed partial class SettingsPage : Page
             if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows))
                 mods |= HotkeyCombo.ModWin;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1736", __ex); }
         return mods;
     }
 
@@ -1838,7 +1838,7 @@ public sealed partial class SettingsPage : Page
         open.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{inst.FullPath}\"") { UseShellExecute = true }); }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1841", __ex); }
         };
 
         var del = new Button { Content = "删除" };
@@ -1964,7 +1964,7 @@ public sealed partial class SettingsPage : Page
         _ = Task.Run(() =>
         {
             try { Services.LogHome.Clean(target); }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1967", __ex); }
         }).ContinueWith(_ =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -1999,7 +1999,7 @@ public sealed partial class SettingsPage : Page
             System.IO.Directory.CreateDirectory(Services.LogHome.Root);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Services.LogHome.Root}\"") { UseShellExecute = true });
         }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:2002", __ex); }
     }
 
     private void RefreshLogList()
@@ -2046,7 +2046,7 @@ public sealed partial class SettingsPage : Page
         open.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{s.FullPath}\"") { UseShellExecute = true }); }
-            catch {  }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:2049", __ex); }
         };
 
         var del = new Button { Content = "删除" };

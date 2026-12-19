@@ -40,9 +40,7 @@ public static class VolumeFlyoutGroup
             _focusTimer.Stop();
             _focusTimer.Start();
         }
-        catch
-        {
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("VolumeFlyoutGroup", "Views/VolumeFlyoutGroup.cs:43", __ex); }
     }
 
     /// <summary>有浮窗开着了：把边条按住（持续续期，别让它自动缩回去）。</summary>
@@ -61,16 +59,14 @@ public static class VolumeFlyoutGroup
             }
             _holdTimer.Start();
         }
-        catch
-        {
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("VolumeFlyoutGroup", "Views/VolumeFlyoutGroup.cs:64", __ex); }
     }
 
     /// <summary>浮窗都关了：放开边条（之后它会照常走自己的自动收起）。</summary>
     public static void ReleaseSidebar()
     {
-        try { _holdTimer?.Stop(); } catch { }
-        try { ToolSidebarWindow.SuppressAutoCollapse = false; } catch { }
+        try { _holdTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("VolumeFlyoutGroup", "Views/VolumeFlyoutGroup.cs:72", __ex); }
+        try { ToolSidebarWindow.SuppressAutoCollapse = false; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("VolumeFlyoutGroup", "Views/VolumeFlyoutGroup.cs:73", __ex); }
     }
 
     /// <summary>某个浮窗收完了叫一声：两个都收干净了才放开边条（滑出动画还得靠边条的位置），

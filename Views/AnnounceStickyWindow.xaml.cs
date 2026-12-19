@@ -70,7 +70,7 @@ public sealed partial class AnnounceStickyWindow : Window
     /// <summary>退出程序时一并关掉，别留一个浮窗吊住进程。</summary>
     public static void CloseForExit()
     {
-        try { _current?.Close(); } catch { }
+        try { _current?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceStickyWindow", "Views/AnnounceStickyWindow.xaml.cs:73", __ex); }
         _current = null;
     }
 
@@ -148,7 +148,7 @@ public sealed partial class AnnounceStickyWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
-        try { Close(); } catch { }
+        try { Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceStickyWindow", "Views/AnnounceStickyWindow.xaml.cs:151", __ex); }
     }
 
     // ── 拖动 ──────────────────────────────────────────────────
@@ -189,7 +189,7 @@ public sealed partial class AnnounceStickyWindow : Window
         if (!_dragging) return;
 
         _dragging = false;
-        try { DragBar.ReleasePointerCapture(e.Pointer); } catch { }
+        try { DragBar.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AnnounceStickyWindow", "Views/AnnounceStickyWindow.xaml.cs:192", __ex); }
 
         DockIfTouchingEdge();
     }

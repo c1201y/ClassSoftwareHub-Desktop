@@ -65,7 +65,7 @@ public static class WebViewMemory
             catch { /* 旧运行时没有这个枚举值，退化成只挂起 */ }
 
             // 等一次布局，把"不可见"真正传给底层控制器（少了这一下 TrySuspend 会直接抛）
-            try { await Task.Delay(150); } catch { }
+            try { await Task.Delay(150); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WebViewMemory", "Services/WebViewMemory.cs:68", __ex); }
 
             try
             {
@@ -104,7 +104,7 @@ public static class WebViewMemory
             core.Resume();
 
             try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
-            catch { }
+            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("WebViewMemory", "Services/WebViewMemory.cs:107", __ex); }
 
             view.Visibility = Visibility.Visible;
 

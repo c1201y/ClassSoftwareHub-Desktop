@@ -100,7 +100,7 @@ public static class DeviceIdentity
     /// </summary>
     public static void WarmUp()
     {
-        try { _ = Value; } catch { }
+        try { _ = Value; } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("DeviceIdentity", "Shared/Backend/DeviceIdentity.cs:103", __ex); }
     }
 
     private static void Resolve()
@@ -123,8 +123,8 @@ public static class DeviceIdentity
         string? machineGuid = null;
         string? volumeSerial = null;
 
-        try { machineGuid = ReadMachineGuid(); } catch { }
-        try { volumeSerial = ReadSystemVolumeSerial(); } catch { }
+        try { machineGuid = ReadMachineGuid(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("DeviceIdentity", "Shared/Backend/DeviceIdentity.cs:126", __ex); }
+        try { volumeSerial = ReadSystemVolumeSerial(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("DeviceIdentity", "Shared/Backend/DeviceIdentity.cs:127", __ex); }
 
         if (machineGuid is null && volumeSerial is null)
         {
@@ -204,7 +204,7 @@ public static class DeviceIdentity
 
     private static void SafeLog(string message)
     {
-        try { SharedHost.Current.Info("device", message); } catch { }
+        try { SharedHost.Current.Info("device", message); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("DeviceIdentity", "Shared/Backend/DeviceIdentity.cs:207", __ex); }
     }
 
     /// <summary>

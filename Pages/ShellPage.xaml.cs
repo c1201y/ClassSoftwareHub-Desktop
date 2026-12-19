@@ -325,10 +325,7 @@ public sealed partial class ShellPage : UserControl
             DownloadsBadge.Value = active;
             DownloadsBadge.Visibility = active > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellPage", "Pages/ShellPage.xaml.cs:328", __ex); }
     }
 
     private void DownloadsButton_Click(object sender, RoutedEventArgs e) => NavigateTo("downloads");
@@ -525,10 +522,7 @@ public sealed partial class ShellPage : UserControl
                 if (id.Length > 0) return id;
             }
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellPage", "Pages/ShellPage.xaml.cs:528", __ex); }
 
         return null;
     }
@@ -553,10 +547,7 @@ public sealed partial class ShellPage : UserControl
                 if (tag.Length > 0) return tag;
             }
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellPage", "Pages/ShellPage.xaml.cs:556", __ex); }
 
         return "home";
     }
@@ -701,7 +692,7 @@ public sealed partial class ShellPage : UserControl
             LogNavFailure(tag, ex);
             if (tag != "home")
             {
-                try { NavigateTagCore("home"); } catch { }
+                try { NavigateTagCore("home"); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellPage", "Pages/ShellPage.xaml.cs:704", __ex); }
             }
         }
     }
@@ -877,10 +868,7 @@ public sealed partial class ShellPage : UserControl
         {
             Core.AppLog.Error("crash", $"导航到「{tag}」失败: {ex}");
         }
-        catch
-        {
-            
-        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellPage", "Pages/ShellPage.xaml.cs:880", __ex); }
     }
 
     private void SelectTag(string tag)

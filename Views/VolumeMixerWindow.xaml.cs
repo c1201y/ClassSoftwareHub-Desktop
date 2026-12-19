@@ -216,7 +216,7 @@ public sealed partial class VolumeMixerWindow : Window
 
             _chrome.AppWindow.MoveAndResize(new RectInt32(final.X, final.Y, w, h));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("VolumeMixerWindow", "Views/VolumeMixerWindow.xaml.cs:219", __ex); }
     }
 
     // ── 轮询 / 刷新 ────────────────────────────────────────────────────────

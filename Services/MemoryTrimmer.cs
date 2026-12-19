@@ -437,6 +437,6 @@ public static class MemoryTrimmer
             //    日志页点「信息」就能把它滤掉，需要深挖时再切回「全部」。
             Core.AppLog.Debug("memory", message);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MemoryTrimmer", "Services/MemoryTrimmer.cs:440", __ex); }
     }
 }

@@ -283,12 +283,12 @@ public static class PptTouch
                     Native.GetWindowRect(hwnd, out var r);
                     list.Add($"{cls}（{r.Right - r.Left}×{r.Bottom - r.Top}）");
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptTouch", "Services/PptTouch.cs:286", __ex); }
 
                 return true;
             }, IntPtr.Zero);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptTouch", "Services/PptTouch.cs:291", __ex); }
 
         AppLog.Info("ppttouch", list.Count == 0
             ? "未检测到放映：当前没有可见的 PowerPoint 窗口"

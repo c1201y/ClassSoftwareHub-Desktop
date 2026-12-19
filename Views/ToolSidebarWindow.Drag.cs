@@ -215,7 +215,7 @@ public sealed partial class ToolSidebarWindow
                 return true;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Drag.cs:218", __ex); }
 
         return false;
     }
@@ -254,7 +254,7 @@ public sealed partial class ToolSidebarWindow
             var said = _appWindow?.Position ?? new PointInt32(-1, -1);
             Log($"样本{_dragSamples}: 读数=({curDipX:0.0},{curDipY:0.0}) 手偏=({dxF:0.0},{dyF:0.0}) 目标=({tx},{ty}) 实读=({real.X},{real.Y}) 自称=({said.X},{said.Y})");
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Drag.cs:257", __ex); }
     }
 
     private PointInt32 WindowRectNow()
@@ -265,7 +265,7 @@ public sealed partial class ToolSidebarWindow
             if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out var r))
                 return new PointInt32(r.Left, r.Top);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Drag.cs:268", __ex); }
 
         return _appWindow?.Position ?? new PointInt32(0, 0);
     }
@@ -281,7 +281,7 @@ public sealed partial class ToolSidebarWindow
                 if (dpi > 0) return dpi / 96.0;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Drag.cs:284", __ex); }
 
         return 1.0;
     }

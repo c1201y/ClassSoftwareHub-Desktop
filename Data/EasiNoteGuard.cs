@@ -106,7 +106,7 @@ public static class EasiNoteGuard
                 return true;
             }, IntPtr.Zero);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("EasiNoteGuard", "Data/EasiNoteGuard.cs:109", __ex); }
         return found;
     }
 

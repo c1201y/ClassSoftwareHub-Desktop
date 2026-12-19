@@ -276,7 +276,7 @@ public sealed class HubAiRuntime
     /// <summary>停止生成（保留已写出来的部分，与成熟工具一致）。</summary>
     public void Stop()
     {
-        try { _cts?.Cancel(); } catch { }
+        try { _cts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("HubAiRuntime", "Services/HubAi/HubAiRuntime.cs:279", __ex); }
     }
 
     /// <summary>清空这个会话（新建对话用）。</summary>

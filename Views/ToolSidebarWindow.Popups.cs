@@ -186,7 +186,7 @@ public sealed partial class ToolSidebarWindow
                         if (ReferenceEquals(_confirmFlyout, flyout)) HideConfirmFlyout();
                     });
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Popups.cs:189", __ex); }
             });
         }
         catch (Exception ex)
@@ -204,7 +204,7 @@ public sealed partial class ToolSidebarWindow
             _confirmFlyout = null;
             f?.Hide();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Popups.cs:207", __ex); }
     }
 
     private void ShowPptTouchFlyout(Button anchor)
@@ -318,7 +318,7 @@ public sealed partial class ToolSidebarWindow
             _pptFlyout = null;
             f?.Hide();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Popups.cs:321", __ex); }
     }
 
     private void ShowSecurityFlyout(Button anchor)
@@ -425,7 +425,7 @@ public sealed partial class ToolSidebarWindow
             _securityFlyout = null;
             f?.Hide();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Popups.cs:428", __ex); }
     }
 
     private void BeginLogout(Button anchor)
@@ -458,7 +458,7 @@ public sealed partial class ToolSidebarWindow
                 if (r.Y + r.Height >= work.Y + work.Height - tol) return FlyoutPlacementMode.Top;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Popups.cs:461", __ex); }
         return FlyoutPlacementMode.Right;
     }
 }

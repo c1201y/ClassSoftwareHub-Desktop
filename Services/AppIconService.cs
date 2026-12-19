@@ -177,7 +177,7 @@ public static class AppIconService
     {
         if (_comReady) return;
         _comReady = true;
-        try { CoInitializeEx(IntPtr.Zero, 0x2 /* COINIT_MULTITHREADED */); } catch { }
+        try { CoInitializeEx(IntPtr.Zero, 0x2 /* COINIT_MULTITHREADED */); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AppIconService", "Services/AppIconService.cs:180", __ex); }
     }
 
     /// <summary>

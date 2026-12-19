@@ -237,7 +237,7 @@ public sealed partial class ToolSidebarWindow
             handler = (_, _) =>
             {
                 if (left-- > 0) return;
-                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= handler!; } catch { }
+                try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= handler!; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Layout.cs:240", __ex); }
                 if (ReferenceEquals(_opaqueHoldHandler, handler)) _opaqueHoldHandler = null;
                 ApplyPanelBrush();
             };
@@ -254,7 +254,7 @@ public sealed partial class ToolSidebarWindow
     private void ReleaseOpaqueHold()
     {
         if (_opaqueHoldHandler is null) return;
-        try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _opaqueHoldHandler; } catch { }
+        try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _opaqueHoldHandler; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Layout.cs:257", __ex); }
         _opaqueHoldHandler = null;
     }
 
@@ -268,7 +268,7 @@ public sealed partial class ToolSidebarWindow
             visual.StopAnimation("Opacity");
             visual.Opacity = value;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Layout.cs:271", __ex); }
     }
 
     private void FadePanelToOpaque(double ms)
@@ -639,7 +639,7 @@ public sealed partial class ToolSidebarWindow
                 if (area is not null) return area.WorkArea;
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Layout.cs:642", __ex); }
         return DisplayArea.Primary.WorkArea;
     }
 

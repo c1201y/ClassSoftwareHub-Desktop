@@ -329,7 +329,7 @@ public sealed partial class AboutPage : Page
 
             AppIcon.Source = new BitmapImage(new Uri(path)) { DecodePixelWidth = 64 };
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("AboutPage", "Pages/AboutPage.xaml.cs:332", __ex); }
     }
 
     

@@ -79,7 +79,7 @@ public static class BackdropHost
             win.SystemBackdrop = null;
             if (root is not null) root.Background = new SolidColorBrush(SolidColor(root));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("BackdropHost", "Services/BackdropHost.cs:82", __ex); }
     }
 
     /// <summary>纯色兜底：跟主窗口一个色（深浅色各一），别用死黑。</summary>
@@ -89,7 +89,7 @@ public static class BackdropHost
         // 窗口在 ThemeHost.Apply 之前调本方法时，ActualTheme 还是系统主题；
         // 应用主题与系统相反（浅色应用 + 深色系统）就会刷出相反的底色。
         var theme = "";
-        try { theme = App.Settings.Current.Theme ?? ""; } catch { }
+        try { theme = App.Settings.Current.Theme ?? ""; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("BackdropHost", "Services/BackdropHost.cs:92", __ex); }
         var dark = theme.Equals("dark", StringComparison.OrdinalIgnoreCase)
             || (string.IsNullOrWhiteSpace(theme) || theme.Equals("system", StringComparison.OrdinalIgnoreCase))
                && root.ActualTheme == ElementTheme.Dark;

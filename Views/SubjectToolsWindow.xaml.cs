@@ -96,7 +96,7 @@ public sealed partial class SubjectToolsWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch { }
+        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SubjectToolsWindow", "Views/SubjectToolsWindow.xaml.cs:99", __ex); }
         AppLog.Info("subject-tools", "学科工具窗口实例已请求 Close");
     }
 

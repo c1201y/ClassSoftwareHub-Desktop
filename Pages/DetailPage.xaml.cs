@@ -863,7 +863,7 @@ public sealed partial class DetailPage : Page
             return;
         }
 
-        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url)); } catch {  }
+        try { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url)); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("DetailPage", "Pages/DetailPage.xaml.cs:866", __ex); }
     }
 
     // ── 屏幕截图 ───────────────────────────────────────────────────────────

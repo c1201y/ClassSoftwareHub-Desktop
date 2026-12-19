@@ -1635,7 +1635,7 @@ public sealed partial class MarkdownToolPage : Page
     {
         SuspendPainting();
 
-        try { _web?.Close(); } catch { }
+        try { _web?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MarkdownToolPage", "Pages/Tools/MarkdownToolPage.xaml.cs:1638", __ex); }
         _web = null;
     }
 

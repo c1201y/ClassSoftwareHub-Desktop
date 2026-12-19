@@ -65,7 +65,7 @@ public sealed partial class ScrollCaptureBar : Window
             var ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex | WsExNoActivate | WsExToolWindow));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:68", __ex); }
 
         // 去掉系统描的那 1px 浅色边（跟贴图、框选层同一个坑）
         WindowChrome.RemoveBorder(hwnd, rounded: false, dark: true);
@@ -184,7 +184,7 @@ public sealed partial class ScrollCaptureBar : Window
             ThumbEmpty.Visibility = Visibility.Collapsed;
             _ = SetThumbAsync(bmp);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:187", __ex); }
     }
 
     private async Task SetThumbAsync(byte[] bmp)
@@ -194,7 +194,7 @@ public sealed partial class ScrollCaptureBar : Window
             var img = await ScreenCapture.ToImageAsync(bmp);
             if (img is not null && !_closing) Thumb.Source = img;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:197", __ex); }
     }
 
     /// <summary>
@@ -213,14 +213,14 @@ public sealed partial class ScrollCaptureBar : Window
             ShowWindow(_hwnd, SwHide);
             System.Threading.Thread.Sleep(45);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:216", __ex); }
     }
 
     private void OnAfterGrab()
     {
         if (!_mustHide) return;
 
-        try { ShowWindow(_hwnd, SwShowNoActivate); } catch { }
+        try { ShowWindow(_hwnd, SwShowNoActivate); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:223", __ex); }
     }
 
     // ── 收尾 ───────────────────────────────────────────────────
@@ -263,7 +263,7 @@ public sealed partial class ScrollCaptureBar : Window
         {
             _session.Cancel();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:266", __ex); }
 
         ScreenCapture.Log("长截屏取消");
         Close();
@@ -276,7 +276,7 @@ public sealed partial class ScrollCaptureBar : Window
             var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
             if (dpi > 0) return dpi / 96.0;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCaptureBar", "Views/ScrollCaptureBar.xaml.cs:279", __ex); }
         return 1.0;
     }
 

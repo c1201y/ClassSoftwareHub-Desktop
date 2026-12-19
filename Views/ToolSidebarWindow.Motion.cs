@@ -101,7 +101,7 @@ public sealed partial class ToolSidebarWindow
             if (t < 1) return;
             StopSlide();
             _ = SetWindowPos(hwnd, IntPtr.Zero, to.X, to.Y, 0, 0, SwpNoSizeFlag | SwpNoZOrderFlag | SwpNoActivateFlag);
-            try { _restRect = new Windows.Graphics.RectInt32(to.X, to.Y, _appWindow.Size.Width, _appWindow.Size.Height); } catch { }
+            try { _restRect = new Windows.Graphics.RectInt32(to.X, to.Y, _appWindow.Size.Width, _appWindow.Size.Height); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Motion.cs:104", __ex); }
             done?.Invoke();                                  
         };
         _slideFrame = onFrame;
@@ -116,7 +116,7 @@ public sealed partial class ToolSidebarWindow
             if (epoch != _slideEpoch) return;
             StopSlide();
             _ = SetWindowPos(hwnd, IntPtr.Zero, to.X, to.Y, 0, 0, SwpNoSizeFlag | SwpNoZOrderFlag | SwpNoActivateFlag);
-            try { _restRect = new Windows.Graphics.RectInt32(to.X, to.Y, _appWindow.Size.Width, _appWindow.Size.Height); } catch { }
+            try { _restRect = new Windows.Graphics.RectInt32(to.X, to.Y, _appWindow.Size.Width, _appWindow.Size.Height); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Motion.cs:119", __ex); }
             done?.Invoke();
         };
         _slideWatchdog = watchdog;
@@ -147,7 +147,7 @@ public sealed partial class ToolSidebarWindow
         _slideEpoch++;                                    
         if (_slideFrame is not null)
         {
-            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _slideFrame; } catch { }
+            try { Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= _slideFrame; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolSidebarWindow", "Views/ToolSidebarWindow.Motion.cs:150", __ex); }
             _slideFrame = null;
         }
         _slideWatchdog?.Stop();

@@ -307,7 +307,7 @@ public static class ShellMenu
             foreach (var process in Process.GetProcessesByName("explorer"))
             {
                 try { process.Kill(); }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ShellMenu", "Services/ShellMenu.cs:310", __ex); }
                 finally { process.Dispose(); }
             }
         }

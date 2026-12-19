@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         var icon = IconPath();
         if (icon.Length == 0) return;
 
-        try { _appWindow?.SetIcon(icon); } catch { }
+        try { _appWindow?.SetIcon(icon); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:65", __ex); }
 
         try
         {
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             if (big != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, new IntPtr(1), big);
             if (small != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, IntPtr.Zero, small);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:74", __ex); }
     }
 
     private void ConfigureWindow()
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         
         
         try { SetCurrentProcessExplicitAppUserModelID("TinyNick.ClassSoftwareHub.Desktop"); }
-        catch {  }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:82", __ex); }
         try
         {
             var hwnd = WindowNative.GetWindowHandle(this);
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         {
             ApplyWindowIcon(WindowNative.GetWindowHandle(this));
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:105", __ex); }
 
         
         try
@@ -115,7 +115,7 @@ public sealed partial class MainWindow
                 ApplyWindowIcon(hwndForIcon);
             };
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:118", __ex); }
 
         try
         {
@@ -132,13 +132,13 @@ public sealed partial class MainWindow
             // 置顶守卫只管侧边栏（2026-12-06 定）：主窗口置顶靠 presenter 写一次即可，
             // 守卫的设置项在「个性化选项」页，不该伸手管主窗口。
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:135", __ex); }
 
         try
         {
             LoadWindowBounds();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:141", __ex); }
 
         
         
@@ -232,7 +232,7 @@ public sealed partial class MainWindow
                             && p.State == OverlappedPresenterState.Maximized;
             WindowChrome.SetRounded(WindowNative.GetWindowHandle(this), !maximized);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:235", __ex); }
     }
 
     private void UpdateCaptionButtonColors()
@@ -249,7 +249,7 @@ public sealed partial class MainWindow
             bar.ButtonInactiveForegroundColor = dark ? Color.FromArgb(160, 255, 255, 255) : Color.FromArgb(140, 0, 0, 0);
             bar.ButtonPressedBackgroundColor = dark ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(30, 0, 0, 0);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:252", __ex); }
     }
 
     private DateTime _lastBoundsSave = DateTime.MinValue;
@@ -317,10 +317,10 @@ public sealed partial class MainWindow
             
             _boundsTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
             _boundsTimer.Interval = TimeSpan.FromSeconds(1.2);
-            _boundsTimer.Tick += (_, _) => { try { SaveWindowState(); } catch { } };
+            _boundsTimer.Tick += (_, _) => { try { SaveWindowState(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:320", __ex); } };
             _boundsTimer.Start();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:323", __ex); }
     }
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _boundsTimer;
@@ -342,12 +342,12 @@ public sealed partial class MainWindow
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             if (queue is not null)
             {
-                try { _placementSettleTimer?.Stop(); } catch { }
+                try { _placementSettleTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:345", __ex); }
                 var timer = queue.CreateTimer();
                 _placementSettleTimer = timer;
                 timer.Interval = TimeSpan.FromMilliseconds(600);
                 timer.IsRepeating = false;
-                timer.Tick += (_, _) => { try { ApplyPlacementCore(); } catch { } };
+                timer.Tick += (_, _) => { try { ApplyPlacementCore(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:350", __ex); } };
                 timer.Start();
             }
         }
@@ -403,7 +403,7 @@ public sealed partial class MainWindow
                 if (_pendingPosition is { } p3) _appWindow.Move(p3);
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:406", __ex); }
     }
 
     private static bool IsVisibleOnAnyScreen(int left, int top, int width, int height)
@@ -543,7 +543,7 @@ public sealed partial class MainWindow
                 catch (Exception saveEx) { Core.AppLog.Exception("shell", saveEx, "写回窗口位置"); }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.Window.cs:546", __ex); }
     }
 
     private bool _activationPromptShowing;

@@ -101,7 +101,7 @@ public sealed partial class PptMenuWindow : Window
         // 上一次的还没收（长按连按两下），先收掉再说
         if (_menu is not null)
         {
-            try { _menu.Hide(); } catch { }
+            try { _menu.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:104", __ex); }
             _menu = null;
         }
 
@@ -142,7 +142,7 @@ public sealed partial class PptMenuWindow : Window
         var queue = App.MainWindow?.DispatcherQueue;
         queue?.TryEnqueue(() =>
         {
-            try { _instance?._menu?.Hide(); } catch { }
+            try { _instance?._menu?.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:145", __ex); }
         });
     }
 
@@ -169,10 +169,10 @@ public sealed partial class PptMenuWindow : Window
             if (unchecked(Environment.TickCount64 - PptMenu.OpenedTick) < 60_000) return;
 
             AppLog.Warning("pptmenu", "菜单开了 60 秒没收，强制收起");
-            try { _menu?.Hide(); } catch { }
+            try { _menu?.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:172", __ex); }
             PptMenu.IsOpen = false;
             _menu = null;
-            try { _appWindow.Hide(); } catch { }
+            try { _appWindow.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:175", __ex); }
             DisarmWatchdog();
         };
         _watchdog.Start();
@@ -214,7 +214,7 @@ public sealed partial class PptMenuWindow : Window
         {
             AppLog.Exception("pptmenu", ex, "长按菜单弹出失败");
             PptMenu.IsOpen = false;
-            try { _appWindow.Hide(); } catch { }
+            try { _appWindow.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:217", __ex); }
         }
     }
 
@@ -247,7 +247,7 @@ public sealed partial class PptMenuWindow : Window
             entry.Click += (_, _) =>
             {
                 // 先收菜单再执行：执行时要把前台还给 PowerPoint，菜单不能压在上面
-                try { _menu?.Hide(); } catch { }
+                try { _menu?.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:250", __ex); }
                 PptMenu.Invoke(id);
             };
 
@@ -286,7 +286,7 @@ public sealed partial class PptMenuWindow : Window
                 }
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:289", __ex); }
     }
 
     private void Menu_Closed(object? sender, object e)
@@ -302,7 +302,7 @@ public sealed partial class PptMenuWindow : Window
         // 无论是点菜单项、点窗外还是按 Esc 收的，接下来那一下抬起都别再补动作
         if (!clicked) PptMenu.MarkDismissed();
 
-        try { _appWindow.Hide(); } catch { }
+        try { _appWindow.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("PptMenuWindow", "Views/PptMenuWindow.xaml.cs:305", __ex); }
 
         // 点空白处关掉的（没点菜单项）：把前台还给放映窗口，不然 PowerPoint 一直是被盖住的状态，
         // 下一次触摸就会被我们的钩子判成「前台不是放映窗口」而整个丢掉。

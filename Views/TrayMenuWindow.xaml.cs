@@ -84,7 +84,7 @@ public sealed partial class TrayMenuWindow : Window
 
         if (_menu is not null)
         {
-            try { _menu.Hide(); } catch { }
+            try { _menu.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayMenuWindow", "Views/TrayMenuWindow.xaml.cs:87", __ex); }
             _menu = null;
         }
 
@@ -136,7 +136,7 @@ public sealed partial class TrayMenuWindow : Window
         catch (Exception ex)
         {
             AppLog.Info("tray", "WinUI 托盘菜单弹出失败: " + ex);
-            try { _appWindow.Hide(); } catch { }
+            try { _appWindow.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayMenuWindow", "Views/TrayMenuWindow.xaml.cs:139", __ex); }
         }
     }
 
@@ -169,7 +169,7 @@ public sealed partial class TrayMenuWindow : Window
             entry.Click += (_, _) =>
             {
                 // 先收菜单再执行：打开主窗口 / 退出这类动作不该压在菜单浮层底下
-                try { _menu?.Hide(); } catch { }
+                try { _menu?.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayMenuWindow", "Views/TrayMenuWindow.xaml.cs:172", __ex); }
                 _invoke?.Invoke(command);
             };
 
@@ -207,7 +207,7 @@ public sealed partial class TrayMenuWindow : Window
     {
         if (!ReferenceEquals(sender, _menu)) return;
         _menu = null;
-        try { _appWindow.Hide(); } catch { }
+        try { _appWindow.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("TrayMenuWindow", "Views/TrayMenuWindow.xaml.cs:210", __ex); }
     }
 
     [StructLayout(LayoutKind.Sequential)]

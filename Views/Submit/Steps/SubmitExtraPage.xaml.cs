@@ -44,7 +44,7 @@ public sealed partial class SubmitExtraPage : Page
         // 上传中这颗按钮是「取消」：当前这张立即断，剩下几张不再继续
         if (_previewBusy)
         {
-            try { _previewCts?.Cancel(); } catch { }
+            try { _previewCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SubmitExtraPage", "Views/Submit/Steps/SubmitExtraPage.xaml.cs:47", __ex); }
             return;
         }
 

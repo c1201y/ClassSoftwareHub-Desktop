@@ -125,7 +125,7 @@ public sealed partial class SnipEditorWindow : Window
             // 否则 720 的最小窗宽下最后一个图标会被挤出可视区（2026-12-06 实测）。
             ThicknessText.Visibility = v;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:128", __ex); }
     }
 
     private static void AddKey(Button b, VirtualKey key, VirtualKeyModifiers mods)
@@ -182,7 +182,7 @@ public sealed partial class SnipEditorWindow : Window
                 _statusTimer.Tick += (_, _) => _stickyNote = "";
             }
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:185", __ex); }
     }
 
     private string _stickyNote = "";
@@ -200,7 +200,7 @@ public sealed partial class SnipEditorWindow : Window
                             && p.State == OverlappedPresenterState.Maximized;
             Core.WindowChrome.SetRounded(WindowNative.GetWindowHandle(this), !maximized);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:203", __ex); }
     }
 
     private void Setup(ScreenFrame frame, int cropX, int cropY, int cropW, int cropH)
@@ -294,7 +294,7 @@ public sealed partial class SnipEditorWindow : Window
         _statusTimer = DispatcherQueue.CreateTimer();
         _statusTimer.Interval = TimeSpan.FromSeconds(2.5);
         _statusTimer.IsRepeating = false;
-        _statusTimer.Tick += (_, _) => { try { StatusText.Text = ""; } catch { } };
+        _statusTimer.Tick += (_, _) => { try { StatusText.Text = ""; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:297", __ex); } };
 
         _ = LoadAsync();
     }
@@ -321,7 +321,7 @@ public sealed partial class SnipEditorWindow : Window
                     Status("已自动保存：" + name);
                     ToolTipService.SetToolTip(StatusText, path);   // 悬停看完整路径
                 }
-                catch { }
+                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:324", __ex); }
             });
         }
         catch (Exception ex)
@@ -345,7 +345,7 @@ public sealed partial class SnipEditorWindow : Window
             bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(160, 255, 255, 255) : Windows.UI.Color.FromArgb(140, 0, 0, 0);
             bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(40, 255, 255, 255) : Windows.UI.Color.FromArgb(30, 0, 0, 0);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:348", __ex); }
     }
 
     private async Task LoadAsync()
@@ -369,7 +369,7 @@ public sealed partial class SnipEditorWindow : Window
             var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
             if (dpi > 0) return dpi / 96.0;
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:372", __ex); }
         return 1.0;
     }
 
@@ -449,7 +449,7 @@ public sealed partial class SnipEditorWindow : Window
                 {
                     _color = cc;
                     PaintPalette();
-                    try { (BtColor.Flyout as Flyout)?.Hide(); } catch { }
+                    try { (BtColor.Flyout as Flyout)?.Hide(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:452", __ex); }
                 }
             };
 
@@ -482,7 +482,7 @@ public sealed partial class SnipEditorWindow : Window
             NumberBadge.BorderBrush = new SolidColorBrush(_color);
             NumberBadgeText.Foreground = new SolidColorBrush(_color);
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:485", __ex); }
     }
 
     private void Thickness_Click(object sender, RoutedEventArgs e)
@@ -519,7 +519,7 @@ public sealed partial class SnipEditorWindow : Window
 
         _drawing = true;
         _start = pt;
-        try { InkLayer.CapturePointer(e.Pointer); } catch { }
+        try { InkLayer.CapturePointer(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:522", __ex); }
 
         var brush = new SolidColorBrush(_color);
 
@@ -609,7 +609,7 @@ public sealed partial class SnipEditorWindow : Window
     {
         if (!_drawing) return;
         _drawing = false;
-        try { InkLayer.ReleasePointerCapture(e.Pointer); } catch { }
+        try { InkLayer.ReleasePointerCapture(e.Pointer); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:612", __ex); }
 
         var end = e.GetCurrentPoint(InkLayer).Position;
         var moved = Math.Abs(end.X - _start.X) + Math.Abs(end.Y - _start.Y);
@@ -981,7 +981,7 @@ public sealed partial class SnipEditorWindow : Window
             StatusText.Text = text;
             _statusTimer?.Start();
         }
-        catch { }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:984", __ex); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
