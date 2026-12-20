@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.5-insider1.1"
+   #define DesktopVersion "1.2.5-insider1.2"
 #endif
 
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────

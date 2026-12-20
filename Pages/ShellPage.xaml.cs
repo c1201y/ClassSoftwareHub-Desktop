@@ -131,8 +131,10 @@ public sealed partial class ShellPage : UserControl
         
         foreach (var placeable in NavLayout.Pages.Where(p => p.AboveFunctionPlot))
         {
-            if (NavLayout.IsTopLevel(placeable.Tag))
-                Nav.MenuItems.Insert(Nav.MenuItems.IndexOf(FunctionPlotNav), NavigationItemFor(placeable));
+            if (!NavLayout.IsTopLevel(placeable.Tag)) continue;
+            var aboveAt = Nav.MenuItems.IndexOf(DocsNav);
+            if (aboveAt < 0) aboveAt = Nav.MenuItems.IndexOf(ClassroomToolsNav);
+            if (aboveAt >= 0) Nav.MenuItems.Insert(aboveAt, NavigationItemFor(placeable));
         }
 
         
@@ -210,7 +212,7 @@ public sealed partial class ShellPage : UserControl
     
     private void BuildExperimentalNavItems()
     {
-        // 2026-12-13：唯一一项「程序专杀」已转正并入系统工具，catalog 为空。
+        // 2026-12-13：唯一一项「程序专杀」已转正（2026-12-20 起与白板专杀/自动关机/幽灵文件清理/编码哈希工具同归实用工具），catalog 为空。
         // 分组没有子项就整块收起，不留一个点进去空空如也的壳（页与路由都保留，深链仍可进）。
         if (ExperimentalFeatureCatalog.All.Count == 0)
         {
@@ -384,6 +386,7 @@ public sealed partial class ShellPage : UserControl
     private static readonly Dictionary<Type, string> FixedPageTags = new()
     {
         [typeof(WelcomePage)] = "home",
+        [typeof(WelcomePageV2)] = "home",
         [typeof(SoftwarePage)] = "apps",
         [typeof(DetailPage)] = "apps",
         [typeof(AboutPage)] = "about",
@@ -856,10 +859,19 @@ public sealed partial class ShellPage : UserControl
                 if (tag.StartsWith("cat:", StringComparison.Ordinal))
                     NavigateFrame(typeof(SoftwarePage), tag.Substring(4));
                 else
-                    NavigateFrame(typeof(WelcomePage));
+                    NavigateFrame(HomePageType);
                 return;
         }
     }
+
+    /// <summary>
+    /// 首页进哪一页：由「Mercury 前瞻功能 → 主页新版」开关决定（2026-12-20，v1.3 清单 12–16）。
+    /// 旧 <see cref="WelcomePage"/> 保持冻结不动；关开关即回到旧页。
+    /// </summary>
+    private static Type HomePageType =>
+        Services.FeatureGate.IsEnabled(Services.FeatureGateKeys.HomeV2)
+            ? typeof(WelcomePageV2)
+            : typeof(WelcomePage);
 
     
     private static void LogNavFailure(string tag, Exception ex)

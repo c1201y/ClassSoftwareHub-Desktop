@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.FeatureGateDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    Title="Mercury 前瞻功能"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!--
+        2026-12-20：设置页原来直接把 8 张子开关卡片铺在页面里，挤占版面。
+        现改成入口卡片 + 弹窗：弹窗里逐项开关，底部只留「关闭」（改动即时写入）。
+    -->
+    <ContentDialog.Resources>
+        <!-- 宽度要给足：SettingsCard 在自身宽度较窄时会把开关换到说明下方（Toolkit 的换行阈值），
+             这里加宽后开关稳定排在卡片右侧。 -->
+        <x:Double x:Key="ContentDialogMaxWidth">820</x:Double>
+        <Style x:Key="DialogCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <Grid MinWidth="660" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <controls:SettingsCard Header="总开关" Description="关闭时下方功能全部停用。">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE7E8;" />
+                </controls:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="MasterSwitch" OnContent="开" OffContent="关" MinWidth="0"
+                              Toggled="MasterSwitch_Toggled" />
+            </controls:SettingsCard>
+        </StackPanel>
+
+        <!-- 子项由代码按 FeatureGateCatalog 生成。高度上限按窗口可用高度算，避免把底部按钮挤出窗口。 -->
+        <ScrollViewer x:Name="ItemsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ItemsPanel" Spacing="4" />
+        </ScrollViewer>
+    </Grid>
+</ContentDialog>

@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ClassSoftwareHub.Desktop.Pages.WelcomePageV2"
+    NavigationCacheMode="Enabled"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{x:Null}">
+
+    <!--
+        主页新版（v1.3 开发清单 12–16，2026-12-20；同日多轮按 Nick 截图反馈收敛）。
+        旧 Pages/WelcomePage 保持冻结；本页只在「Mercury 前瞻功能 → 主页新版」开启时由 ShellPage 路由进来。
+
+        版式（2026-12-20 多轮按 Nick 截图反馈收敛）：
+        · Hero 整窗通栏、紧贴标题栏；右侧整张 dv1.2.png（Stretch=Uniform，按 Hero 高度等比缩放、
+          不裁剪，右侧留少量边）；左侧与其余余量用 #896DCA 实色填充，图左右两缘各叠同色水平渐变
+          接成一整块，标题文字用白色（2026-12-20 Nick 定）；
+        · 底部「融入背景」照 microsoft/WinUI-Gallery 的 HomePageHeader.xaml + OpacityMaskView
+          （CommunityToolkit Labs PR #491，MIT）做法，用 Composition MaskBrush 对整块 Hero 背景层
+          施加竖直不透明度遮罩（上实下透明），透出窗口自己的 Mica 背景；
+        · 更新 / 官方网站 / 网页版三个状态项上移到 Hero 底部渐隐区（负上边距）右对齐；
+        · 公告区移到 Hero 图片下方（无公告时收起，不占位）；
+        · 中部双栏：左「快速开始」6 张卡 + Win11 推荐设置式「推荐页面」卡片（每次进入主页随机抽 5 项、
+          卡片撑满左栏余量、行高均分不留空隙）；右「推荐应用」8 行列表（图标圆角 8、每 8 秒逐行错位轮换、
+          手动换一批同样错位动画）+ 「常用链接」；左「推荐页面」卡与右「常用链接」卡底部齐平；
+          所有分组标题统一放在卡片外部上方（SectionTitle，20 SemiBold；2026-12-20 Nick 定）；
+        · 底部通栏系统信息（字号放大、行距放宽、少分隔线）。窄窗在 ApplyResponsiveLayout 里改为上下堆叠。
+    -->
+    <Page.Resources>
+        <Style x:Key="InfoRowDivider" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <!-- Hero 底为 #896DCA 实色，前景固定用白色，不随浅/深主题变黑 -->
+        <SolidColorBrush x:Key="HeroForegroundBrush" Color="#FFFFFFFF" />
+        <!-- 状态项按钮：无底色无边框（Win11 设置 / PowerToys 状态块同款，只保留原生悬停反馈） -->
+        <Style x:Key="StatusItemButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer x:Name="RootScroll" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+
+            <!-- ═══ 通栏 Hero：右侧整图（不裁切、略离右缘）+ #896DCA 填充 + 白色文字；底部经 Composition MaskBrush 渐隐到透明 ═══ -->
+            <Grid x:Name="HeroRoot" Height="300" SizeChanged="HeroRoot_SizeChanged">
+
+                <!-- 不透明度遮罩：0–0.58 实色、0.82 起完全透明，底部留出一段纯背景给状态项行压上去 -->
+                <Grid x:Name="HeroMaskHost" IsHitTestVisible="False">
+                    <Border x:Name="HeroMask">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.58" />
+                                <GradientStop Color="#00FFFFFF" Offset="0.82" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                </Grid>
+
+                <!-- 会被施加竖直不透明度遮罩的背景层（内部保持原样，渲染由 ApplyHeroOpacityMask 接管） -->
+                <Grid x:Name="HeroBackdropHost" IsHitTestVisible="False">
+                    <Grid x:Name="HeroBackdrop">
+
+                        <!-- #896DCA 实色填充（不压暗、不采样，2026-12-20 Nick 定） -->
+                        <Border x:Name="HeroTintBase" Background="#FF896DCA" />
+
+                        <!-- 右侧整图：不裁切、等比缩放到 Hero 高度，右对齐并略向左留边（位置由 LayoutHeroArt 算） -->
+                        <Image x:Name="HeroArt" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" />
+
+                        <!-- 图左缘融入填充色：与图片同宽同位，同色(不透明) → 透明 -->
+                        <Border x:Name="HeroLeftBlend" HorizontalAlignment="Right" VerticalAlignment="Center" />
+
+                        <!-- 图右缘融入填充色：图片右侧留出 #896DCA 边条，图右缘叠透明 → 同色 -->
+                        <Border x:Name="HeroRightBlend" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+
+                <!-- 标题区：与正文同列宽对齐 -->
+                <Grid Margin="24,0,24,0" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="24" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="24" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="1" MaxWidth="960" VerticalAlignment="Center" Spacing="4"
+                                HorizontalAlignment="Stretch" Margin="0,0,0,24">
+                        <TextBlock x:Name="GreetingText" FontSize="15" Opacity="0.9" TextWrapping="Wrap"
+                                   Foreground="{StaticResource HeroForegroundBrush}" />
+                        <TextBlock Text="ClassSoftwareHub" FontSize="44" FontWeight="Bold" TextWrapping="Wrap"
+                                   Margin="0,2,0,0" Foreground="{StaticResource HeroForegroundBrush}" />
+                        <TextBlock x:Name="HeroVersionText" FontSize="13" Opacity="0.82" Margin="0,8,0,0"
+                                   Foreground="{StaticResource HeroForegroundBrush}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- ═══ 正文内容列（960 限宽） ═══ -->
+            <Grid Margin="24,0,24,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="24" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel x:Name="RootPanel" Grid.Column="1" MaxWidth="960" Spacing="8"
+                            SizeChanged="RootPanel_SizeChanged">
+
+                    <!-- 状态项行：上移压到 Hero 底部渐隐区（负上边距由 ApplyResponsiveLayout 按宽度设置） -->
+                    <StackPanel x:Name="HeroStatusRow" Orientation="Horizontal" Spacing="20"
+                                HorizontalAlignment="Right" Margin="0,-42,0,0">
+                        <Button x:Name="UpdateStatusButton" Style="{StaticResource StatusItemButton}" Click="UpdateAction_Click">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="24" Height="24" VerticalAlignment="Center">
+                                    <FontIcon x:Name="UpdateStatusIcon" Glyph="&#xE895;" FontSize="20"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <ProgressRing x:Name="UpdateStatusRing" Width="18" Height="18"
+                                                  Visibility="Collapsed" IsActive="False" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpdateStatusTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="UpdateStatusSubtitle" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button x:Name="OfficialSiteButton" Style="{StaticResource StatusItemButton}" Click="OpenOfficialSite_Click">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE774;" FontSize="20" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="官方网站" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock Text="www.classsoftwarehub.cn" FontSize="12" Opacity="0.65" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button x:Name="WebButton" Style="{StaticResource StatusItemButton}" Click="OpenWeb_Click">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8A7;" FontSize="20" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="网页版" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock Text="在浏览器中打开" FontSize="12" Opacity="0.65" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- 公告区：位于 Hero 图片下方、正文上方（无公告时整块 Collapsed，不占位） -->
+                    <StackPanel x:Name="NoticeHost" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed" />
+
+                    <!-- ═══ 中部双栏：左 快速开始 + 推荐页面；右 推荐应用 + 常用链接（两列底部卡片齐平） ═══ -->
+                    <Grid x:Name="BodyGrid" ColumnSpacing="24" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="360" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid x:Name="LeftColumn">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="快速开始" Style="{StaticResource SectionTitle}" />
+                                <Grid x:Name="QuickEntryGrid" ColumnSpacing="8" RowSpacing="8" />
+                            </StackPanel>
+
+                            <!-- 推荐页面（Win11「推荐设置」式卡片）：标题放在卡片外部；每次进入主页从页面池随机抽取；
+                                 卡片自适应当前列高、行高均分，消除与右栏高度差留下的空隙 -->
+                            <Grid Grid.Row="1" Margin="0,12,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="推荐页面" Style="{StaticResource SectionTitle}" />
+                                <Border x:Name="MoreCard" Grid.Row="1" Style="{StaticResource CshNavCardStyle}"
+                                        Padding="8,6,8,6" Margin="0,8,0,0">
+                                    <Grid x:Name="MoreEntriesList" />
+                                </Border>
+                            </Grid>
+                        </Grid>
+
+                        <Grid x:Name="RightColumn" Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="推荐应用" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                                    <Button x:Name="RerollButton" Grid.Column="1" Content="换一批" Click="Reroll_Click"
+                                            VerticalAlignment="Center"
+                                            Background="Transparent" BorderThickness="0" Padding="8,2" FontSize="12" Opacity="0.75" />
+                                </Grid>
+                                <Border Style="{StaticResource CshNavCardStyle}" Padding="10,10,10,8"
+                                        PointerEntered="RecommendCard_PointerEntered"
+                                        PointerExited="RecommendCard_PointerExited"
+                                        GotFocus="RecommendCard_GotFocus"
+                                        LostFocus="RecommendCard_LostFocus">
+                                    <Grid>
+                                        <StackPanel x:Name="RecommendList" Spacing="4" />
+                                        <TextBlock x:Name="RecommendEmpty" Text="暂无推荐应用。" FontSize="12" Opacity="0.65"
+                                                   Margin="8,8,8,10" Visibility="Collapsed" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Spacing="8" VerticalAlignment="Bottom" Margin="0,12,0,0">
+                                <TextBlock Text="常用链接" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource CshNavCardStyle}" Padding="6,10">
+                                    <Grid x:Name="LinksGrid" ColumnSpacing="0" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!-- ═══ 底部通栏系统信息（标题与其它分组一致放在卡片外部） ═══ -->
+                    <StackPanel Spacing="8" Margin="0,12,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="系统信息" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SystemStateText" Grid.Column="1" Text="正在读取系统信息…"
+                                       FontSize="12.5" Opacity="0.65" VerticalAlignment="Center" />
+                        </Grid>
+                        <Border Style="{StaticResource CshCardStyle}" Padding="20,16,20,20">
+                            <Grid x:Name="SystemInfoGrid" ColumnSpacing="32" RowSpacing="24">
+                                <Grid.ColumnDefinitions>
+                                    <!-- 硬件值普遍更长（内存 / 硬盘 / 显示器），列宽略向硬件倾斜 -->
+                                    <ColumnDefinition Width="1.18*" />
+                                    <ColumnDefinition Width="0.82*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel x:Name="HardwareGroup" Spacing="4">
+                                    <TextBlock Text="硬件" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Margin="0,0,0,2" />
+                                    <StackPanel x:Name="HardwareList" />
+                                </StackPanel>
+                                <StackPanel x:Name="SystemGroup" Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="系统" FontSize="13" FontWeight="SemiBold" Opacity="0.85" Margin="0,0,0,2" />
+                                    <StackPanel x:Name="SystemList" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

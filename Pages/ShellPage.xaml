@@ -280,11 +280,6 @@
 
 
 
-                <NavigationViewItem x:Name="FunctionPlotNav" Content="函数图像" Tag="function-plot">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9D2;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
                 <NavigationViewItem x:Name="DictionaryNav" Content="查阅单词" Tag="dictionary">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8F1;" />

@@ -71,7 +71,7 @@ public static class NavLayout
     
     public static readonly IReadOnlyList<string> FixedTopLevel = new[]
     {
-        "home", "apps", "hubai", "sidebar", "function-plot",
+        "home", "apps", "hubai", "sidebar",
     };
 
     
@@ -104,10 +104,11 @@ public static class NavLayout
             
             
             
-            Tag = "ppttouch", Name = "PowerPoint 触控优化", Group = ToolGroup.System,
+            Tag = "ppttouch", Name = "PowerPoint 触控优化", Group = ToolGroup.Utility,
             Glyph = "\uE786",
             Desc = "放映时轻点屏幕翻到下一页，上下滑动切换页面，长按弹出放映菜单。",
-            DefaultTopLevel = true,
+            // 2026-12-20 Nick 定：默认收在实用工具分组内（不再默认占一级，可在自定义导航栏里提升）
+            DefaultTopLevel = false,
         },
     };
 

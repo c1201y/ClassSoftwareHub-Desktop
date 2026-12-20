@@ -30,6 +30,22 @@ public static class UpdateFlow
     }
 
     /// <summary>
+    /// 更新流程对外可观察的节点（2026-12-20，v1.3 清单 14 主页新版更新卡片用）。
+    /// 只报告，不改变流程本身；不传则与旧行为完全一致。
+    /// </summary>
+    public enum UpdateFlowStage
+    {
+        /// <summary>开始下载（进「下载中」状态）。</summary>
+        Downloading,
+        /// <summary>下载并校验通过，开始安装（进「安装中」状态）。</summary>
+        Installing,
+        /// <summary>用户取消下载（进度窗被关掉）。</summary>
+        Canceled,
+        /// <summary>下载超时或抛异常，流程失败。</summary>
+        Failed,
+    }
+
+    /// <summary>
     /// 第一步：把「发现新版本」摆给用户看，让他自己决定。
     /// </summary>
     public static async Task<UpdateChoice> AskAsync(XamlRoot xamlRoot, UpdateRelease release)
@@ -263,9 +279,17 @@ public static class UpdateFlow
     /// 返回 false = 失败（调用方自己提示）。成功的话应用会直接退出。
     /// </summary>
     public static async Task<bool> RunAsync(
-        XamlRoot xamlRoot, UpdateService service, UpdateRelease release, string title = "正在更新")
+        XamlRoot xamlRoot, UpdateService service, UpdateRelease release, string title = "正在更新",
+        Action<UpdateFlowStage>? onStage = null)
     {
         if (release.Primary is not { } package) return false;
+
+        void Stage(UpdateFlowStage stage)
+        {
+            if (onStage is null) return;
+            try { onStage(stage); }
+            catch (Exception __ex) { AppLog.Swallow("UpdateFlow", "Services/Updating/UpdateFlow.cs:Stage", __ex); }
+        }
 
         AppLog.Begin("update", $"进入「正在更新」流程 · {release.Tag}（下载 → 校验 → 安装）");
 
@@ -346,6 +370,7 @@ public static class UpdateFlow
         };
 
         _ = dialog.ShowAsync();
+        Stage(UpdateFlowStage.Downloading);
 
         // 空闲超时（不是总时长）：连续这么久没有任何进度就认定卡死。
         // 慢速下载不会被误杀 —— 每来一次进度就续期一次。
@@ -407,6 +432,7 @@ public static class UpdateFlow
             bar.Value = 100;
             status.Text = $"下载完成（{downloaded.VerifyNote}），正在安装：安装完成后应用将自动重新打开。";
             AppLog.Step("update", $"下载完成且校验通过（{downloaded.VerifyNote}），开始安装 · {release.Tag}");
+            Stage(UpdateFlowStage.Installing);
 
             // ⚠️⚠️ RunInstaller 只是"安排"（它内部会先等约 3 秒才拉起安装程序），
             //    随后必须**立刻真的退出应用**：Inno 一启动就查 AppMutex，
@@ -423,6 +449,7 @@ public static class UpdateFlow
         catch (OperationCanceledException)
         {
             allowClose = true;
+            Stage(userCancelled ? UpdateFlowStage.Canceled : UpdateFlowStage.Failed);
 
             // 用户自己取消的：他已经知道了，不用再解释（按钮那一行的日志已经留过痕）
             if (userCancelled)
@@ -465,6 +492,7 @@ public static class UpdateFlow
         catch (Exception ex)
         {
             allowClose = true;
+            Stage(UpdateFlowStage.Failed);
 
             if (detached)
             {

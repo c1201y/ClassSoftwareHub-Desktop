@@ -36,9 +36,7 @@ public sealed partial class SettingsPage : Page
     private bool _loading = true;
     private bool _contentBusy;
 
-    // 功能开关（2026-12-19，v1.3 开发清单 01）：「键 → 开关控件」清单，卡片按 FeatureGateCatalog 生成。
-    private readonly List<(string Key, ToggleSwitch Switch)> _featureGateSwitches = new();
-    private bool _updatingFeatureGates;
+    // 功能开关（2026-12-19，v1.3 开发清单 01）：设置页只留入口卡片，各项开关在 FeatureGateDialog 里。
     
     
     
@@ -71,69 +69,25 @@ public sealed partial class SettingsPage : Page
     {
         InitializeComponent();
 
-        BuildFeatureGateCards();
-
         ActualThemeChanged += (_, _) => ApplyQuickLinkIcons();
 
     }
 
-    /// <summary>按 FeatureGateCatalog 逐项生成功能开关卡片（2026-12-19）。</summary>
-    private void BuildFeatureGateCards()
-    {
-        foreach (var def in FeatureGateCatalog.All)
-        {
-            var toggle = new ToggleSwitch
-            {
-                OnContent = "开",
-                OffContent = "关",
-                MinWidth = 0,
-                Tag = def.Key,
-            };
-            toggle.Toggled += FeatureGateSwitch_Toggled;
-
-            var card = new SettingsCard
-            {
-                Header = def.Name,
-                Description = def.Description,
-                HeaderIcon = new FontIcon { Glyph = def.Glyph },
-                Content = toggle,
-            };
-
-            FeatureGatePanel.Children.Add(card);
-            _featureGateSwitches.Add((def.Key, toggle));
-        }
-    }
-
-    /// <summary>把总开关与各子开关刷新成当前生效值；总开关关闭时子项整块隐藏。</summary>
+    /// <summary>入口卡片右侧的状态文字，跟随总开关刷新。</summary>
     private void RefreshFeatureGates()
     {
-        _updatingFeatureGates = true;
-        try
-        {
-            var master = FeatureGate.MasterEnabled;
-            FeatureMasterSwitch.IsOn = master;
-            FeatureGatePanel.Visibility = master ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var (key, toggle) in _featureGateSwitches)
-                toggle.IsOn = FeatureGate.IsEnabled(key);
-        }
-        finally
-        {
-            _updatingFeatureGates = false;
-        }
+        FeatureGateStatusText.Text = FeatureGate.MasterEnabled ? "已开启" : "已关闭";
     }
 
-    private void FeatureMasterSwitch_Toggled(object sender, RoutedEventArgs e)
+    private async void OpenFeatureGateDialog_Click(object sender, RoutedEventArgs e)
     {
-        if (_loading || _updatingFeatureGates) return;
-        FeatureGate.SetEnabled(FeatureGateKeys.Master, FeatureMasterSwitch.IsOn);
+        var dialog = new Views.FeatureGateDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+        };
+        await dialog.ShowAsync();
         RefreshFeatureGates();
-    }
-
-    private void FeatureGateSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading || _updatingFeatureGates) return;
-        if (sender is not ToggleSwitch toggle || toggle.Tag is not string key) return;
-        FeatureGate.SetEnabled(key, toggle.IsOn);
     }
 
     
@@ -1356,7 +1310,7 @@ public sealed partial class SettingsPage : Page
         body.Children.Add(new TextBlock
         {
             Text = "勾选的页面单独放在导航栏上，取消勾选的收进所属分组。首页、软件下载、Hub AI、"
-                 + "侧边布局、函数图像、电教指南库固定显示；实验性功能的页面始终留在分组内。",
+                 + "侧边布局、电教指南库固定显示；实验性功能的页面始终留在分组内。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Opacity = 0.7,

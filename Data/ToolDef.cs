@@ -101,7 +101,7 @@ public static class ToolCatalog
         new ToolDef
         {
             Id = "encoding", Name = "编码 / 哈希工具",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "校验文件：拖入即得 MD5 / SHA-1 / SHA-256 / SHA-512，可粘贴官方值自动核对；也可做 Base64、URL 编解码。",
             Glyph = "\uE943", Page = typeof(EncodingToolPage)
         },
@@ -122,7 +122,7 @@ public static class ToolCatalog
         new ToolDef
         {
             Id = "autoshutdown", Name = "自动关机",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "按星期设定关机时间点，到达时间后自动关机；可直接关机（可设延迟），也可用系统原生的滑动关机。",
             Glyph = "\uE787", Page = typeof(ClassSoftwareHub.Desktop.Pages.AutoShutdownPage)
         },
@@ -140,9 +140,7 @@ public static class ToolCatalog
                    + "可作点、线段、圆、椭圆、双曲线与多边形，并能绘制平行线、垂线与切线。",
             Glyph = "\uE9D2", Page = typeof(ClassSoftwareHub.Desktop.Pages.FunctionPlotPage),
             
-            WebToolId = "function-plot",
-            
-            Standalone = true
+            WebToolId = "function-plot"
         },
         new ToolDef
         {
@@ -181,7 +179,7 @@ public static class ToolCatalog
         new ToolDef
         {
             Id = "easiguard", Name = "白板专杀",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "到点结束希沃白板5 后台滞留的残留进程。只认白板家族（EasiNote*），不碰集控端与更新组件。",
             Glyph = "\uEA99", Page = typeof(ClassSoftwareHub.Desktop.Pages.EasiNoteGuardPage)
         },
@@ -190,7 +188,7 @@ public static class ToolCatalog
         new ToolDef
         {
             Id = "procguard", Name = "程序专杀",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "为指定程序设定结束时间点，到点结束其后驻留的进程；每个程序独立配置时间点与开关，"
                    + "存在可见窗口时可选择跳过。",
             Glyph = "\uE711", Page = typeof(ClassSoftwareHub.Desktop.Pages.ProcessGuardPage)
@@ -224,7 +222,7 @@ public static class ToolCatalog
             
             
             Id = "ppttouch", Name = "PowerPoint 触控优化",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "放映时轻点屏幕翻到下一页，上下滑动切换页面，长按弹出放映菜单。",
             Glyph = "\uE786", Page = typeof(ClassSoftwareHub.Desktop.Pages.PptTouchPage)
         },
@@ -242,7 +240,7 @@ public static class ToolCatalog
         {
             
             Id = "ghostfile", Name = "幽灵文件清理",
-            Group = ToolGroup.System,
+            Group = ToolGroup.Utility,
             Desc = "清理删不掉、双击提示找不到路径的残留条目。",
             Glyph = "\uE7C4", Page = typeof(ClassSoftwareHub.Desktop.Pages.GhostFilePage)
         },

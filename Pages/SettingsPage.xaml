@@ -394,15 +394,15 @@
 
                 <TextBlock Text="功能开关" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                 <StackPanel Spacing="4">
+                    <!-- 2026-12-20：设置页只留一张入口卡片，各项开关收进弹窗，避免多张卡片挤在页面里。 -->
                     <controls:SettingsCard Header="Mercury 前瞻功能"
-                                           Description="开启后可试用尚未正式发布的功能。">
+                                           Description="开启后可试用尚未正式发布的功能。"
+                                           IsClickEnabled="True" Click="OpenFeatureGateDialog_Click">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE713;" />
                         </controls:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="FeatureMasterSwitch" OnContent="开" OffContent="关" MinWidth="0"
-                                      Toggled="FeatureMasterSwitch_Toggled" />
+                        <TextBlock x:Name="FeatureGateStatusText" VerticalAlignment="Center" Opacity="0.65" />
                     </controls:SettingsCard>
-                    <StackPanel x:Name="FeatureGatePanel" Spacing="4" Visibility="Collapsed" />
                 </StackPanel>
 
                 <TextBlock Text="诊断" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
