@@ -31,6 +31,8 @@
     <Compile Include="..\..\Shared\Updating\ReleaseTagRules.cs" />
     <Compile Include="..\..\Shared\Updating\UpdateModels.cs" />
     <Compile Include="..\..\Shared\Updating\RollbackCache.cs" />
+    <Compile Include="..\..\Services\Overlay\IslandAnchors.cs" />
+    <Compile Include="..\..\Services\Overlay\LongPressGate.cs" />
   </ItemGroup>
 
 </Project>

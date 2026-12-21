@@ -2,6 +2,7 @@ using System.Text.Json;
 using ClassSoftwareHub.Desktop;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
+using ClassSoftwareHub.Desktop.Services.Overlay;
 using ClassSoftwareHub.Desktop.Services.Updating;
 using ClassSoftwareHub.Shared.Updating;
 
@@ -219,6 +220,46 @@ Check(dup.Count == 1 && dup["master"] == "off", "大小写重复键后者覆盖�
 var spaced = JsonSerializer.Deserialize<Dictionary<string, string>>(
     "{\"master\":\" on \"}", opt)!;
 Check(!FeatureGate.Evaluate(spaced, FeatureGateKeys.Master), "带空格的 on 不视为开启（宁缺勿开）");
+
+// ── 10. 灵动岛：锚点与长按闸门（清单 17、18）────────────────────
+Console.WriteLine();
+Console.WriteLine("== 10. 灵动岛定位与长按 ==");
+Check(IslandAnchors.Place("top-center", 0, 0, 1920, 1040, 120, 34) == (900, 0), "顶部居中");
+Check(IslandAnchors.Place("left-center", 0, 0, 1920, 1040, 120, 34) == (0, 503), "左侧居中");
+Check(IslandAnchors.Place("right-center", 0, 0, 1920, 1040, 120, 34) == (1800, 503), "右侧居中");
+Check(IslandAnchors.Place("top-left", 0, 0, 1920, 1040, 120, 34) == (0, 0), "左上角");
+Check(IslandAnchors.Place("top-right", 0, 0, 1920, 1040, 120, 34) == (1800, 0), "右上角");
+Check(IslandAnchors.Place("nonsense", 0, 0, 1920, 1040, 120, 34) == (900, 0), "认不出的锚点回顶部居中");
+Check(IslandAnchors.Place("top-right", 100, 50, 1920, 1040, 120, 34) == (1900, 50), "带偏移的工作区（任务栏在左侧）也算对");
+Check(IslandAnchors.Clamp(-50, -50, 120, 34, 0, 0, 1920, 1040) == (0, 0), "夹回左上");
+Check(IslandAnchors.Clamp(5000, 5000, 120, 34, 0, 0, 1920, 1040) == (1800, 1006), "夹回右下");
+
+long now = 1000;
+var gate = new LongPressGate(() => now);
+gate.Down(10, 10);
+now += 400;
+Check(gate.Up(), "1.25 秒内松手 = 单击");
+
+gate.Down(10, 10);
+now += 1249;
+Check(!gate.Due(), "差 1ms 还不算长按");
+now += 1;
+Check(gate.Due(), "满 1250ms 触发长按");
+Check(!gate.Due(), "长按只触发一次");
+Check(!gate.Up(), "长按后的松手不算单击");
+
+gate.Down(10, 10);
+gate.Move(40, 10);
+Check(!gate.Due() && !gate.Up(), "移出阈值就取消（既不长按也不单击）");
+
+gate.Down(10, 10);
+Check(gate.Move(14, 14), "阈值内的小抖动仍算按住");
+now += 1300;
+Check(gate.Due(), "抖过之后到点仍能长按");
+
+gate.Down(10, 10);
+gate.Cancel();
+Check(!gate.Up() && !gate.Due(), "取消后什么都不算");
 
 Console.WriteLine();
 Console.WriteLine($"===== 通过 {pass} · 失败 {fail} =====");

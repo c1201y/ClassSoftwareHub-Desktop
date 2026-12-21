@@ -87,6 +87,7 @@ public sealed partial class FeatureGateDialog : ContentDialog
         if (_updating) return;
         FeatureGate.SetEnabled(FeatureGateKeys.Master, MasterSwitch.IsOn);
         ClassSoftwareHub.Desktop.Services.LocalProxy.LocalProxyService.Sync();
+        ClassSoftwareHub.Desktop.Services.Overlay.OverlayEntries.SyncAll();
         Refresh();
     }
 
@@ -96,5 +97,6 @@ public sealed partial class FeatureGateDialog : ContentDialog
         if (sender is not ToggleSwitch toggle || toggle.Tag is not string key) return;
         FeatureGate.SetEnabled(key, toggle.IsOn);
         ClassSoftwareHub.Desktop.Services.LocalProxy.LocalProxyService.Sync();
+        ClassSoftwareHub.Desktop.Services.Overlay.OverlayEntries.SyncAll();
     }
 }
