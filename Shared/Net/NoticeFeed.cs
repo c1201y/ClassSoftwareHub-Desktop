@@ -275,6 +275,30 @@ public static class NoticeFeed
         var urlPath = Uri.EscapeDataString(DirName) + "/" + Uri.EscapeDataString(file);
 
         Exception? last = null;
+
+        // 本地反代开着就先走它（线路链由它自己排），不通再按下面的模板直连
+        var rawUrl = string.Format(Templates[0], RepoOwner, RepoName, urlPath);
+        var proxied = LocalProxyRoute.Apply(rawUrl);
+        if (!string.Equals(proxied, rawUrl, StringComparison.Ordinal))
+        {
+            try
+            {
+                using var resp = await Http.GetAsync(proxied, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (resp.StatusCode == HttpStatusCode.NotFound) return null;
+                if (resp.IsSuccessStatusCode)
+                    return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                last = new HttpRequestException($"HTTP {(int)resp.StatusCode}");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+            }
+        }
+
         foreach (var index in Candidates())
         {
             var url = string.Format(Templates[index], RepoOwner, RepoName, urlPath);

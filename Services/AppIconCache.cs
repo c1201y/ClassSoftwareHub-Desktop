@@ -579,6 +579,18 @@ public static class AppIconCache
         {
             var tried = new HashSet<string>(StringComparer.Ordinal);
 
+            // ⓪ 本地反代开着就先走它（反代自己排线路链）；不行再按下面的老路来
+            var proxied = LocalProxyRoute.Apply(url);
+            if (!string.Equals(proxied, url, StringComparison.Ordinal) && tried.Add(proxied))
+            {
+                var proxiedBytes = await FetchAsync(proxied, ct).ConfigureAwait(false);
+                if (proxiedBytes is { Length: > 0 })
+                {
+                    _lastGoodMirror = null;
+                    return proxiedBytes;
+                }
+            }
+
             // ① 先按用户在设置里选的线路来
             foreach (var candidate in await GithubRoute.ResolveAsync(url, ct).ConfigureAwait(false))
             {

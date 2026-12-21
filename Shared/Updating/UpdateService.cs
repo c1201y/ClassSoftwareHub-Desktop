@@ -224,6 +224,8 @@ public sealed class UpdateService
             // 按用户设置（自建加速 / 自动 / GitHub 源）把原始链接翻译成候选，逐个尝试：
             // 自建加速经本站 Worker 代签取限时直链，失败自动回落官方直链。
             var candidates = await GithubRoute.ResolveAsync(package.Url.AbsoluteUri, ct).ConfigureAwait(false);
+            // 本地反代开着：反代入口排最前（它自己排线路链），它不行再按原候选直连
+            candidates = LocalProxyRoute.Prepend(package.Url.AbsoluteUri, candidates);
 
             // ⚠️ 最近发过坏包（校验不过）的线路排到最后：
             //    明知道那条线路会发坏包还先试它纯属白费流量；
@@ -404,7 +406,7 @@ public sealed class UpdateService
         if (!raw.StartsWith("asset:", StringComparison.OrdinalIgnoreCase))
             return NormalizeMd5(raw);
 
-        var url = raw[6..];
+        var url = LocalProxyRoute.Apply(raw[6..]);
 
         // ⚠️ 此处不允许吞异常：HttpClient 无总超时，请求仅受调用方 ct 约束，
         //    任何异常（含超时与取消）都必须向上传播；

@@ -38,7 +38,10 @@ public sealed class LocalProxyServer
             AutomaticDecompression = DecompressionMethods.None,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        // GitHub 接口没带 User-Agent 直接 403（原来各调用方自己带了，经反代这一层不能丢）
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ClassSoftwareHub-Desktop");
+        return client;
     }
 
     private readonly LocalProxyBreaker _breaker = new();
@@ -515,6 +518,10 @@ public sealed class LocalProxyServer
             Copy(request, "If-Modified-Since");
             Copy(request, "If-Range");
             Copy(request, "Accept");
+
+            // GitHub 接口的令牌只给 api.github.com；跟随重定向到别的主机就不带
+            if (string.Equals(request.RequestUri?.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+                Copy(request, "Authorization");
         }
 
         private void Copy(HttpRequestMessage request, string name)

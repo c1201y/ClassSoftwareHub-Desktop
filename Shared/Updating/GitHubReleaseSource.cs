@@ -60,14 +60,7 @@ public sealed class GitHubReleaseSource : IUpdateSource
         // ⚠️ per_page 拉满：本仓库目前只有 Win7 版自己的发布，正常用不满；
         //    但一次拉够总没坏处 —— 万一将来又跟别的发布线合库，拉太少会被别人的 Release 挤掉。
         var url = $"{_apiBase}/repos/{_owner}/{_repo}/releases?per_page=100";
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
-        req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
-        req.Headers.TryAddWithoutValidation("User-Agent", ShellConfig.AppName);
-        if (_token is not null)
-            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _token);
-
-        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await SendWithProxyFallbackAsync(url, ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
@@ -123,6 +116,37 @@ public sealed class GitHubReleaseSource : IUpdateSource
             .ThenByDescending(r => r.PublishedAt ?? DateTimeOffset.MinValue)
             .Take(max <= 0 ? 10 : max)
             .ToList();
+    }
+
+    // ── 请求（本地反代开着就先走它，连不上回直连） ──────────────
+
+    private async Task<HttpResponseMessage> SendWithProxyFallbackAsync(string url, CancellationToken ct)
+    {
+        var proxied = LocalProxyRoute.Apply(url);
+        if (string.Equals(proxied, url, StringComparison.Ordinal))
+            return await SendOnceAsync(url, ct).ConfigureAwait(false);
+
+        try
+        {
+            return await SendOnceAsync(proxied, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && (ex is HttpRequestException || ex is TaskCanceledException))
+        {
+            AppLog.Warn("update", "本地反代不可用，回直连：" + ex.Message);
+            return await SendOnceAsync(url, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(string url, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+        req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+        req.Headers.TryAddWithoutValidation("User-Agent", ShellConfig.AppName);
+        if (_token is not null)
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _token);
+
+        return await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
     }
 
     // ── 资产挑选 ────────────────────────────────────────────────

@@ -46,6 +46,7 @@ public static class LocalProxyService
             }
 
             _server = server;
+            LocalProxyRoute.Wrap = BuildUrl;   // 共享层（公告 / 清单 / 下载 / 更新包）从这里进反代
             AppLog.Info("local-proxy", "本地反代已启动｜" + server.Address);
             return true;
         }
@@ -58,6 +59,7 @@ public static class LocalProxyService
             if (_server is null) return;
             try { _server.Stop(); } catch { }
             _server = null;
+            LocalProxyRoute.Wrap = null;
             LocalProxyMetrics.Current.Reset();
             AppLog.Info("local-proxy", "本地反代已停止");
         }

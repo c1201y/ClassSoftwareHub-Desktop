@@ -338,7 +338,7 @@ public static class GithubContentSync
             var (label, prefix) = ApiBases[index];
             try
             {
-                var text = await Http.GetStringAsync(prefix + "/" + apiPath, ct).ConfigureAwait(false);
+                var text = await Http.GetStringAsync(LocalProxyRoute.Apply(prefix + "/" + apiPath), ct).ConfigureAwait(false);
                 Remember("api", index, label);
                 return text;
             }
@@ -375,7 +375,7 @@ public static class GithubContentSync
             var url = string.Format(RawTemplates[index], owner, repo, branch, escaped);
             try
             {
-                var bytes = await Http.GetByteArrayAsync(url, ct).ConfigureAwait(false);
+                var bytes = await Http.GetByteArrayAsync(LocalProxyRoute.Apply(url), ct).ConfigureAwait(false);
                 Remember("raw", index, "raw#" + index);
                 return bytes;
             }
@@ -406,7 +406,7 @@ public static class GithubContentSync
             var url = string.Format(RawTemplates[index], owner, repo, sha, escaped);
             try
             {
-                var text = await Http.GetStringAsync(url, ct).ConfigureAwait(false);
+                var text = await Http.GetStringAsync(LocalProxyRoute.Apply(url), ct).ConfigureAwait(false);
                 Remember("raw", index, "raw#" + index);
                 return text;
             }
