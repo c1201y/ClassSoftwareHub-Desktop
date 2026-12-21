@@ -1285,6 +1285,15 @@ public partial class App : Application
             Core.AppLog.Exception("ppttouch", ex, "启动轻点翻页");
         }
 
+        try
+        {
+            Services.LocalProxy.LocalProxyService.StartIfEnabled();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("local-proxy", ex, "启动本地反代");
+        }
+
         
         
         
