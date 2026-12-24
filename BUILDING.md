@@ -53,7 +53,7 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 & "$env:LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
 ```
 
-- 瘦包要求本机已装 **.NET 10 桌面运行时** 与 **VC++ x64 运行库**；安装器会先查，
+- 瘦包要求本机已装 **.NET 10 桌面运行时**、**Windows App Runtime 2.5+** 与 **VC++ x64 运行库**；安装器会先查，
   缺了就提示改用完整包。
 - 更新器选包时优先瘦包，但**先过 `Shared/Updating/SlimPackageGate.CanRunSlim()`** ——
   本机跑不了就自动退回完整包。只上传一个完整包时也能正常更新。

@@ -62,7 +62,10 @@ internal static class Program
         RuntimeReport report;
         try
         {
-            report = RuntimeProbe.Check();
+            // 启动壳只查 .NET 桌面运行时与 VC++ 两项（2026-12-24 定）：Windows App Runtime 不在这里拦 ——
+            // 按包仓库扫注册表在部分机器误报，会把本来能跑的自包含完整包也挡在门外。
+            // 瘦包够不够 Windows App Runtime 改由更新器选包（SlimPackageGate）与安装器前置检查把关。
+            report = RuntimeProbe.Check(includeAppRuntime: false);
         }
         catch (Exception)
         {

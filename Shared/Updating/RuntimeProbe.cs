@@ -19,14 +19,19 @@ public sealed class RuntimeReport
     public RuntimeReport(
         bool desktopRuntime,
         string desktopRuntimeVersion,
+        bool windowsAppRuntime,
+        string windowsAppRuntimeVersion,
         bool vcRuntime)
     {
         DesktopRuntime = desktopRuntime;
         DesktopRuntimeVersion = desktopRuntimeVersion;
+        WindowsAppRuntime = windowsAppRuntime;
+        WindowsAppRuntimeVersion = windowsAppRuntimeVersion;
         VcRuntime = vcRuntime;
 
         var missing = new List<string>();
         if (!desktopRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " 桌面运行时");
+        if (!windowsAppRuntime) missing.Add("Windows App Runtime " + RuntimeProbe.MinAppRuntime + " 或更高");
         if (!vcRuntime) missing.Add("Microsoft Visual C++ 运行库（x64）");
 
         Missing = missing.Count == 0 ? "" : string.Join("、", missing);
@@ -35,9 +40,11 @@ public sealed class RuntimeReport
 
     public bool DesktopRuntime { get; }
     public string DesktopRuntimeVersion { get; }
+    public bool WindowsAppRuntime { get; }
+    public string WindowsAppRuntimeVersion { get; }
     public bool VcRuntime { get; }
 
-    /// <summary>两项齐了才算能跑。</summary>
+    /// <summary>三项齐了才算能跑。</summary>
     public bool Ready { get; }
 
     /// <summary>缺什么，顿号分隔；能跑时为空串。</summary>
@@ -48,7 +55,7 @@ public sealed class RuntimeReport
     {
         if (Ready)
         {
-            return $".NET {DesktopRuntimeVersion}　VC++ 已装";
+            return $".NET {DesktopRuntimeVersion}　Windows App Runtime {WindowsAppRuntimeVersion}　VC++ 已装";
         }
 
         return "缺少：" + Missing;
@@ -56,16 +63,19 @@ public sealed class RuntimeReport
 }
 
 /// <summary>
-/// 运行环境探测（表2-5，2026-12-13；2026-12-24 起不再检测 Windows App Runtime）：**这台机器现在到底能不能跑框架依赖版的 CSH**。
+/// 运行环境探测（表2-5，2026-12-13）：**这台机器现在到底能不能跑框架依赖版的 CSH**。
 ///
 /// <para>
-/// 只查两项：
+/// 三项齐全才算能跑：
 /// ① <b>.NET 桌面运行时</b>（不是只有 .NET Core 运行时 —— WinUI 3 要 WindowsDesktop）；
-/// ② <b>VC++ 运行库 x64</b>（Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1，缺了连错误框都不出）。
+/// ② <b>Windows App Runtime</b>（框架依赖时不随包附带，系统里没有或低于 2.5 就找不到 WinUI DLL）；
+/// ③ <b>VC++ 运行库 x64</b>（Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1，缺了连错误框都不出）。
 /// </para>
 /// <para>
-/// ⛔ 不再检测 Windows App Runtime（2026-12-24）：部分机器上按包仓库扫注册表会误报「未安装」导致启动被拦，
-/// 而受支持的系统（Win10 1809+）上它本来就随系统 / 应用分发存在，单独检测没有意义，徒增误判。
+/// ⚠️ ② 的取舍（2026-12-24）：13:37 曾整体删掉 ②，因为部分机器按包仓库扫注册表误报「未安装」，
+/// 启动壳拿它把本来能跑的**自包含完整包**也拦在门外；当日晚恢复，但**启动壳不再用 ② 拦启动**
+/// （<see cref="Check(bool)"/> 的 includeAppRuntime:false）—— ② 只用于更新器选瘦包
+/// （<see cref="SlimPackageGate"/>）与安装器瘦包前置检查。完整包自包含，本来就不需要系统装它。
 /// </para>
 /// <para>
 /// ⛔ 本类放在 <c>Shared/</c>：桌面版更新器与启动壳共用，只能用 BCL + <c>Microsoft.Win32.Registry</c>，
@@ -77,12 +87,25 @@ public static class RuntimeProbe
     /// <summary>.NET 桌面运行时的最低主版本。改 TFM 时这里跟着改。</summary>
     public const int MinDesktopMajor = 10;
 
-    public static RuntimeReport Check()
+    /// <summary>Windows App Runtime 的最低版本（BUILDING.md 的瘦包口径：2.5+）。</summary>
+    public static readonly Version MinAppRuntime = new(2, 5);
+
+    /// <summary>三项全查：更新器选瘦包用这份。</summary>
+    public static RuntimeReport Check() => Check(includeAppRuntime: true);
+
+    /// <summary>
+    /// <paramref name="includeAppRuntime"/> 为 false 时跳过 Windows App Runtime（启动壳专用）：
+    /// 启动壳只用中文说清缺 .NET / VC++ 两项，不再拿 Windows App Runtime 拦启动 ——
+    /// 否则扫包仓库误报会把能跑的自包含完整包拦下（2026-12-24 的教训）。
+    /// </summary>
+    public static RuntimeReport Check(bool includeAppRuntime)
     {
         var desktop = FindDesktopRuntime();
+        string? appRuntime = includeAppRuntime ? FindWindowsAppRuntime() : "未检查";
 
         return new RuntimeReport(
             desktop is not null, desktop ?? "未找到",
+            appRuntime is not null, appRuntime ?? "未找到",
             HasVcRuntime());
     }
 
@@ -174,6 +197,76 @@ public static class RuntimeProbe
         }
 
         return null;
+    }
+
+    // ── Windows App Runtime ──────────────────────────────────
+
+    /// <summary>
+    /// 找 Windows App Runtime 的框架包，返回最高版本；不够 <see cref="MinAppRuntime"/> 也算没有。
+    /// 当前用户与机器级都查（按用户安装写在 HKCU，系统级写在 HKLM）。
+    /// </summary>
+    private static string? FindWindowsAppRuntime()
+    {
+        const string repo =
+            @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        const string prefix = "Microsoft.WindowsAppRuntime.";
+
+        Version? best = null;
+
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            try
+            {
+                using var key = hive.OpenSubKey(repo);
+                if (key is null) continue;
+
+                foreach (var name in key.GetSubKeyNames())
+                {
+                    if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var version = ParseAppRuntimeVersion(name, prefix);
+                    if (version is null) continue;
+                    if (best is null || version > best) best = version;
+                }
+            }
+            catch
+            {
+                // 某个 hive 读不到就试下一个
+            }
+        }
+
+        return best is not null && best >= MinAppRuntime ? best.ToString() : null;
+    }
+
+    /// <summary>
+    /// 从框架包名解析版本。两种写法都要认：
+    /// <code>
+    /// Microsoft.WindowsAppRuntime.1.4_4000.1309.2056.0_x64__8wekyb3d8bbwe   ← 1.x 时代，版本在第二段
+    /// Microsoft.WindowsAppRuntime.2_2.5.1.0_x64__8wekyb3d8bbwe              ← 2.x 时代，版本在第三段
+    /// </code>
+    /// </summary>
+    private static Version? ParseAppRuntimeVersion(string packageName, string prefix)
+    {
+        if (packageName.Length <= prefix.Length) return null;
+
+        // ⛔ 用 Substring 而不是 range 索引器（value[..] / value[n..]）：本文件被 net48 的启动壳
+        //    链接编译，那里没有 System.Range / System.Index。
+        var rest = packageName.Substring(prefix.Length);
+
+        // ⛔ 用 Split(char[], StringSplitOptions)：net48 没有 Split(char, StringSplitOptions) 这个重载。
+        var parts = rest.Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return null;
+
+        // 写法 A：第一段就是 <major>.<minor>
+        if (parts[0].Contains('.'))
+            return Version.TryParse(parts[0], out var direct) ? direct : null;
+
+        // 写法 B：第一段是 <major>，完整版本在第二段
+        if (parts.Length > 1 && Version.TryParse(parts[1], out var full))
+            return new Version(full.Major, full.Minor);
+
+        // 只有主版本号也能拿来比大小（2 → 2.0，会被 MinAppRuntime 判为不够，安全）
+        return int.TryParse(parts[0], out var major) ? new Version(major, 0) : null;
     }
 
     // ── VC++ 运行库 ──────────────────────────────────────────
