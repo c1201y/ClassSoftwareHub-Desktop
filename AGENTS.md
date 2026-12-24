@@ -315,11 +315,11 @@ MSBUILDDISABLENODEREUSE=1 dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
 （`MSB4175` / `MSB6001` 来自常驻构建节点缓存的旧程序集，所以要禁节点复用。）
 
 - `MSB3021` / `MSB3027` = exe 被运行中的实例锁住，不是代码错：先关应用。
-- ⛔ 别用 `dotnet build -t:Compile` 判断 C# 对不对：它不生成 XAML，obj 一干净就满地 `CS0103 InitializeComponent` / `CS5001 没有 Main`。绕占用用完整构建 `-p:OutputPath=E:/ClassSoftwareHub-Verify/bin/`；换回默认路径前先删 `E:\ClassSoftwareHub-Build\obj\ClassSoftwareHub.Desktop`。
+- ⛔ 别用 `dotnet build -t:Compile` 判断 C# 对不对：它不生成 XAML，obj 一干净就满地 `CS0103 InitializeComponent` / `CS5001 没有 Main`。绕占用用完整构建 `-p:OutputPath=E:/ClassSoftwareHub-Verify/bin/`；换回默认路径前先删 `E:\ClassSoftwareHub 工作工具与产物\ClassSoftwareHub-Build\obj\ClassSoftwareHub.Desktop`。
 - 官方包必须带构建签名（2026-11-04 起），缺了会静默降级成「要求输激活码」：`tools/build-stamp.mjs --version <版本>` → `-p:CshBuildStampB64=`；构建号 = 版本 + 提交短 SHA，⛔ 版本号先提交再签名。`CSH_BUILD_SECRET` 只在内存里，⛔ 不落盘、不回显。核验 `grep -a -c CshBuildStamp dist/app/ClassSoftwareHub.dll` > 0。
   本机找不到密钥时：从 `~/.workbuddy/projects/**/*.jsonl` 正则捞候选，用已发布包里的 `CshBuildStamp` 构建号反算 HMAC 比对，唯一命中即有效。
 - 写 `.ps1` 必须恰好一个 UTF-8 BOM：`Write` 已自带，⛔ 别再用 `utf-8-sig` 写一遍（双 BOM 报「意外的属性 CmdletBinding」），去掉又会让中文按 GBK 解。写完用 `Parser::ParseFile` 验一遍。
-- 构建产物不在仓库里：`Directory.Build.props` 把 `BaseOutputPath` / `BaseIntermediateOutputPath` 指到 `E:\ClassSoftwareHub-Build\`（⛔ 不能在 csproj 里改，只有那层来得及生效；E 盘不存在时自动退回）。`dist\` 仍在仓库内 —— 发版脚本、`.iss`、更新文档都按这个路径写死。
+- 构建产物不在仓库里：`Directory.Build.props` 把 `BaseOutputPath` / `BaseIntermediateOutputPath` 指到 `E:\ClassSoftwareHub 工作工具与产物\ClassSoftwareHub-Build\`（⛔ 不能在 csproj 里改，只有那层来得及生效；E 盘不存在时自动退回）。`dist\` 仍在仓库内 —— 发版脚本、`.iss`、更新文档都按这个路径写死。
 - 版本号四处一字不差：`Core/ShellConfig.cs` 的 `ShellVersion`、csproj 的 `Version` / `InformationalVersion`、`installer/*.iss` 的 `DesktopVersion`、git tag（tag 带 `dv`，`.iss` 不带）。
 - 发布前必须删 `dist\app\content`，且在 `dotnet publish` **之前**（`VerifyNoBundledContent` 是硬闸）。
 - 预览迭代号按自然数累加：`insider1.9` → `1.10`，⛔ 不是 `2.0`。
@@ -348,7 +348,7 @@ MSBUILDDISABLENODEREUSE=1 dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
 ### 10.1 本地起一版看界面（一律用这条）
 
 ```powershell
-Start-Process explorer.exe -ArgumentList '"E:\ClassSoftwareHub-Build\bin\ClassSoftwareHub.Desktop\Debug\net10.0-windows10.0.26100.0\win-x64\ClassSoftwareHub.exe"'
+Start-Process explorer.exe -ArgumentList '"E:\ClassSoftwareHub 工作工具与产物\ClassSoftwareHub-Build\bin\ClassSoftwareHub.Desktop\Debug\net10.0-windows10.0.26100.0\win-x64\ClassSoftwareHub.exe"'
 ```
 
 - 交给常驻外壳后父进程是 `explorer.exe`，会话回收碰不到它。

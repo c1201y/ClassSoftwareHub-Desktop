@@ -11,7 +11,7 @@ namespace ClassSoftwareHub.Bootstrapper;
 /// 启动壳：主程序之前的一道闸（表2-5，2026-12-13）。
 ///
 /// <para>
-/// 为什么需要它：现在发的「瘦包」不含运行时，靠机器上已装的 .NET / Windows App Runtime / VC++。
+/// 为什么需要它：现在发的「瘦包」不含运行时，靠机器上已装的 .NET 桌面运行时 / VC++ 运行库。
 /// 缺任何一样，双击主程序得到的是 apphost 的英文报错（"You must install .NET Desktop Runtime"），
 /// 用户看不懂，只会认为「软件坏了」。壳跑在 .NET 之前，能用中文说清缺什么。
 /// </para>

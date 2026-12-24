@@ -11,8 +11,8 @@
         旧 Pages/WelcomePage 保持冻结；本页只在「Mercury 前瞻功能 → 主页新版」开启时由 ShellPage 路由进来。
 
         版式（2026-12-20 多轮按 Nick 截图反馈收敛）：
-        · Hero 整窗通栏、紧贴标题栏；右侧整张 dv1.2.png（Stretch=Uniform，按 Hero 高度等比缩放、
-          不裁剪，右侧留少量边）；左侧与其余余量用 #896DCA 实色填充，图左右两缘各叠同色水平渐变
+        · Hero 整窗通栏、紧贴标题栏；右侧整张 Sirius 横幅（Stretch=Uniform，按 Hero 高度等比缩放、
+          不裁剪，右侧留少量边）；左侧与其余余量用 #C4A292 实色填充，图左右两缘各叠同色水平渐变
           接成一整块，标题文字用白色（2026-12-20 Nick 定）；
         · 底部「融入背景」照 microsoft/WinUI-Gallery 的 HomePageHeader.xaml + OpacityMaskView
           （CommunityToolkit Labs PR #491，MIT）做法，用 Composition MaskBrush 对整块 Hero 背景层
@@ -34,7 +34,7 @@
             <Setter Property="FontSize" Value="20" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <!-- Hero 底为 #896DCA 实色，前景固定用白色，不随浅/深主题变黑 -->
+        <!-- Hero 底为 #C4A292 实色，前景固定用白色，不随浅/深主题变黑 -->
         <SolidColorBrush x:Key="HeroForegroundBrush" Color="#FFFFFFFF" />
         <!-- 状态项按钮：无底色无边框（Win11 设置 / PowerToys 状态块同款，只保留原生悬停反馈） -->
         <Style x:Key="StatusItemButton" TargetType="Button">
@@ -50,7 +50,7 @@
     <ScrollViewer x:Name="RootScroll" VerticalScrollBarVisibility="Auto">
         <StackPanel>
 
-            <!-- ═══ 通栏 Hero：右侧整图（不裁切、略离右缘）+ #896DCA 填充 + 白色文字；底部经 Composition MaskBrush 渐隐到透明 ═══ -->
+            <!-- ═══ 通栏 Hero：右侧整图（不裁切、略离右缘）+ #C4A292 填充 + 白色文字；底部经 Composition MaskBrush 渐隐到透明 ═══ -->
             <Grid x:Name="HeroRoot" Height="300" SizeChanged="HeroRoot_SizeChanged">
 
                 <!-- 不透明度遮罩：0–0.58 实色、0.82 起完全透明，底部留出一段纯背景给状态项行压上去 -->
@@ -71,8 +71,8 @@
                 <Grid x:Name="HeroBackdropHost" IsHitTestVisible="False">
                     <Grid x:Name="HeroBackdrop">
 
-                        <!-- #896DCA 实色填充（不压暗、不采样，2026-12-20 Nick 定） -->
-                        <Border x:Name="HeroTintBase" Background="#FF896DCA" />
+                        <!-- #C4A292 实色填充（不压暗、不采样，2026-12-20 Nick 定） -->
+                        <Border x:Name="HeroTintBase" Background="#FFC4A292" />
 
                         <!-- 右侧整图：不裁切、等比缩放到 Hero 高度，右对齐并略向左留边（位置由 LayoutHeroArt 算） -->
                         <Image x:Name="HeroArt" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -80,7 +80,7 @@
                         <!-- 图左缘融入填充色：与图片同宽同位，同色(不透明) → 透明 -->
                         <Border x:Name="HeroLeftBlend" HorizontalAlignment="Right" VerticalAlignment="Center" />
 
-                        <!-- 图右缘融入填充色：图片右侧留出 #896DCA 边条，图右缘叠透明 → 同色 -->
+                        <!-- 图右缘融入填充色：图片右侧留出 #C4A292 边条，图右缘叠透明 → 同色 -->
                         <Border x:Name="HeroRightBlend" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </Grid>

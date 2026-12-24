@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.SponsorDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="赞助作者"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!--
+        2026-12-22：原来的「赞助作者」是外链（爱发电）。
+        现改为弹窗展示内嵌的赞赏码图片（Assets/SponsorCode.png），底部只有「关闭」。
+        图片本身是白底二维码，保持原图不重新着色、不裁切；窄屏缩放交给 Uniform。
+    -->
+    <ContentDialog.Resources>
+        <Style x:Key="DialogCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <Image x:Name="SponsorImage"
+           Width="360"
+           Height="360"
+           Stretch="Uniform"
+           HorizontalAlignment="Center"
+           VerticalAlignment="Center"
+           AutomationProperties.Name="赞赏码" />
+</ContentDialog>

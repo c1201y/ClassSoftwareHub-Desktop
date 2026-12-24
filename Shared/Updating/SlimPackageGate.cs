@@ -6,9 +6,9 @@ namespace ClassSoftwareHub.Shared.Updating;
 /// 这台机器能不能装「不含运行时」的瘦包（2026-12-06；2026-12-13 补检测项）。
 ///
 /// <para>
-/// 瘦包是框架依赖发布：本机必须已经有 <b>.NET 桌面运行时</b>、<b>Windows App Runtime</b>
-/// 与 <b>VC++ x64 运行库</b>。缺任何一样装上去就是打不开 —— 而且是以
-/// 「更新完应用起不来」的形式出现，比不更新更糟。
+/// 瘦包是框架依赖发布：本机必须已经有 <b>.NET 桌面运行时</b> 与 <b>VC++ x64 运行库</b>。
+/// 缺任何一样装上去就是打不开 —— 而且是以「更新完应用起不来」的形式出现，比不更新更糟。
+/// （2026-12-24 起不再检测 Windows App Runtime：受支持的系统上本来就有，单独检测只会误报。）
 /// </para>
 /// <para>
 /// 所以更新器选包之前先问这里：能跑才优先下瘦包，否则老老实实下完整包。
@@ -17,9 +17,6 @@ namespace ClassSoftwareHub.Shared.Updating;
 /// </para>
 /// <para>
 /// ⛔ 具体检测项一律走 <see cref="RuntimeProbe"/>，本类不再自己实现。
-/// 2026-12-13 之前这里单独写过一套：只查 .NET、且 Windows App Runtime 只认
-/// <c>…Runtime.2_</c> 一种包名写法，本机实际是 <c>…Runtime.1.4_</c> —— 等于那项恒为「没有」，
-/// 瘦包永远选不中。检测散在两处就一定会有一处漏，这是教训。
 /// </para>
 /// </summary>
 public static class SlimPackageGate

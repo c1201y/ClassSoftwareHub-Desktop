@@ -969,7 +969,12 @@ public sealed partial class WelcomePage : Page
     {
         if (e.ClickedItem is not QuickLink link) return;
 
-        
+        if (link.Dialog == "sponsor")
+        {
+            _ = Views.SponsorDialog.ShowForAsync(this);
+            return;
+        }
+
         if (link.Tag.Length > 0)
         {
             App.MainWindow?.Shell.NavigateTo(link.Tag);

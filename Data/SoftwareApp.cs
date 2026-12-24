@@ -225,12 +225,13 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
                 if (Icon.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 {
                     AppIconCache.TryGet(Icon, out var localHit, out var stale);   // 本机有没有这张图（含陈旧的）
-                    var svg = IsSvg(Icon);
 
-                    // ① 本机有且新鲜 → 直接加载，零网络、秒开。
-                    //    SVG 陈旧也走这条：SvgImageSource 压根没有 Failed 事件，网络挂了收不到通知，
-                    //    给它远程源等于没有退路，不如直接用本机那张，再让后台去换新的。
-                    if (localHit is { } c && (!stale || svg))
+                    // ① 本机有图（不管新不新鲜）→ 直接加载，零网络、秒开；陈旧的由后台换新。
+                    //    ⛔ 不要让陈旧图标走「远端源 + ImageFailed 再同步换回本地」这条路（2026-12-24）：
+                    //    网络取不到图时，在 ImageFailed 回调里同步改 ImageBrush.ImageSource 会把
+                    //    Microsoft.UI.Xaml 打崩（0xc000027b／8000ffff，同一偏移稳定复现），而且列表
+                    //    首屏本来就不该等网络。旧图先顶着，新图落盘后由 RefreshStaleIconAsync 换源。
+                    if (localHit is { } c)
                     {
                         _icon = c;
                         MarkLoadedWhenOpen(c);
@@ -247,22 +248,15 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
                         //    （首页推荐卡就是先建 monogram 再取 crisp），不发这一下它永远读不到已加载。
                         Raise(nameof(IconPlaceholder));
 
-                        if (stale)
-                        {
-                            // SVG 没有 Failed 事件，不能改成远端源（网络挂了就只剩占位字形）；
-                            // 先用旧图顶着，等新图落盘后再换源并通知界面（旧代结果由缓存层按纪元丢弃）。
-                            if (svg) _ = RefreshStaleIconAsync(Icon);
-                            else _ = AppIconCache.EnsureCachedAsync(Icon);
-                        }
+                        if (stale) _ = RefreshStaleIconAsync(Icon);
                         return _icon;
                     }
 
-                    // ② 陈旧 / 本机没有 → **网络优先**：先给远程源，拿到就是最新的；
-                    //    网络超时或失败时自动退回本机旧图（见 MarkLoadedWhenOpen 的 fallback），
-                    //    ⛔ 网络不通不该让卡片退化成一个占位字形 —— 那张旧图比空框有用得多。
+                    // ② 本机没有 → 网络优先：先给远程源，拿到就是最新的；下载失败就显示占位字形。
+                    //    后台同时落盘，下次打开直接走 ①。
                     var remote = MakeRemoteSource(Icon);
                     _icon = remote;
-                    MarkLoadedWhenOpen(remote, fallback: localHit);
+                    MarkLoadedWhenOpen(remote);
                     _ = AppIconCache.EnsureCachedAsync(Icon);
                     return _icon;
                 }
@@ -311,23 +305,12 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
         catch { return null; }
     }
 
-    /// <summary>是不是 SVG（BitmapImage 解不了，必须走 SvgImageSource；后者没有 Failed 事件）。</summary>
-    private static bool IsSvg(string icon)
-    {
-        try { return new Uri(icon).AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase); }
-        catch { return icon.EndsWith(".svg", StringComparison.OrdinalIgnoreCase); }
-    }
-
     /// <summary>
     /// 给源挂上「加载成功/失败」事件，驱动占位字形（购物袋）的显隐。
-    /// </summary>
-    /// <param name="fallback">
-    /// 网络源加载不出来时**顶上去的本机旧图**（只在"本机还有一张"时才传）。
-    /// 命中失败就把它换成当前图标并通知界面 —— 这是"网络超时用本地"这条容错指令的落点。
     /// ⚠️ 依赖绑定写成 <c>Mode=OneWay</c>：x:Bind 默认是一次性的 OneTime，那样 Raise 传不到界面。
-    /// </param>
-    private void MarkLoadedWhenOpen(Microsoft.UI.Xaml.Media.ImageSource? src,
-                                   Microsoft.UI.Xaml.Media.ImageSource? fallback = null)
+    /// ⛔ 失败回调里只改占位字形，⛔ 不要在这里同步更换 <see cref="IconImage"/>（见属性里的 2026-12-24 说明）。
+    /// </summary>
+    private void MarkLoadedWhenOpen(Microsoft.UI.Xaml.Media.ImageSource? src)
     {
         if (src is null) return;
         if (src is Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp)
@@ -335,31 +318,22 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
             bmp.ImageOpened += (_, _) => { _iconLoaded = true; Raise(nameof(IconPlaceholder)); };
             bmp.ImageFailed += (_, _) =>
             {
-                if (fallback is { } old)
-                {
-                    _icon = old;                    // 网络这条路断了 ⇒ 换本机那张，再通知界面重取图标
-                    _iconLoaded = true;
-                    Raise(nameof(IconImage));
-                    Raise(nameof(IconPlaceholder));
-                }
-                else
-                {
-                    _iconLoaded = false;            // 本机也没有 ⇒ 老实显示占位字形
-                    Raise(nameof(IconPlaceholder));
-                }
+                _iconLoaded = false;
+                Raise(nameof(IconPlaceholder));
             };
         }
         else if (src is Microsoft.UI.Xaml.Media.Imaging.SvgImageSource svg)
         {
             // ⚠️ SvgImageSource 只有 Opened，没有 Failed 事件；解不出来就一直等着，
-            // 占位字形自然留在那儿（正好是想的效果）。也因此它对 fallback 无感 —— 见 IconImage 分支 ①。
+            // 占位字形自然留在那儿（正好是想的效果）。
             svg.Opened += (_, _) => { _iconLoaded = true; Raise(nameof(IconPlaceholder)); };
         }
     }
 
     /// <summary>
-    /// 陈旧 SVG 的后台换新：落盘成功后重新取新鲜本地源，回到 UI 线程换掉当前图标并通知界面
+    /// 陈旧图标的后台换新：落盘成功后重新取新鲜本地源，回到 UI 线程换掉当前图标并通知界面
     /// （2026-12-19，清单 05：调用方不能把陈旧值当最终结果一直显示）。
+    /// 2026-12-24 起所有格式的陈旧图标都走这里，本地旧图先显示，不因网络失败崩掉或空着。
     /// </summary>
     private async Task RefreshStaleIconAsync(string icon)
     {

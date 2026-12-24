@@ -26,12 +26,13 @@ namespace ClassSoftwareHub.Desktop.Services;
 ///   · <see cref="TryGet(string, out ImageSource?, out bool)"/> —— 同步：本地有文件就返回源，
 ///     并用 <c>stale</c> 说明它是不是上一纪元留下的（陈旧值调用方要处理：可以临时兜底、但不能当最终结果）。
 ///   · <see cref="EnsureCachedAsync"/> —— 后台下载并落盘（同一 URL + 同一纪元只发一次；失败有冷却）。
-///   · <see cref="Invalidate"/>        —— 内容更新后抬高纪元：旧文件算陈旧、内存缓存清空；
+///   · <see cref="MarkStale"/>      —— 内容更新后**按 URL 精确标记**换过图的图标（2026-12-24 起，不再整体抬高纪元）。
+///   · <see cref="Invalidate"/>       —— 整体抬高纪元（手动/兜底用）：旧文件全算陈旧、内存缓存清空；
 ///     **已经在途的旧纪元下载完成时会丢弃结果，绝不覆盖新纪元图标**。
 ///
 /// 纪元（epoch）：<c>icons\.epoch</c> 的最后修改时间就是当前纪元起点；
-/// 文件 mtime 早于它 = 上一纪元留下的陈旧缓存。进程内另有单调递增的代次 <see cref="Generation"/>，
-/// 内存缓存键包含代次，避免旧代结果被当成新值复用。
+/// 文件 mtime 早于它 = 上一纪元留下的陈旧缓存。精确失效率用 <c>icons\.stale</c>（按 URL 哈希记一行），
+/// 成功换新后自动从该集合摘掉，因此只会刷新真正换过图的那几个。
 ///
 /// 内存缓存：有上限 LRU（<see cref="MemoCapacity"/> 条），按解码宽度分档；可整体清空，
 /// 磁盘缓存也有上限（<see cref="PruneDisk"/>），下载满 16 次自动回收一次。
@@ -74,6 +75,13 @@ public static class AppIconCache
 
     /// <summary>缓存「纪元」标记文件。它的最后修改时间就是本轮缓存的起点。</summary>
     private static string EpochFile => Path.Combine(Dir, ".epoch");
+
+    /// <summary>按 URL 精确标记「内容已换、需要重新拉」的图标哈希集合（一行一个 16 位哈希）。</summary>
+    private static string StaleFile => Path.Combine(Dir, ".stale");
+
+    // 精确陈旧集合：持久化在 .stale 里，成功换新后移除；受 EpochGate 保护。
+    private static readonly HashSet<string> _staleNames = new(StringComparer.OrdinalIgnoreCase);
+    private static bool _staleLoaded;
 
     /// <summary>当前内存缓存条目数（诊断与测试用）。</summary>
     public static int MemoryCount => _memo.Count;
@@ -211,21 +219,119 @@ public static class AppIconCache
     }
 
     /// <summary>
-    /// 使本机图标缓存集体失效（标记为陈旧）：抬高纪元并把内存缓存清空。
-    /// 由 <see cref="GithubContentSync"/> 在「站点数据确实有变化」时调用。
+    /// 使本机图标缓存整体失效（标记为陈旧）：抬高纪元并把内存缓存清空。
+    /// 手动清理 / 兜底用；**日常内容同步不再调用它** —— 那会把所有图标都判成陈旧，
+    /// 哪怕只有一两个软件换了图（见 <see cref="MarkStale"/>）。
     ///
     /// ⛔ **故意不删文件**：删了之后到重新下载成功之前有一段空窗，界面只能显示占位字形。
     ///    标记陈旧时旧文件还在，界面可先用旧图兜底、同时按需换新；在途的旧代下载也会被丢弃。
     /// </summary>
     public static void Invalidate()
     {
-        BumpEpoch("软件数据已更新 → 图标缓存标记为陈旧（新纪元），旧请求结果将被丢弃");
+        BumpEpoch("图标缓存整体标记为陈旧（新纪元），旧请求结果将被丢弃");
+    }
+
+    /// <summary>
+    /// 按 URL 精确把指定图标标记为陈旧（软件数据同步时只传「真的换过图」的那几个）。
+    /// 其余图标保持新鲜、不再被误判成陈旧而重复下载。
+    ///
+    /// <para>
+    /// 陈旧哈希会持久化到 <c>icons\.stale</c>，重启后仍然有效，直到该图标重新下载成功落盘
+    /// （<see cref="FetchAndCommitAsync"/> 里自动摘除）。代次同时递增，旧代在途下载结果会被丢弃。
+    /// </para>
+    /// </summary>
+    public static void MarkStale(IEnumerable<string> urls)
+    {
+        var names = new List<string>();
+        foreach (var url in urls)
+        {
+            if (!IsHttp(url)) continue;
+            var name = Path.GetFileNameWithoutExtension(NameOf(url));
+            if (!names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
+        }
+        if (names.Count == 0) return;
+
+        var added = 0;
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            lock (EpochGate)
+            {
+                RefreshEpochLocked();
+                EnsureStaleLoadedLocked();
+                foreach (var name in names)
+                    if (_staleNames.Add(name)) added++;
+
+                if (added == 0) return;
+
+                PersistStaleLocked();
+
+                // 代次递增：在途的旧内容下载结果一律作废，内存里按旧图建的源也全部丢掉重建。
+                _generation++;
+                if (_generation <= 0) _generation = 1;
+                _memo.RemoveWhere(static _ => true);
+                _failedAt.Clear();
+            }
+
+            IconPalette.Invalidate();
+            Core.AppLog.Info("cache", $"{added} 个图标已精确标记为陈旧（仅换过图的），其余保持新鲜");
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("cache", ex, "精确标记陈旧图标");
+        }
+    }
+
+    private static void EnsureStaleLoadedLocked()
+    {
+        if (_staleLoaded) return;
+        _staleLoaded = true;
+        try
+        {
+            if (!File.Exists(StaleFile)) return;
+            foreach (var line in File.ReadAllLines(StaleFile))
+            {
+                var name = line.Trim();
+                if (name.Length > 0) _staleNames.Add(name);
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Swallow("cache", "AppIconCache.加载陈旧集合", ex);
+        }
+    }
+
+    private static void PersistStaleLocked()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            if (_staleNames.Count == 0)
+            {
+                if (File.Exists(StaleFile)) File.Delete(StaleFile);
+                return;
+            }
+            var tmp = StaleFile + ".tmp-" + Guid.NewGuid().ToString("N");
+            File.WriteAllLines(tmp, _staleNames, new System.Text.UTF8Encoding(false));
+            File.Move(tmp, StaleFile, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Swallow("cache", "AppIconCache.保存陈旧集合", ex);
+        }
     }
 
     /// <summary>清空内存与磁盘缓存（设置页清理缓存、诊断用）。旧纪元在途下载会因纪元变化被丢弃。</summary>
     public static int ClearAll()
     {
         BumpEpoch("图标缓存已清空（内存与磁盘）");
+        lock (EpochGate)
+        {
+            EnsureStaleLoadedLocked();
+            _staleNames.Clear();
+            try { if (File.Exists(StaleFile)) File.Delete(StaleFile); }
+            catch (Exception ex) { Core.AppLog.Swallow("cache", "AppIconCache.ClearAll.RemoveStale", ex); }
+        }
         var removed = 0;
         try
         {
@@ -233,7 +339,8 @@ public static class AppIconCache
             {
                 foreach (var file in Directory.EnumerateFiles(Dir))
                 {
-                    if (string.Equals(Path.GetFileName(file), ".epoch", StringComparison.OrdinalIgnoreCase)) continue;
+                    // 元文件（.epoch / .stale）保留
+                    if (Path.GetFileName(file).StartsWith('.')) continue;
                     try
                     {
                         File.Delete(file);
@@ -280,7 +387,7 @@ public static class AppIconCache
             foreach (var file in Directory.EnumerateFiles(Dir))
             {
                 var name = Path.GetFileName(file);
-                if (string.Equals(name, ".epoch", StringComparison.OrdinalIgnoreCase)) continue;
+                if (name.StartsWith('.')) continue;   // 元文件（.epoch / .stale）
 
                 DateTime mtime;
                 try { mtime = File.GetLastWriteTimeUtc(file); } catch { continue; }
@@ -396,6 +503,11 @@ public static class AppIconCache
                     File.Move(tmp, target, overwrite: true);
                     tmp = null;
                     committed = true;
+
+                    // 换新成功 → 从精确陈旧集合里摘掉这个 URL，持久化后重启也不会再判它陈旧。
+                    EnsureStaleLoadedLocked();
+                    var staleName = Path.GetFileNameWithoutExtension(target);
+                    if (_staleNames.Remove(staleName)) PersistStaleLocked();
                 }
             }
 
@@ -572,9 +684,16 @@ public static class AppIconCache
         }
     }
 
-    /// <summary>这个缓存文件是不是上一纪元留下的（下载时间早于纪元起点）⇒ 内容可能已经变了。</summary>
+    /// <summary>这个缓存文件是不是陈旧（下载时间早于纪元起点，或已被 <see cref="MarkStale"/> 按 URL 精确点名）⇒ 内容可能已经变了。</summary>
     private static bool IsStale(string path, DateTime? epochUtc)
     {
+        var name = Path.GetFileNameWithoutExtension(path);
+        lock (EpochGate)
+        {
+            EnsureStaleLoadedLocked();
+            if (_staleNames.Contains(name)) return true;
+        }
+
         if (epochUtc is null) return false;               // 还没发生过失效 ⇒ 谁都不算陈旧
         var wrote = SafeMtimeUtc(path);
         return wrote is { } w && w < epochUtc.Value;

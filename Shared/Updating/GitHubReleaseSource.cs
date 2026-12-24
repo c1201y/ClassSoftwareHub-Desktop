@@ -222,7 +222,7 @@ public sealed class GitHubReleaseSource : IUpdateSource
     /// <para>
     /// 同一个版本可能同时上传含运行时与不含运行时两份安装包。更新场景下**优先下瘦包**
     /// —— 省一次 40 MB 下载。但不能无脑优先：瘦包要求本机已经装好 .NET 10 桌面运行时
-    /// 与 Windows App Runtime 2.5+，缺了就成"更新完打不开"。所以这里还要过一道
+    /// 与 VC++ x64 运行库，缺了就成"更新完打不开"。所以这里还要过一道
     /// <see cref="SlimPackageGate"/>，本机跑不了就不优先（排序自然回到完整包）。
     /// </para>
     /// <para>
@@ -235,7 +235,7 @@ public sealed class GitHubReleaseSource : IUpdateSource
         if (!name.Contains("-slim", StringComparison.OrdinalIgnoreCase)) return 1;
 
         // 瘦包本身排前面；本机装不了就排后面（等于放弃它，选完整包）。
-        // 原因写进日志：用户反馈「怎么老是下完整包」时，一眼就能看出是缺 VC++ 还是缺 WinAppRuntime。
+        // 原因写进日志：用户反馈「怎么老是下完整包」时，一眼就能看出是缺 .NET 还是缺 VC++。
         var decision = SlimPackageGate.Explain();
         if (!decision.Ready)
         {

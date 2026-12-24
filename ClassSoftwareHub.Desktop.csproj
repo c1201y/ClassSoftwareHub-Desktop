@@ -129,6 +129,7 @@
     
 
     <EmbeddedResource Include="Assets\dv1.2.png" />
+    <EmbeddedResource Include="Assets\SponsorCode.png" />
     
 
     <EmbeddedResource Include="Assets\About\about-banner.jpg" />

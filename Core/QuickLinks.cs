@@ -20,6 +20,12 @@ public sealed class QuickLink : INotifyPropertyChanged
     /// </summary>
     public string Tag { get; set; } = "";
 
+    /// <summary>
+    /// 点了弹应用内弹窗（目前只有 <c>sponsor</c> = 赞赏码）。非空时不跳外链，
+    /// <see cref="Url"/> 仍保留作兜底。2026-12-22 Nick 定：赞助作者改成弹窗放图片。
+    /// </summary>
+    public string Dialog { get; set; } = "";
+
     /// <summary>SVG 图标资源文件名（如 <c>github.svg</c>）。非空时模板改用这张图、隐藏 FontIcon。</summary>
     public string? IconSvg { get; set; }
 
@@ -58,7 +64,7 @@ public static class QuickLinks
             //    首页与设置页的五颗现在共用同一套模板。
             new()
             {
-                Name = "赞助作者", Glyph = "\uEB51",
+                Name = "赞助作者", Glyph = "\uEB51", Dialog = "sponsor",
                 Url = ui.T("about.reward-url", "https://ifdian.net/a/TinyNickCSHub"),
             },
             new()

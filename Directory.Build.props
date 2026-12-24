@@ -14,7 +14,7 @@
     E 盘不存在时（换机器 / 盘符变了）自动退回默认位置，不会因为这条配置编译失败。
   -->
   <PropertyGroup Condition="Exists('E:\')">
-    <CshBuildRoot>E:\ClassSoftwareHub-Build\</CshBuildRoot>
+    <CshBuildRoot>E:\ClassSoftwareHub 工作工具与产物\ClassSoftwareHub-Build\</CshBuildRoot>
     <BaseOutputPath>$(CshBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
     <BaseIntermediateOutputPath>$(CshBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
   </PropertyGroup>

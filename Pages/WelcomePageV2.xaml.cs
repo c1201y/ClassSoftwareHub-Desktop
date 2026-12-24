@@ -53,22 +53,23 @@ public sealed partial class WelcomePageV2 : Page
     private const int RecommendStaggerMs = 65;
 
     /// <summary>
-    /// Hero 整张图（dv1.2.png，1400×659）按 Hero 高度等比缩放、右对齐并略向左留边，⛔ 不裁切。
-    /// 左侧与其余余量一律 #896DCA 实色填充（不采样压暗，Nick 2026-12-20 定）；
+    /// Hero 整张图（dv1.2.png，2144×1024）按 Hero 高度等比缩放、右对齐并略向左留边，⛔ 不裁切。
+    /// 左侧与其余余量一律 #C4A292 实色填充（不采样压暗，Nick 2026-12-20 定）；
     /// 图左右两缘叠同色水平渐变融入填充。做法对照图吧工具箱（luolangaga/tubatools）DashboardPage。
     /// </summary>
-    private const double HeroSourceWidth = 1400;
-    private const double HeroSourceHeight = 659;
+    // 默认按当前内嵌图（Sirius.png，2144×1024）的尺寸；图片加载完成后由 ImageOpened 更新为实际像素尺寸
+    private double _heroSourceWidth = 2144;
+    private double _heroSourceHeight = 1024;
     private const double HeroHeightMin = 230;
     private const double HeroHeightMax = 320;
     private const double HeroHeightRatio = 3.7;
 
-    /// <summary>图片距离右缘的最大留边（DIP），「稍微往左一点点」，右侧露出 #896DCA 填充。</summary>
+    /// <summary>图片距离右缘的最大留边（DIP），「稍微往左一点点」，右侧露出 #C4A292 填充。</summary>
     private const double HeroRightOffsetMax = 64;
     private const double HeroRightOffsetRatio = 0.045;
 
-    private static readonly Windows.UI.Color HeroTintColor = Windows.UI.Color.FromArgb(255, 0x89, 0x6D, 0xCA);
-    private static readonly Windows.UI.Color HeroTintClear = Windows.UI.Color.FromArgb(0, 0x89, 0x6D, 0xCA);
+    private static readonly Windows.UI.Color HeroTintColor = Windows.UI.Color.FromArgb(255, 0xC4, 0xA2, 0x92);
+    private static readonly Windows.UI.Color HeroTintClear = Windows.UI.Color.FromArgb(0, 0xC4, 0xA2, 0x92);
 
     /// <summary>快速开始保留下来的 6 项（Nick 2026-12-20 砍项：下掉的进「推荐页面」卡）。</summary>
     private static readonly (string Tag, string Title, string Subtitle, string Glyph)[] EntryDefs =
@@ -410,7 +411,7 @@ public sealed partial class WelcomePageV2 : Page
 
     /// <summary>
     /// Hero 高度随窗宽缩放（图吧工具箱同款：宽 / 3.7，230–320）；整图按比例缩放、不裁切，
-    /// 右对齐并略向左留边（右侧露出 #896DCA）。左右两缘混合层与图片同宽/同高/同留边。
+    /// 右对齐并略向左留边（右侧露出 #C4A292）。左右两缘混合层与图片同宽/同高/同留边。
     /// </summary>
     private void LayoutHeroArt()
     {
@@ -422,7 +423,7 @@ public sealed partial class WelcomePageV2 : Page
             HeroRoot.Height = h;
 
         var offset = Math.Min(HeroRightOffsetMax, w * HeroRightOffsetRatio);
-        var aspect = HeroSourceWidth / HeroSourceHeight;
+        var aspect = _heroSourceWidth / _heroSourceHeight;
         double artW, artH;
         if (w - offset >= h * aspect)
         {
@@ -463,6 +464,15 @@ public sealed partial class WelcomePageV2 : Page
 
             // ⚠️ DecodePixel 必须在 UriSource 之前设置（2026-12-19 已踩过）
             var bmp = new BitmapImage { UriSource = new Uri(path) };
+            bmp.ImageOpened += (_, _) =>
+            {
+                if (bmp.PixelWidth > 0 && bmp.PixelHeight > 0)
+                {
+                    _heroSourceWidth = bmp.PixelWidth;
+                    _heroSourceHeight = bmp.PixelHeight;
+                }
+                LayoutHeroArt();
+            };
             HeroArt.Source = bmp;
             LayoutHeroArt();
         }
@@ -473,7 +483,7 @@ public sealed partial class WelcomePageV2 : Page
     }
 
     /// <summary>
-    /// 填充色固定 #896DCA（Nick 2026-12-20 定：不压暗、不采样，文字用白色）。
+    /// 填充色固定 #C4A292（Nick 2026-12-20 定：不压暗、不采样，文字用白色）。
     /// 图左缘：同色(不透明) → 透明（前 6% 实色接住左侧填充，34% 处全透）；
     /// 图右缘：透明 → 同色，接住图片右侧留边露出的填充色。
     /// </summary>
@@ -938,6 +948,12 @@ public sealed partial class WelcomePageV2 : Page
     private void QuickLink_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: QuickLink link }) return;
+
+        if (link.Dialog == "sponsor")
+        {
+            _ = Views.SponsorDialog.ShowForAsync(this);
+            return;
+        }
 
         if (link.Tag.Length > 0)
         {

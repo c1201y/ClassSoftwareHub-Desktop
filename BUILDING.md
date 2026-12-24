@@ -15,7 +15,7 @@ dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
 ```
 
 > `Directory.Build.props` 会把 `bin` / `obj` 挪出仓库，**仅当本机存在 `E:\` 时生效**
-> （维护者的机器上放在 `E:\ClassSoftwareHub-Build\bin\<项目名>\<配置>\…`，避免仓库所在的 OneDrive 反复同步 GB 级产物）。
+> （维护者的机器上放在 `E:\ClassSoftwareHub 工作工具与产物\ClassSoftwareHub-Build\bin\<项目名>\<配置>\…`，避免仓库所在的 OneDrive 反复同步 GB 级产物）。
 > 没有 E 盘时走默认位置，就是上面那条路径，不用改任何东西。
 
 ## 打安装包
@@ -53,7 +53,7 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 & "$env:LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
 ```
 
-- 瘦包要求本机已装 **.NET 10 桌面运行时** 与 **Windows App Runtime 2.5+**；安装器会先查，
+- 瘦包要求本机已装 **.NET 10 桌面运行时** 与 **VC++ x64 运行库**；安装器会先查，
   缺了就提示改用完整包。
 - 更新器选包时优先瘦包，但**先过 `Shared/Updating/SlimPackageGate.CanRunSlim()`** ——
   本机跑不了就自动退回完整包。只上传一个完整包时也能正常更新。

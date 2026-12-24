@@ -833,7 +833,12 @@ public sealed partial class SettingsPage : Page
     {
         if (e.ClickedItem is not Core.QuickLink link) return;
 
-        
+        if (link.Dialog == "sponsor")
+        {
+            _ = Views.SponsorDialog.ShowForAsync(this);
+            return;
+        }
+
         if (link.Tag.Length > 0)
         {
             App.MainWindow?.Shell.NavigateTo(link.Tag);

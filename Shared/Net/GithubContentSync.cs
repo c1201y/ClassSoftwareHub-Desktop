@@ -147,6 +147,7 @@ public static class GithubContentSync
 
             Directory.CreateDirectory(appsDir);
             var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var staleIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var downloaded = 0;
             var done = 0;
 
@@ -182,8 +183,15 @@ public static class GithubContentSync
                 var dirOfFile = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(dirOfFile)) Directory.CreateDirectory(dirOfFile);
 
-                if (!File.Exists(target)
-                    || !string.Equals(await File.ReadAllTextAsync(target, ct).ConfigureAwait(false), text, StringComparison.Ordinal))
+                // 先读旧内容：既判断是否真有变化，也用来对比图标有没有换（换图才标陈旧）。
+                string? oldText = null;
+                if (File.Exists(target))
+                {
+                    try { oldText = await File.ReadAllTextAsync(target, ct).ConfigureAwait(false); }
+                    catch { oldText = null; }
+                }
+
+                if (oldText is null || !string.Equals(oldText, text, StringComparison.Ordinal))
                 {
                     // 先写 .part 再整体换过去：直接写原文件时中途断网会留下半截 JSON，
                     // 下一轮解析失败，界面就显示"清单读不出来"（同设置文件的原子替换思路）
@@ -191,6 +199,12 @@ public static class GithubContentSync
                     await File.WriteAllTextAsync(part, text, Utf8NoBom, ct).ConfigureAwait(false);
                     File.Move(part, target, overwrite: true);
                     downloaded++;
+
+                    if (relative.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
+                        && relative.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        CollectStaleIcons(oldText, text, staleIcons);
+                    }
                 }
             }
 
@@ -205,13 +219,23 @@ public static class GithubContentSync
             try { await File.WriteAllTextAsync(stamp, head, Utf8NoBom, ct).ConfigureAwait(false); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("GithubContentSync", "Shared/Net/GithubContentSync.cs:205", __ex); }
             try { await File.WriteAllTextAsync(formatFile, SyncFormat, Utf8NoBom, ct).ConfigureAwait(false); } catch (System.Exception __ex) { global::ClassSoftwareHub.Shared.SharedHost.Swallow("GithubContentSync", "Shared/Net/GithubContentSync.cs:206", __ex); }
 
-            // 图标跟着软件数据一起旧：Apps JSON 里记着图标地址，站点换了图 / 换了地址就该往下拉新的。
-            // ⛔ 只有**真有文件变化**才失效 —— head 换了但内容一字未改时不必让上百个图标白重下一次。
-            //    标记陈旧（不是删除）⇒ 界面先用远程源顶上，后台逐个覆盖，视觉不断档。
+            // 图标跟着软件数据一起更新，但**只刷新真的换过图的那几个**（2026-12-24）：
+            //   · 以前只要有一个数据文件变化就整体抬高纪元，把 100+ 个图标全判成陈旧、全重下一遍，
+            //     哪怕改的只是某个软件的简介。
+            //   · 现在按 app JSON 做对比：图标地址没变且 iconMirror（带内容哈希的规范地址）也没变
+            //     → 图没换，保持新鲜；地址变了 → 新地址本来就没缓存，下次自然拉新；
+            //     只有「地址没变但换图了」才需要精确标记陈旧。
             if (downloaded > 0)
             {
-                AppIconCache.Invalidate();
-                Core.AppLog.Step("content", $"{downloaded} 个数据文件有变化 → 图标缓存已标记为陈旧");
+                if (staleIcons.Count > 0)
+                {
+                    AppIconCache.MarkStale(staleIcons);
+                    Core.AppLog.Step("content", $"{downloaded} 个数据文件有变化 → {staleIcons.Count} 个图标真正换图、只刷新它们");
+                }
+                else
+                {
+                    Core.AppLog.Step("content", $"{downloaded} 个数据文件有变化 → 没有图标换图，全部保持新鲜");
+                }
             }
 
             var count = CountApps();
@@ -528,6 +552,66 @@ public static class GithubContentSync
             return Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.json").Count() : 0;
         }
         catch { return 0; }
+    }
+
+    /// <summary>
+    /// 对比同一个 app JSON 的新旧内容，判断图标是否真的换了；换了的把图标地址收进 <paramref name="staleIcons"/>。
+    ///
+    /// <para>
+    /// 自动判断规则（2026-12-24）：
+    ///   ① 图标地址（<c>icon</c>）变了 —— 新地址本来没有缓存，下次直接下载新的；旧地址不再被引用，不用标陈旧；
+    ///   ② 地址没变，但随数据附带的 <c>iconMirror</c> 变了 —— 它是带内容哈希的规范地址
+    ///      （<c>…/api/icon?k=icon/2026/12/xxx-06e9b374.webp</c>），哈希变了就说明站点真的换了这张图 → 精确标记这一个；
+    ///   ③ 地址没变、而且新旧都没有 <c>iconMirror</c> —— 没法自动判断换没换，保守只刷新这一个 app 的图标；
+    ///   ④ 地址和 iconMirror 都没变 —— 只是简介/版本等文字变了，图标保持新鲜，不重下。
+    /// </para>
+    /// </summary>
+    private static void CollectStaleIcons(string? oldText, string newText, HashSet<string> staleIcons)
+    {
+        if (oldText is null) return;   // 新文件：没有旧缓存，无需标陈旧
+
+        var (oldIcon, oldMirror) = ReadIconFields(oldText);
+        var (newIcon, newMirror) = ReadIconFields(newText);
+        if (string.IsNullOrWhiteSpace(newIcon)) return;
+        if (!string.Equals(oldIcon, newIcon, StringComparison.Ordinal)) return;   // ① 换地址
+
+        if (oldMirror.Length > 0 || newMirror.Length > 0)
+        {
+            // ② 带哈希的规范地址变化 = 站点换图
+            if (!string.Equals(oldMirror, newMirror, StringComparison.Ordinal)) staleIcons.Add(newIcon);
+        }
+        else
+        {
+            // ③ 没有任何换图信号，按保守策略只刷新这一个
+            staleIcons.Add(newIcon);
+        }
+    }
+
+    private static (string Icon, string Mirror) ReadIconFields(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return ("", "");
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return ("", "");
+            var icon = ReadStringField(doc.RootElement, "icon");
+            var mirror = ReadStringField(doc.RootElement, "iconMirror");
+            return (icon, mirror);
+        }
+        catch
+        {
+            return ("", "");
+        }
+    }
+
+    private static string ReadStringField(JsonElement root, string name)
+    {
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (!string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+            return prop.Value.ValueKind == JsonValueKind.String ? (prop.Value.GetString() ?? "").Trim() : "";
+        }
+        return "";
     }
 
     private static string Short(string sha) => sha.Length >= 7 ? sha[..7] : sha;

@@ -31,7 +31,7 @@
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
 ; 同一个版本出两份安装包：
 ;   · 含运行时（默认）  —— 自包含 .NET 与 Windows App SDK，新机器直接能跑，体积大
-;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时与 Windows App Runtime，
+;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时与 VC++ 运行库，
 ;                          给老用户升级用，体积小得多
 ; 用法（两组参数分开传）：
 ;   ISCC installer\ClassSoftwareHub.iss
@@ -384,100 +384,6 @@ begin
 end;
 
 /// <summary>
-/// Windows App Runtime 框架包的版本（表2-5，2026-12-13）。
-///
-/// <para>
-/// 框架依赖（瘦包）靠系统里的 Windows App Runtime 才能加载 WinUI DLL。以前这里只查 .NET，
-/// 结果「.NET 齐了但没有 WinAppRuntime」的机器装上瘦包直接打不开 —— 这是最典型的
-/// 「有合适的 .NET 却起不来」。
-/// </para>
-/// <para>
-/// 包名两种写法都要认：
-/// <c>Microsoft.WindowsAppRuntime.1.8_8000.994.2142.0_x64__…</c>（版本在第二段）与
-/// <c>Microsoft.WindowsAppRuntime.2_2.5.1.0_x64__…</c>（版本在第三段）。
-/// </para>
-/// </summary>
-function AppRuntimeVersionOf(const PackageName: String; var Major, Minor: Integer): Boolean;
-var
-  Rest, First, Second, Third: String;
-  P, Q, R: Integer;
-begin
-  Result := False;
-  Rest := Copy(PackageName, Length('Microsoft.WindowsAppRuntime.') + 1, MaxInt);
-  P := Pos('_', Rest);
-  if P = 0 then Exit;
-
-  First := Copy(Rest, 1, P - 1);
-
-  if Pos('.', First) > 0 then
-  begin
-    // 写法 A：第一段就是 <major>.<minor>
-    Q := Pos('.', First);
-    Major := StrToIntDef(Copy(First, 1, Q - 1), -1);
-    Minor := StrToIntDef(Copy(First, Q + 1, MaxInt), -1);
-  end
-  else
-  begin
-    // 写法 B：第一段是 <major>，完整版本在第二段（取它的前两段）
-    Major := StrToIntDef(First, -1);
-    Second := Copy(Rest, P + 1, MaxInt);
-    Q := Pos('_', Second);
-    if Q > 0 then Second := Copy(Second, 1, Q - 1);
-
-    Third := Second;
-    R := Pos('.', Third);
-    if R > 0 then
-    begin
-      Third := Copy(Third, R + 1, MaxInt);
-      R := Pos('.', Third);
-      if R > 0 then Third := Copy(Third, 1, R - 1);
-      Minor := StrToIntDef(Third, -1);
-    end
-    else
-      Minor := 0;
-  end;
-
-  Result := (Major >= 0) and (Minor >= 0);
-end;
-
-/// <summary>扫一个 hive 的包仓库，把最高版的 Windows App Runtime 记进 BestMajor/BestMinor。</summary>
-procedure ScanAppRuntime(const RootKey: Integer; var BestMajor, BestMinor: Integer);
-var
-  Names: TArrayOfString;
-  I, Major, Minor: Integer;
-begin
-  if not RegGetSubkeyNames(RootKey,
-       'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages',
-       Names) then
-    Exit;
-
-  for I := 0 to GetArrayLength(Names) - 1 do
-  begin
-    if Pos('Microsoft.WindowsAppRuntime.', Names[I]) <> 1 then Continue;
-    if not AppRuntimeVersionOf(Names[I], Major, Minor) then Continue;
-
-    if (Major > BestMajor) or ((Major = BestMajor) and (Minor > BestMinor)) then
-    begin
-      BestMajor := Major;
-      BestMinor := Minor;
-    end;
-  end;
-end;
-
-/// <summary>机器上有没有 Windows App Runtime 2.5 或更高（CSH 引的是 WindowsAppSDK 2.5.1）。</summary>
-function HasWindowsAppRuntime(): Boolean;
-var
-  Major, Minor: Integer;
-begin
-  Major := 0;
-  Minor := 0;
-  ScanAppRuntime(HKCU, Major, Minor);
-  ScanAppRuntime(HKLM64, Major, Minor);
-
-  Result := (Major > 2) or ((Major = 2) and (Minor >= 5));
-end;
-
-/// <summary>
 /// 有没有 VC++ 2015-2022 x64 运行库（表2-5）。
 /// Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1：.NET 齐了、这个缺了，一样起不来，
 /// 而且连中文报错都没有。三个 DLL 都在才认（半套 VC++ 同样会失败）。
@@ -679,14 +585,12 @@ begin
   end;
 
   // ── 1.5 瘦包前置检查（2026-12-06；2026-12-13 补齐检测项）────────────
-  // 不含运行时的包要靠机器上已有的三样东西，缺一样装完就是打不开。
+  // 不含运行时的包要靠机器上已有的两样东西，缺一样装完就是打不开（2026-12-24 起不再检测 Windows App Runtime）。
   // 与其装完弹一个英文的 .NET 报错（用户看不懂，还以为软件坏了），不如在这里一次说全。
   #ifdef Slim
   Missing := '';
   if not HasDotNet10Desktop() then
     Missing := Missing + #13#10 + '· .NET 10 桌面运行时';
-  if not HasWindowsAppRuntime() then
-    Missing := Missing + #13#10 + '· Windows App Runtime 2.5 或更高';
   if not HasVcRuntime() then
     Missing := Missing + #13#10 + '· Microsoft Visual C++ 运行库（x64）';
 

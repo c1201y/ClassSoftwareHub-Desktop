@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
 using Windows.UI;
 
 namespace ClassSoftwareHub.Desktop.Pages.Tools;
@@ -52,6 +53,16 @@ public sealed partial class DiskMapPage : Page
     /// <summary>上一次点击的项与时刻，用来吃掉双击的第二下（见 EntryList_ItemClick）。</summary>
     private string _lastClickPath = "";
     private DateTime _lastClickUtc;
+
+    /// <summary>当前这张树图里每个条目占的矩形（路径 → 位置）：点方块/列表下钻时，从被点的这块放大展开。</summary>
+    private readonly Dictionary<string, Rect> _tileRects = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>树图切换动画（缩放 + 淡入）；进行中挡住命中，结束后立刻还原。</summary>
+    private Storyboard? _mapAnim;
+    private bool _busy;
+
+    /// <summary>切层时的过渡来源：<c>FromRect</c> = 被点方块的矩形（从它放大到全图）；<c>Back</c> = 返回上一级。</summary>
+    private readonly record struct MapTransition(Rect? FromRect, bool Back);
 
     public DiskMapPage()
     {
@@ -135,12 +146,14 @@ public sealed partial class DiskMapPage : Page
         var token = _cts.Token;
 
         _scanPath = path;
+        StopMapAnimation();
         SetBusy(true);
         BusyRing.IsActive = true;
         ScanButton.Content = "取消";
         StatusText.Text = "正在统计…（大目录可能要十几秒）";
         EmptyText.Visibility = Visibility.Collapsed;
         MapCanvas.Children.Clear();
+        _tileRects.Clear();
         CrumbBar.Children.Clear();
         EntryList.ItemsSource = null;
         _rows = new List<DiskRow>();
@@ -291,13 +304,29 @@ public sealed partial class DiskMapPage : Page
     //  下钻（只查树，不读磁盘）
     // ══════════════════════════════════════════════════════
 
-    /// <summary>进入下一层。数据已在树里，纯内存操作。</summary>
-    private void NavigateTo(DiskNode node)
+    /// <summary>
+    /// 进入下一层 / 返回上一级。数据已在树里，纯内存操作。
+    /// <paramref name="zoomFrom"/> = 被点的方块矩形（新层从它放大展开）；<paramref name="back"/> = 返回上一级。
+    /// </summary>
+    private void NavigateTo(DiskNode node, Rect? zoomFrom = null, bool back = false)
     {
         _current = node;
         _scanPath = node.FullPath;
         UpdateCrumb();
-        RenderNode(node);
+        RenderNode(node, null, new MapTransition(zoomFrom, back));
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current?.Parent is not { } parent) return;
+        NavigateTo(parent, null, back: true);
+    }
+
+    /// <summary>从列表/右键菜单进入文件夹：能找到它在当前树图里的方块就从那块放大，找不到就轻柔淡入。</summary>
+    private void EnterNode(DiskNode node, string pathForKey)
+    {
+        Rect? from = _tileRects.TryGetValue(pathForKey, out var rect) ? rect : null;
+        NavigateTo(node, from, back: false);
     }
 
     // ══════════════════════════════════════════════════════
@@ -305,7 +334,8 @@ public sealed partial class DiskMapPage : Page
     // ══════════════════════════════════════════════════════
 
     /// <param name="scanned">刚扫描完时传结果（用来显示耗时与跳过数），下钻时传 null。</param>
-    private void RenderNode(DiskNode node, DiskScanResult? scanned = null)
+    /// <param name="transition">切层动画来源；null = 首次扫描/刷新，普通淡入。</param>
+    private void RenderNode(DiskNode node, DiskScanResult? scanned = null, MapTransition? transition = null)
     {
         if (scanned is not null)
         {
@@ -351,23 +381,30 @@ public sealed partial class DiskMapPage : Page
             ? node.FullPath.TrimEnd('\\')
             : node.Name;
         FolderPath.Text = node.FullPath;
+        BackButton.IsEnabled = node.Parent is not null;
         UpdateCapacity(node.FullPath);
 
         if (_rows.Count == 0)
         {
+            StopMapAnimation();
             EmptyText.Text = "这个位置没有可统计的内容（空目录，或全部没有访问权限）。";
             EmptyText.Visibility = Visibility.Visible;
             MapCanvas.Children.Clear();
+            _tileRects.Clear();
             return;
         }
 
         EmptyText.Visibility = Visibility.Collapsed;
-        DrawTreemap();
+        DrawTreemap(transition);
     }
 
-    private void DrawTreemap()
+    /// <param name="transition">切层动画来源；null = 首次扫描/刷新。</param>
+    /// <param name="fade">没有 transition 时是否淡入（窗口尺寸变化重排时关掉，避免抖动）。</param>
+    private void DrawTreemap(MapTransition? transition = null, bool fade = true)
     {
+        StopMapAnimation();
         MapCanvas.Children.Clear();
+        _tileRects.Clear();
 
         var width = MapCanvas.ActualWidth;
         var height = MapCanvas.ActualHeight;
@@ -398,11 +435,18 @@ public sealed partial class DiskMapPage : Page
             var isOther = i == items.Count;
             var row = isOther ? null : items[i];
 
+            if (row is not null)
+                _tileRects[row.FullPath] = new Rect(
+                    tile.X + 1, tile.Y + 1,
+                    Math.Max(2, tile.Width - 2), Math.Max(2, tile.Height - 2));
+
             MapCanvas.Children.Add(BuildTile(tile, row, isOther, others));
         }
 
-        // 换层时整块淡入一次（图吧那边的「动画做得很好」就是这个意思，但别做成逐块飞入）
-        FadeIn(MapCanvas);
+        // 下钻时从被点的那块放大展开（缩放 + 淡入，Quintic ease-out）；首次扫描/刷新只普通淡入。
+        if (transition is not null) PlayMapTransition(transition.Value);
+        else if (fade) FadeIn(MapCanvas);
+        else { MapCanvas.Opacity = 1; MapCanvas.RenderTransform = null; MapCanvas.IsHitTestVisible = !_busy; }
     }
 
     private Border BuildTile(TreemapLayout.Tile tile, DiskRow? row, bool isOther, List<DiskRow> others)
@@ -463,7 +507,12 @@ public sealed partial class DiskMapPage : Page
             border.PointerPressed += (_, args) =>
             {
                 args.Handled = true;
-                NavigateTo(node);
+
+                // 从被点的这块的矩形放大到整张图（见 PlayMapTransition）。
+                var origin = new Rect(
+                    tile.X + 1, tile.Y + 1,
+                    Math.Max(2, tile.Width - 2), Math.Max(2, tile.Height - 2));
+                NavigateTo(node, origin, back: false);
             };
 
             border.PointerEntered += (_, _) => border.Opacity = 0.82;
@@ -471,6 +520,112 @@ public sealed partial class DiskMapPage : Page
         }
 
         return border;
+    }
+
+    // ══════════════════════════════════════════════════════
+    //  切层过渡动画
+    // ══════════════════════════════════════════════════════
+
+    /// <summary>
+    /// 切层动画：
+    /// · 下钻（有 FromRect）：新树图先缩成被点方块的矩形，再平滑放大铺满整张图（300ms，Quintic ease-out），
+    ///   像「点开那块文件夹、它自己长大展开」；
+    /// · 返回上一级 / 从别处进入：从略小（0.965）淡入到正常，轻一些。
+    /// 动画用 CompositeTransform 走合成层（不卡 UI 线程），结束后立刻清掉变换与命中保护。
+    /// </summary>
+    private void PlayMapTransition(MapTransition transition)
+    {
+        var width = MapCanvas.ActualWidth;
+        var height = MapCanvas.ActualHeight;
+        if (width < 20 || height < 20)
+        {
+            FadeIn(MapCanvas);
+            return;
+        }
+
+        var transform = new CompositeTransform { CenterX = 0, CenterY = 0 };
+        MapCanvas.RenderTransform = transform;
+        MapCanvas.IsHitTestVisible = false;
+
+        var sb = new Storyboard();
+
+        if (!transition.Back && transition.FromRect is { } r && r.Width > 1 && r.Height > 1)
+        {
+            var startX = Math.Clamp(r.X, 0, Math.Max(0, width - 2));
+            var startY = Math.Clamp(r.Y, 0, Math.Max(0, height - 2));
+            var sx = Math.Clamp(r.Width / width, 0.04, 1);
+            var sy = Math.Clamp(r.Height / height, 0.04, 1);
+
+            transform.ScaleX = sx;
+            transform.ScaleY = sy;
+            transform.TranslateX = startX;
+            transform.TranslateY = startY;
+            MapCanvas.Opacity = 0.55;
+
+            var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.ScaleX)", sx, 1, 330, ease);
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.ScaleY)", sy, 1, 330, ease);
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.TranslateX)", startX, 0, 330, ease);
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.TranslateY)", startY, 0, 330, ease);
+            AddTransitionAnim(sb, MapCanvas, "Opacity", 0.55, 1, 180, new CubicEase { EasingMode = EasingMode.EaseOut });
+        }
+        else
+        {
+            transform.ScaleX = 0.965;
+            transform.ScaleY = 0.965;
+            MapCanvas.Opacity = 0;
+
+            var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.ScaleX)", 0.965, 1, 280, ease);
+            AddTransitionAnim(sb, MapCanvas, "(UIElement.RenderTransform).(CompositeTransform.ScaleY)", 0.965, 1, 280, ease);
+            AddTransitionAnim(sb, MapCanvas, "Opacity", 0, 1, 200, new CubicEase { EasingMode = EasingMode.EaseOut });
+        }
+
+        sb.Completed += (_, _) =>
+        {
+            // 期间又切了一层（旧动画被替换）时，旧动画的 Completed 不能去还原新动画的状态。
+            if (ReferenceEquals(_mapAnim, sb)) FinishMapAnimation();
+        };
+        _mapAnim = sb;
+        sb.Begin();
+    }
+
+    private static void AddTransitionAnim(
+        Storyboard sb, UIElement target, string property, double from, double to,
+        double milliseconds, EasingFunctionBase ease)
+    {
+        var anim = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
+            EasingFunction = ease,
+        };
+        Storyboard.SetTarget(anim, target);
+        Storyboard.SetTargetProperty(anim, property);
+        sb.Children.Add(anim);
+    }
+
+    /// <summary>停掉进行中的切层动画并还原树图状态（新渲染/重扫描/空目录时调用）。</summary>
+    private void StopMapAnimation()
+    {
+        if (_mapAnim is not null)
+        {
+            try { _mapAnim.Stop(); }
+            catch (Exception ex) { AppLog.Swallow("diskmap", "DiskMapPage.StopMapAnimation", ex); }
+            _mapAnim = null;
+        }
+        MapCanvas.Opacity = 1;
+        MapCanvas.RenderTransform = null;
+        MapCanvas.IsHitTestVisible = !_busy;
+    }
+
+    private void FinishMapAnimation()
+    {
+        _mapAnim = null;
+        MapCanvas.Opacity = 1;
+        MapCanvas.RenderTransform = null;
+        MapCanvas.IsHitTestVisible = !_busy;
     }
 
     private static void FadeIn(UIElement target)
@@ -542,7 +697,7 @@ public sealed partial class DiskMapPage : Page
         // 单击文件夹 = 进入下一层；单击文件 = 在资源管理器里定位到它
         if (row.Node is { } node)
         {
-            NavigateTo(node);
+            EnterNode(node, row.FullPath);
             return;
         }
 
@@ -562,7 +717,7 @@ public sealed partial class DiskMapPage : Page
         if (row.Node is { } node)
         {
             var enter = new MenuFlyoutItem { Text = "打开此文件夹" };
-            enter.Click += (_, _) => NavigateTo(node);
+            enter.Click += (_, _) => EnterNode(node, row.FullPath);
             menu.Items.Add(enter);
         }
 
@@ -678,7 +833,7 @@ public sealed partial class DiskMapPage : Page
                 var node = _root is null ? null : DiskUsage.Find(_root, target);
                 if (node is not null)
                 {
-                    NavigateTo(node);
+                    NavigateTo(node, null, back: true);
                     return;
                 }
 
@@ -700,16 +855,18 @@ public sealed partial class DiskMapPage : Page
 
     private void MapCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        // 窗口尺寸变了要重画：树图是按像素铺的，不重排就会留白或溢出
-        if (_rows.Count > 0 && !BusyRing.IsActive) DrawTreemap();
+        // 窗口尺寸变了要重画：树图是按像素铺的，不重排就会留白或溢出（缩放期间不闪淡入动画）
+        if (_rows.Count > 0 && !BusyRing.IsActive) DrawTreemap(fade: false);
     }
 
     /// <summary>扫描期间把下钻入口挡住，避免在旧树与新结果之间来回跳。</summary>
     private void SetBusy(bool busy)
     {
+        _busy = busy;
         CrumbBar.IsHitTestVisible = !busy;
-        MapCanvas.IsHitTestVisible = !busy;
+        MapCanvas.IsHitTestVisible = !busy && _mapAnim is null;
         EntryList.IsHitTestVisible = !busy;
+        BackButton.IsEnabled = !busy && _current?.Parent is not null;
     }
 }
 
