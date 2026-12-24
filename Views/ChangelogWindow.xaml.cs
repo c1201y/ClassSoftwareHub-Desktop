@@ -29,8 +29,8 @@ namespace ClassSoftwareHub.Desktop.Views;
 /// </summary>
 public sealed partial class ChangelogWindow : Window
 {
-    private const int DefaultWidthDip = 1040;
-    private const int DefaultHeightDip = 780;
+    private const int DefaultWidthDip = 980;
+    private const int DefaultHeightDip = 700;
 
     private static ChangelogWindow? _instance;
 
@@ -59,6 +59,16 @@ public sealed partial class ChangelogWindow : Window
         }
     }
 
+    /// <summary>当前更新日志窗的句柄；没开着就是 Zero（供「版本与更新」窗做 owner）。</summary>
+    public static IntPtr Handle
+    {
+        get
+        {
+            try { return _instance is null ? IntPtr.Zero : WindowNative.GetWindowHandle(_instance); }
+            catch { return IntPtr.Zero; }
+        }
+    }
+
     /// <summary>退出应用时真正销毁（见 <see cref="MainWindow"/> 的退出链路）。</summary>
     public static void CloseForExit()
     {
@@ -80,9 +90,12 @@ public sealed partial class ChangelogWindow : Window
 
             if (_appWindow.Presenter is OverlappedPresenter p)
             {
+                // 2026-12-24 定：置顶显示，标题栏只留关闭按钮（不要还原 / 最大化、最小化）。
+                // 仍允许拖边缩放：左侧导航会在窗体过窄时自动收起（见 ChangelogPage.LayoutRoot_SizeChanged）。
                 p.IsResizable = true;
-                p.IsMaximizable = true;
-                p.IsMinimizable = true;
+                p.IsMaximizable = false;
+                p.IsMinimizable = false;
+                p.IsAlwaysOnTop = true;
             }
 
             ModernWindow.ApplyTitleBar(this, TitleBarHost, Root);

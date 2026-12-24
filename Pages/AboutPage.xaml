@@ -118,6 +118,20 @@
 
                     </StackPanel>
 
+                    <!-- ================= 网络检测 ================= -->
+                    <!-- 2026-12-22 加：入口卡打开测速弹窗，只在用户点击后联网。 -->
+                    <TextBlock Text="网络检测" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
+                    <StackPanel Spacing="4">
+
+                        <controls:SettingsCard Header="链接测速" Description="检测下载线路与在线服务响应"
+                                               IsClickEnabled="True" Click="OpenNetTest_Click">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE774;" />
+                            </controls:SettingsCard.HeaderIcon>
+                        </controls:SettingsCard>
+
+                    </StackPanel>
+
                     <!-- ================= 回声洞 ================= -->
                     <!-- 2026-11-13 从设置页整块搬来，形态与文案一字未改：
                          一个 SettingsExpander，默认折叠，展开区里只有一张卡片（字条 + 投稿）。

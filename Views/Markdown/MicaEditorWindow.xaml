@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.Markdown.MicaEditorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Markdown 编辑器（2026-12-22 起为唯一入口）：正文由 Mica 的网页前端（WebTools/mica）承担，
+         标题栏、工具栏、查找条、文件对话框与导出仍是原生。
+         2026-12-23：顶部改为「左文件 / 中格式 / 右视图」三段布局（格式居中）；左侧新增大纲侧栏。 -->
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="20,0,150,0" Background="Transparent">
+            <TextBlock x:Name="TitleText" Text="Markdown 文档" FontSize="12" Opacity="0.65"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <!-- 工具栏：左文件操作、中格式编辑（居中）、右视图与更多。 -->
+        <Grid Grid.Row="1" Margin="12,0,12,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：打开 / 保存 / 查找 -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left"
+                        VerticalAlignment="Center" Spacing="2">
+                <Button Click="Open_Click" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="打开" AutomationProperties.Name="打开">
+                    <SymbolIcon Symbol="OpenFile" />
+                </Button>
+                <Button Click="Save_Click" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="保存" AutomationProperties.Name="保存">
+                    <SymbolIcon Symbol="Save" />
+                </Button>
+                <Button Click="Find_Click" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="查找" AutomationProperties.Name="查找">
+                    <SymbolIcon Symbol="Find" />
+                </Button>
+            </StackPanel>
+
+            <!-- 中：格式与编辑（居中于窗口）；窗口过窄时横向滚动，不挤占左右两组 -->
+            <ScrollViewer Grid.Column="1" Margin="8,0"
+                          HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto"
+                          VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
+                          VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                        VerticalAlignment="Center" Spacing="2">
+                <Button Click="Format_Click" Tag="undo" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="撤销" AutomationProperties.Name="撤销">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                </Button>
+                <Button Click="Format_Click" Tag="redo" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="重做" AutomationProperties.Name="重做">
+                    <FontIcon Glyph="&#xE7A6;" FontSize="14" />
+                </Button>
+
+                <Border Width="1" Height="18" Margin="4,0" VerticalAlignment="Center"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <Button Click="Format_Click" Tag="bold" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="加粗" AutomationProperties.Name="加粗">
+                    <FontIcon Glyph="&#xE8DD;" FontSize="14" />
+                </Button>
+                <Button Click="Format_Click" Tag="italic" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="斜体" AutomationProperties.Name="斜体">
+                    <FontIcon Glyph="&#xE8DB;" FontSize="14" />
+                </Button>
+                <Button Click="Format_Click" Tag="link" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="超链接" AutomationProperties.Name="超链接">
+                    <FontIcon Glyph="&#xE71B;" FontSize="14" />
+                </Button>
+
+                <DropDownButton Content="代码" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center"
+                                ToolTipService.ToolTip="行内代码或代码块" AutomationProperties.Name="代码">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="行内代码" Tag="inlineCode" Click="Format_Click" />
+                            <MenuFlyoutItem Text="代码块" Tag="codeBlock" Click="Format_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <DropDownButton Content="公式" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center"
+                                ToolTipService.ToolTip="行内公式或公式块" AutomationProperties.Name="公式">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="行内公式" Tag="mathInline" Click="Format_Click" />
+                            <MenuFlyoutItem Text="公式块" Tag="mathBlock" Click="Format_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+
+                <Border Width="1" Height="18" Margin="4,0" VerticalAlignment="Center"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <DropDownButton Content="标题" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="段落与标题级别"
+                                AutomationProperties.Name="标题">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="正文" Tag="paragraph" Click="Format_Click" />
+                            <MenuFlyoutItem Text="一级标题" Tag="heading1" Click="Format_Click" />
+                            <MenuFlyoutItem Text="二级标题" Tag="heading2" Click="Format_Click" />
+                            <MenuFlyoutItem Text="三级标题" Tag="heading3" Click="Format_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <DropDownButton Content="列表" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="无序、有序或任务列表"
+                                AutomationProperties.Name="列表">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="无序列表" Tag="bulletList" Click="Format_Click" />
+                            <MenuFlyoutItem Text="有序列表" Tag="orderedList" Click="Format_Click" />
+                            <MenuFlyoutItem Text="任务列表" Tag="taskList" Click="Format_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <Button Click="Format_Click" Tag="blockquote" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="引用" AutomationProperties.Name="引用">
+                    <FontIcon Glyph="&#xE90A;" FontSize="14" />
+                </Button>
+
+                <Border Width="1" Height="18" Margin="4,0" VerticalAlignment="Center"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <Button Click="InsertTable_Click" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="插入表格" AutomationProperties.Name="插入表格">
+                    <FontIcon Glyph="&#xE80A;" FontSize="14" />
+                </Button>
+                <Button Click="InsertImage_Click" Padding="0" Width="34" Height="34" MinWidth="0"
+                        Background="Transparent" BorderThickness="0"
+                        ToolTipService.ToolTip="插入图片" AutomationProperties.Name="插入图片">
+                    <FontIcon Glyph="&#xE91B;" FontSize="14" />
+                </Button>
+                <DropDownButton Content="格式" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="其它格式"
+                                AutomationProperties.Name="其它格式">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="删除线" Tag="strikethrough" Click="Format_Click" />
+                            <MenuFlyoutItem Text="折叠块" Tag="insertDetails" Click="Format_Click" />
+                            <MenuFlyoutItem Text="分割线" Tag="hr" Click="Format_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+            </ScrollViewer>
+
+            <!-- 右：演示 / 视图 / 大纲 / 更多 -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" Spacing="2">
+                <Button Content="演示" Click="Presentation_Click" MinWidth="0" Padding="8,4"
+                        Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="全屏演示播放（F5）" AutomationProperties.Name="演示播放" />
+                <DropDownButton Content="视图" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="视图与缩放"
+                                AutomationProperties.Name="视图">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="演示播放" Click="Presentation_Click"
+                                            KeyboardAcceleratorTextOverride="F5" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem x:Name="SourceItem" Text="源码模式" Click="SourceMode_Click" />
+                            <ToggleMenuFlyoutItem x:Name="FullScreenItem" Text="全屏" Click="FullScreen_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="放大" Click="ZoomIn_Click" />
+                            <MenuFlyoutItem Text="缩小" Click="ZoomOut_Click" />
+                            <MenuFlyoutItem Text="重置缩放" Click="ZoomReset_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <ToggleButton x:Name="OutlineToggle" IsChecked="True" Width="34" Height="34" MinWidth="0" Padding="0"
+                              Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                              ToolTipService.ToolTip="显示或隐藏大纲" AutomationProperties.Name="显示或隐藏大纲"
+                              Click="OutlineToggle_Click">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </ToggleButton>
+                <DropDownButton Content="更多" MinWidth="0" Padding="8,4" Background="Transparent" BorderThickness="0"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="文件与导出"
+                                AutomationProperties.Name="更多">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="另存为" Click="SaveAs_Click" />
+                            <MenuFlyoutItem Text="复制纯文本" Click="CopyPlain_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="导出文本" Click="ExportText_Click" />
+                            <MenuFlyoutItem Text="导出 HTML" Click="ExportHtml_Click" />
+                            <MenuFlyoutItem Text="导出 PDF" Click="ExportPdf_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="用默认程序打开" Click="OpenExternal_Click" />
+                            <MenuFlyoutItem Text="开发者工具" Click="DevTools_Click" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+        </Grid>
+
+        <InfoBar x:Name="Notice" Grid.Row="2" Margin="12,0,12,6"
+                 IsOpen="False" IsClosable="True" Severity="Warning" />
+
+        <Grid x:Name="FindBar" Grid.Row="3" ColumnSpacing="8" Margin="12,0,12,6" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="FindBox" PlaceholderText="查找" KeyDown="FindBox_KeyDown" TextChanged="FindBox_TextChanged" />
+            <TextBox x:Name="ReplaceBox" Grid.Column="1" PlaceholderText="替换为" KeyDown="ReplaceBox_KeyDown" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                <Button Content="上一个" Click="FindPrev_Click" />
+                <Button Content="下一个" Click="FindNext_Click" />
+                <Button Content="替换" Click="Replace_Click" />
+                <Button Content="全部替换" Click="ReplaceAll_Click" />
+                <Button Content="关闭" Click="FindClose_Click" />
+            </StackPanel>
+            <TextBlock x:Name="FindStatusText" Grid.Column="3" FontSize="12" Opacity="0.65"
+                       VerticalAlignment="Center" MinWidth="56" TextAlignment="Right" Text="" />
+        </Grid>
+
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 大纲侧栏（2026-12-23）：点击条目跳到对应标题，当前所在标题自动高亮。 -->
+            <Border x:Name="OutlinePanel" Width="220"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="大纲" FontSize="13" Opacity="0.75" Margin="14,12,14,6" />
+                    <ListView x:Name="OutlineList" Grid.Row="1" SelectionMode="Single"
+                              IsItemClickEnabled="True" ItemClick="OutlineList_ItemClick"
+                              Padding="0,0,0,8" />
+                    <TextBlock x:Name="OutlineEmpty" Grid.Row="1" Text="暂无标题" FontSize="12"
+                               Opacity="0.5" Margin="14,4,14,0" Visibility="Collapsed" />
+                </Grid>
+            </Border>
+
+            <Grid x:Name="Host" Grid.Column="1" SizeChanged="Host_SizeChanged">
+                <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                    <ProgressRing x:Name="LoadingRing" IsActive="True" Width="28" Height="28" />
+                    <TextBlock Text="正在加载编辑器…" FontSize="12" Opacity="0.6" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="5" ColumnSpacing="12" Margin="12,4,12,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="FileStatusText" FontSize="11.5" Opacity="0.55"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Text="未命名" />
+
+            <TextBlock x:Name="StatusText" Grid.Column="1" FontSize="11.5" Opacity="0.5"
+                       VerticalAlignment="Center" Text="0 词 · 0 字符 · 100%" />
+        </Grid>
+
+        <!-- 导出 PDF 用的一次性渲染宿主，平时不占位、不参与命中测试。 -->
+        <Grid x:Name="PdfHost" Grid.Row="4" Width="0" Height="0" Opacity="0"
+              IsHitTestVisible="False"
+              HorizontalAlignment="Left" VerticalAlignment="Top" />
+    </Grid>
+</Window>

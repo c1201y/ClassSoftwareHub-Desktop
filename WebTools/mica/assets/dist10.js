@@ -1,0 +1,1 @@
+import{n as e}from"./dist5.js";export{e as html};

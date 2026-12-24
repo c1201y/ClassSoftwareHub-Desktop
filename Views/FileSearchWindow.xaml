@@ -121,5 +121,14 @@
             <Button x:Name="OpenButton" Grid.Column="4" Content="打开" MinWidth="0" Padding="16,5"
                     Style="{StaticResource AccentButtonStyle}" Click="Open_Click" IsEnabled="False" />
         </Grid>
+
+        <!-- 主题色边框（常驻）+ 唤出时的彩色流光层（代码里逐帧推渐变，结束后淡出露出主题色边框）。
+             圆角 13 = 窗口实际裁切圆角：SetRoundRegion 走 CreateRoundRectRgn，传的是椭圆宽高（直径），
+             FrameRadiusDip 26 实际折半，这里要跟窗口形状一致而不是照抄 26。 -->
+        <Border x:Name="AccentBorder" Grid.RowSpan="3" CornerRadius="13" BorderThickness="2"
+                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                IsHitTestVisible="False" />
+        <Border x:Name="FlowBorder" Grid.RowSpan="3" CornerRadius="13" BorderThickness="2"
+                Visibility="Collapsed" Opacity="0" IsHitTestVisible="False" />
     </Grid>
 </Window>

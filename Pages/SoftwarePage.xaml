@@ -134,9 +134,9 @@
                                         </Border.Background>
                                         <Grid>
                                             
-                                            <FontIcon Glyph="&#xE7B8;" FontSize="20" Opacity="0.35"
-                                                      Visibility="{x:Bind IconPlaceholder, Mode=OneWay}"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind PlaceholderText}" FontSize="19" Opacity="0.5"
+                                                       Visibility="{x:Bind IconPlaceholder, Mode=OneWay}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Top">
@@ -190,9 +190,9 @@
                                                         AlignmentX="Center" AlignmentY="Center" />
                                         </Border.Background>
                                         <Grid>
-                                            <FontIcon Glyph="&#xE7B8;" FontSize="16" Opacity="0.35"
-                                                      Visibility="{x:Bind IconPlaceholder, Mode=OneWay}"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind PlaceholderText}" FontSize="13" Opacity="0.5"
+                                                       Visibility="{x:Bind IconPlaceholder, Mode=OneWay}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Row="1" Text="{x:Bind Name}" FontSize="13.5" FontWeight="SemiBold"

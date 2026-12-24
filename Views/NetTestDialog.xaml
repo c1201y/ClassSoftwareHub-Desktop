@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.NetTestDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="链接测速"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!--
+      关于页「链接测速」弹窗（2026-12-22）。
+      结果行由代码按 NetDiagnostics.Targets 生成（SettingsCard），与关于页其余卡片同一套原生视觉。
+      抖音式「边测边跳」不采用：固定先铺占位行，检测完一条就地填一条，位置不抖动。
+    -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">780</x:Double>
+        <Style x:Key="DialogCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <Grid MinWidth="620" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="下载线路读取 256 KB 估算速度，在线功能只测响应延迟。"
+                   TextWrapping="Wrap"
+                   Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
+            <Button x:Name="StartButton" Content="开始检测"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Click="Start_Click" />
+            <ProgressRing x:Name="BusyRing" Width="18" Height="18" IsActive="False"
+                          VerticalAlignment="Center" />
+            <TextBlock x:Name="SummaryText" Text="尚未检测"
+                       VerticalAlignment="Center"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="ResultsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ResultsPanel" Spacing="4" />
+        </ScrollViewer>
+    </Grid>
+</ContentDialog>

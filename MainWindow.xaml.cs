@@ -617,6 +617,7 @@ public sealed partial class MainWindow : Window
         try { Views.LogDetailWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:618", __ex); }
         try { Views.LegalWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:619", __ex); }
         try { Views.ChangelogWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:620", __ex); }
+        try { Views.VersionSettingsWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:621", __ex); }
         try { Views.AnnounceStickyWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:621", __ex); }
         try { Views.SubjectToolsWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:622", __ex); }
         try { Views.HashCheckWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:623", __ex); }
@@ -624,8 +625,7 @@ public sealed partial class MainWindow : Window
         try { Views.QuickLookupWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:625", __ex); }
         try { Views.FileSearchWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:626", __ex); }
         try { Views.FreeViewWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:627", __ex); }
-        try { Views.Markdown.TypedownWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:628", __ex); }
-        try { Views.Markdown.MarkdownStudioWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:629", __ex); }
+        try { Views.Markdown.MicaEditorWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:629", __ex); }
         try { Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:630", __ex); }
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 

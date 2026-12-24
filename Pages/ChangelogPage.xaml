@@ -7,195 +7,134 @@
     xmlns:local="using:ClassSoftwareHub.Desktop.Pages">
 
     <!--
-      ⛔⛔ 版式要点（2026-10-17 改版，Nick 的七条意见）：
-      1. 顶部那张「巨无霸版本卡」删了 —— 版本号 + 通道 + 数据来源压成标题下方一行副标题。
-      2. 操作栏不再左右分家：筛选、刷新、在浏览器打开全收进左栏列表正上方，
-         它们控制的就是这个列表，主次关系一目了然。单选按钮换成下拉（不用 RadioButton 占版面）。
-      3. 左侧列表用**原生 ListView**（系统自带的选中高亮、悬停、键盘导航），
-         条目是「主标题（版本号）+ 副标题（日期 · 通道）」两行文本，不自绘选中底色。
-      4. 右侧正文按 Markdown 的标题**分组**，组标题 14.5 SemiBold、组间留白，
-         版本之间用分隔线而不是层层卡片 —— 像读文档，不是往灰盒子里塞记事本。
+      版式（2026-12-24 改版，参照 PowerToys「What's new」）：
+      整页就是一个标准 NavigationView：
+        · MenuItemsSource = 版本清单（MenuItems 选中/悬停/左侧强调条/键盘导航全用原生）
+        · PaneFooter = 取数上限说明（当前获取 N 个过往版本记录，更多记录请查看 GitHub Release）
+        · 内置 SettingsItem = 左下角「设置」（弹窗展示当前版本、版本范围、检查更新）
+        · PaneDisplayMode="Auto"：窗体过窄时导航栏按系统规则自动收起
+      右侧内容区一次只显示选中的那一个版本，每个版本各自一页，不再首尾相连。
     -->
-    <Grid Background="Transparent">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="24" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="24" />
-        </Grid.ColumnDefinitions>
+    <Page.Resources>
+        <DataTemplate x:Key="ReleaseItemTemplate" x:DataType="local:ReleaseRow">
+            <StackPanel Spacing="1">
+                <TextBlock Text="{x:Bind Tag}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind SubLine}" FontSize="12"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DataTemplate>
 
-        <Grid Grid.Column="1" MaxWidth="960" Margin="0,20,0,44" RowSpacing="18">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+        <!-- 右侧正文：单个版本的完整发布说明 -->
+        <DataTemplate x:Key="ReleaseBodyTemplate" x:DataType="local:ReleaseRow">
+            <StackPanel Spacing="0">
+                <TextBlock Text="{x:Bind Tag}" FontSize="28" FontWeight="SemiBold"
+                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
 
-            <!-- ===== 窗口标题栏已写「更新日志」，这里只留一行版本 / 来源说明 ===== -->
-            <TextBlock x:Name="HeaderMeta" FontSize="12" Opacity="0.62"
-                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+                    <TextBlock Text="{x:Bind SubLine}" FontSize="13" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="·" FontSize="13" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <HyperlinkButton Content="在 GitHub 上查看" Tag="{x:Bind WebUrl}"
+                                     Click="OpenRelease_Click" Padding="4,0" FontSize="13" />
+                </StackPanel>
 
-            <Grid Grid.Row="1" ColumnSpacing="24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="264" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                <Border Height="1" Margin="0,16,0,18"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                <!-- ===== 左栏：工具栏 + 版本列表 + 计数 ===== -->
-                <Border Style="{StaticResource CshCardStyle}" Padding="0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                <!-- 按 Markdown 标题分组：组标题 + 组内条目 -->
+                <ItemsControl ItemsSource="{x:Bind Blocks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:NoteBlock">
+                            <StackPanel Spacing="5" Margin="{x:Bind Margin}">
+                                <TextBlock Text="{x:Bind Title}" FontSize="16.5"
+                                           FontWeight="SemiBold"
+                                           Visibility="{x:Bind TitleVisibility}"
+                                           TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{x:Bind Lines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:NoteLine">
+                                            <Border Margin="0,0,0,3"
+                                                    Padding="{x:Bind QuotePadding}"
+                                                    BorderThickness="{x:Bind QuoteBorderThickness}"
+                                                    BorderBrush="{ThemeResource TextFillColorTertiaryBrush}">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
 
-                        <!-- 工具栏：筛选在左，两个图标操作靠右，全部属于「这个列表」 -->
-                        <Grid Margin="12,12,12,8" ColumnSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Marker}" FontSize="13"
+                                                               Opacity="0.45"
+                                                               Visibility="{x:Bind MarkerVisibility}"
+                                                               VerticalAlignment="Top" />
 
-                            <!-- ⚠️ 必须给 SelectedIndex：不给的话框里是空的，看着像坏了 -->
-                            <ComboBox x:Name="FilterBox" SelectedIndex="0" HorizontalAlignment="Stretch"
-                                      SelectionChanged="Filter_Changed"
-                                      ToolTipService.ToolTip="按发布通道筛选">
-                                <ComboBoxItem Content="全部版本" />
-                                <ComboBoxItem Content="仅正式版本" />
-                            </ComboBox>
-
-                            <Button Grid.Column="1" Click="Refresh_Click" Padding="8,6"
-                                    ToolTipService.ToolTip="重新读取发布说明">
-                                <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                            </Button>
-
-                            <Button Grid.Column="2" Click="OpenWeb_Click" Padding="8,6"
-                                    ToolTipService.ToolTip="在浏览器中查看全部发布">
-                                <FontIcon Glyph="&#xE8A7;" FontSize="13" />
-                            </Button>
-                        </Grid>
-
-                        <!-- 原生 ListView：选中/悬停/键盘导航全交给系统默认视觉，不自绘 -->
-                        <ListView x:Name="VersionList" Grid.Row="1"
-                                  SelectionMode="Single" Margin="0,0,0,4"
-                                  SelectionChanged="VersionList_SelectionChanged">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="local:ReleaseRow">
-                                    <StackPanel Spacing="1">
-                                        <TextBlock Text="{x:Bind Tag}" FontSize="14"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind SubLine}" FontSize="12"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-
-                        <TextBlock x:Name="StateText" Grid.Row="2" FontSize="12" Opacity="0.55"
-                                   Margin="14,6,14,12" TextWrapping="Wrap" />
-                    </Grid>
-                </Border>
-
-                <!-- ===== 右栏：文档式正文（不套大边框） ===== -->
-                <Grid Grid.Column="1">
-                    <ScrollViewer x:Name="ReleaseScroll" VerticalScrollBarVisibility="Auto"
-                                  Padding="2,0,10,0">
-                        <ItemsControl x:Name="ReleaseList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="local:ReleaseRow">
-                                    <StackPanel Spacing="0" Margin="0,0,0,26">
-                                        <!-- 版本头：版本号 + 通道徽标 + 右对齐日期 -->
-                                        <Grid ColumnSpacing="10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <TextBlock Text="{x:Bind Tag}" FontSize="20" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" />
-
-                                            <Border Grid.Column="1" CornerRadius="9" Padding="7,1"
-                                                    VerticalAlignment="Center"
-                                                    BorderThickness="1"
-                                                    BorderBrush="{x:Bind BadgeBrush}">
-                                                <TextBlock Text="{x:Bind ChannelText}" FontSize="11.5"
-                                                           Foreground="{x:Bind BadgeBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Text}"
+                                                               FontSize="14" LineHeight="22"
+                                                               TextWrapping="Wrap"
+                                                               IsTextSelectionEnabled="True"
+                                                               Opacity="{x:Bind Opacity}" />
+                                                </Grid>
                                             </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
 
-                                            <TextBlock Grid.Column="2" Text="{x:Bind DateText}" FontSize="12"
-                                                       Opacity="0.5" HorizontalAlignment="Right"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
+    <Grid>
+        <NavigationView x:Name="NavView"
+                        Background="Transparent"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="True"
+                        IsPaneOpen="True"
+                        PaneDisplayMode="Auto"
+                        OpenPaneLength="248"
+                        ExpandedModeThresholdWidth="760"
+                        CompactModeThresholdWidth="760"
+                        MenuItemTemplate="{StaticResource ReleaseItemTemplate}"
+                        Loaded="NavView_Loaded"
+                        SelectionChanged="NavView_SelectionChanged"
+                        ItemInvoked="NavView_ItemInvoked"
+                        DisplayModeChanged="NavView_DisplayModeChanged">
 
-                                        <Border Height="1" Margin="0,10,0,14"
-                                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <!-- 左栏底部：只用一行说明取数上限，不堆多余小字（位于内置「设置」项上方） -->
+            <NavigationView.PaneFooter>
+                <HyperlinkButton x:Name="FetchNote" Click="OpenWeb_Click"
+                                 Padding="10,6" Margin="4,0,4,4"
+                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock x:Name="FetchNoteText" FontSize="12" TextWrapping="Wrap" />
+                </HyperlinkButton>
+            </NavigationView.PaneFooter>
 
-                                        <!-- 按 Markdown 标题分组：组标题 + 组内条目 -->
-                                        <ItemsControl ItemsSource="{x:Bind Blocks}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="local:NoteBlock">
-                                                    <StackPanel Spacing="5" Margin="{x:Bind Margin}">
-                                                        <TextBlock Text="{x:Bind Title}" FontSize="16.5"
-                                                                   FontWeight="SemiBold"
-                                                                   Visibility="{x:Bind TitleVisibility}"
-                                                                   TextWrapping="Wrap" />
-                                                        <ItemsControl ItemsSource="{x:Bind Lines}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate x:DataType="local:NoteLine">
-                                                                    <!-- 引用行靠左侧 3px 竖线成块；其余行无边框、无内边距 -->
-                                                                    <Border Margin="0,0,0,3"
-                                                                            Padding="{x:Bind QuotePadding}"
-                                                                            BorderThickness="{x:Bind QuoteBorderThickness}"
-                                                                            BorderBrush="{ThemeResource TextFillColorTertiaryBrush}">
-                                                                        <Grid ColumnSpacing="8">
-                                                                            <Grid.ColumnDefinitions>
-                                                                                <ColumnDefinition Width="Auto" />
-                                                                                <ColumnDefinition Width="*" />
-                                                                            </Grid.ColumnDefinitions>
+            <!-- 右侧内容：一次只显示选中的那一个版本 -->
+            <Grid x:Name="ContentHost">
+                <ScrollViewer x:Name="ReleaseScroll" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="ReleaseList" Margin="32,20,32,36"
+                                  ItemTemplate="{StaticResource ReleaseBodyTemplate}" />
+                </ScrollViewer>
 
-                                                                            <TextBlock Text="{x:Bind Marker}" FontSize="13"
-                                                                                       Opacity="0.45"
-                                                                                       Visibility="{x:Bind MarkerVisibility}"
-                                                                                       VerticalAlignment="Top" />
+                <StackPanel x:Name="LoadingPanel" Spacing="12" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" Visibility="Collapsed">
+                    <ProgressRing x:Name="LoadingRing" IsActive="True" Width="34" Height="34"
+                                  HorizontalAlignment="Center" />
+                    <TextBlock Text="正在读取发布说明。" FontSize="12" Opacity="0.7"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
 
-                                                                            <TextBlock Grid.Column="1" Text="{x:Bind Text}"
-                                                                                       FontSize="14" LineHeight="22"
-                                                                                       TextWrapping="Wrap"
-                                                                                       IsTextSelectionEnabled="True"
-                                                                                       Opacity="{x:Bind Opacity}" />
-                                                                        </Grid>
-                                                                    </Border>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-
-                    <StackPanel x:Name="LoadingPanel" Spacing="12" HorizontalAlignment="Center"
-                                VerticalAlignment="Center" Visibility="Collapsed">
-                        <ProgressRing x:Name="LoadingRing" IsActive="True" Width="34" Height="34"
-                                      HorizontalAlignment="Center" />
-                        <TextBlock Text="正在从更新仓库读取发布说明。" FontSize="12" Opacity="0.7"
-                                   HorizontalAlignment="Center" />
-                    </StackPanel>
-
-                    <StackPanel x:Name="FallbackPanel" Spacing="10" Visibility="Collapsed"
-                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE81C;" FontSize="32" Opacity="0.45" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="FallbackText" MaxWidth="420" TextAlignment="Center"
-                                   TextWrapping="Wrap" FontSize="12" Opacity="0.7" />
-                    </StackPanel>
-                </Grid>
+                <StackPanel x:Name="FallbackPanel" Spacing="10" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE81C;" FontSize="32" Opacity="0.45" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="FallbackText" MaxWidth="420" TextAlignment="Center"
+                               TextWrapping="Wrap" FontSize="12" Opacity="0.7" />
+                </StackPanel>
             </Grid>
-        </Grid>
+        </NavigationView>
     </Grid>
 </Page>

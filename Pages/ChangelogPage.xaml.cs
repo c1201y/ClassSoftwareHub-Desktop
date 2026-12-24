@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.Updating;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace ClassSoftwareHub.Desktop.Pages;
@@ -53,11 +55,6 @@ public sealed class NoteLine
 
 /// <summary>
 /// 发布说明里的一个**分组**：Markdown 的标题连同它下面的条目。
-///
-/// <para>
-/// ⛔ 原来是一整条平铺的 <c>NoteLine</c> 列表，标题只比正文大一号 —— "前言/更新日志/其他内容"
-/// 全糊在一起（Nick 点名）。分组之后组标题独立成行、组间留白，层级才立得住。
-/// </para>
 /// </summary>
 public sealed class NoteBlock
 {
@@ -84,25 +81,19 @@ public sealed class ReleaseRow
     public ReleaseRow(UpdateRelease release)
     {
         Tag = release.Tag;
-        ChannelText = release.Prerelease ? "Insider" : "正式版";
         ChannelShort = release.Prerelease ? "预览" : "正式";
         DateShort = release.PublishedAt is null
             ? ""
             : release.PublishedAt.Value.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        DateText = release.PublishedAt is null
-            ? ""
-            : release.PublishedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        BadgeBrush = Lookup(release.Prerelease ? "SystemFillColorAttentionBrush" : "SystemFillColorSuccessBrush");
         IsPrerelease = release.Prerelease;
         Blocks = ChangelogPage.ParseBlocks(release.Notes);
+        WebUrl = $"https://github.com/{ShellConfig.UpdateRepoOwner}/{ShellConfig.UpdateRepoName}/releases/tag/{Uri.EscapeDataString(release.Tag)}";
 
-        // 副标题：日期 · 通道 —— 版本号单独占主标题，不再三样挤一行
+        // 副标题：日期 · 通道
         SubLine = DateShort.Length == 0 ? ChannelShort : $"{DateShort} · {ChannelShort}";
     }
 
     public string Tag { get; }
-
-    public string ChannelText { get; }
 
     /// <summary>左侧清单用的两字通道名（"预览" / "正式"）。</summary>
     public string ChannelShort { get; }
@@ -113,75 +104,54 @@ public sealed class ReleaseRow
     /// <summary>左侧清单的副标题："2026-10-17 · 预览"。</summary>
     public string SubLine { get; }
 
-    public string DateText { get; }
+    /// <summary>该版本在 GitHub 上的发布页。</summary>
+    public string WebUrl { get; }
 
-    public Brush? BadgeBrush { get; }
-
-    /// <summary>是不是预发布（「正式版本」筛选靠它）。</summary>
+    /// <summary>是不是预发布（「仅正式版」筛选靠它）。</summary>
     public bool IsPrerelease { get; }
 
     public IReadOnlyList<NoteBlock> Blocks { get; }
-
-    private static Brush? Lookup(string key)
-    {
-        try
-        {
-            if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b;
-            // 主题资源拿不到就退回次要文字色 —— 宁可没颜色，也不能让字看不见
-            return Application.Current.Resources.TryGetValue("TextFillColorSecondaryBrush", out var f) ? f as Brush : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
 }
 
 /// <summary>
-/// 更新日志页：显示每个版本改了什么。
+/// 更新日志页（独立窗口「更新日志」里的内容）。
 ///
-/// 内容来源 = 更新仓库的 Release 说明（跟「检查更新」同一份数据，不另维护一份文案，
-/// 否则两边迟早对不上）。仓库里没发过 Release、或者当前没网，就走兜底文案，
-/// 并明确指向「设置 → 关于」里的本机版本记录，不让用户以为是空白页。
+/// <para>
+/// 内容来源 = 更新仓库的 Release 说明（跟「检查更新」同一份数据，不另维护一份文案）。
+/// 左侧清单只负责选版本，右侧一次只显示选中的那一个版本；版本范围与检查更新收在
+/// 左下角「设置」弹窗里（2026-12-24 参照 PowerToys「What's new」改版）。
+/// </para>
 /// </summary>
 public sealed partial class ChangelogPage : Page
 {
+    private const int MaxReleases = 30;
+
     private readonly UpdateService _updater = UpdateService.CreateDefault();
     private bool _busy;
 
     /// <summary>仓库拉回来的**全部**发布（不过滤），筛选和左侧清单都在它上面做。</summary>
     private List<ReleaseRow> _all = new();
 
-    /// <summary>当前筛出来的那批，左侧清单与右侧正文绑的是同一份顺序。</summary>
+    /// <summary>当前筛出来的那批，左侧导航绑的是它。</summary>
     private List<ReleaseRow> _rows = new();
 
-    /// <summary>左侧当前选中的那条（右侧正文滚到它）。</summary>
+    /// <summary>左侧当前选中的那条（右侧只显示它）。</summary>
     private ReleaseRow? _selected;
 
-    /// <summary>程序化同步 VersionList.SelectedItem 时抑制 SelectionChanged（防循环 + 防多余滚动）。</summary>
+    /// <summary>程序化同步 NavigationView.SelectedItem 时抑制 SelectionChanged（防循环）。</summary>
     private bool _syncingSelection;
+
+    /// <summary>版本范围：false = 全部版本（默认），true = 仅正式版。</summary>
+    private bool _stableOnly;
 
     public ChangelogPage()
     {
         InitializeComponent();
-
-        // 两侧留白 / 标题行上的滚轮也转给滚动区（见 Core/WheelRelay.cs）：
-        // 指针压在哪一栏就滚哪一栏，压在别处一律给右侧的版本说明。
-        Core.WheelRelay.Attach(this, ReleaseScroll, VersionList);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-
-        var channel = UpdateChannels.ToDisplay(UpdateChannels.Parse(App.Settings.Current.UpdateChannel));
-        var repo = $"{ShellConfig.UpdateRepoOwner}/{ShellConfig.UpdateRepoName}";
-
-        // 原来这里是一张占掉 15% 屏高的大卡，只写版本号和两句说明 —— 压成一行副标题
-        HeaderMeta.Text = $"当前版本 {ShellConfig.VersionPrefix}{ShellConfig.DisplayVersion}　·　{channel}"
-                          + $"　·　发布说明读取自 {repo}"
-                          + (ShellConfig.IsInsider ? "。当前为内测构建，可能尚未发布至仓库。" : "。");
-
         _ = LoadAsync();
     }
 
@@ -193,11 +163,14 @@ public sealed partial class ChangelogPage : Page
         LoadingPanel.Visibility = Visibility.Visible;
         FallbackPanel.Visibility = Visibility.Collapsed;
         ReleaseList.ItemsSource = null;
-        VersionList.ItemsSource = null;
-        StateText.Text = "";
+        FetchNote.Visibility = Visibility.Collapsed;
         _selected = null;
         _syncingSelection = true;
-        try { VersionList.SelectedItem = null; }
+        try
+        {
+            NavView.SelectedItem = null;
+            NavView.MenuItemsSource = null;
+        }
         finally { _syncingSelection = false; }
 
         try
@@ -210,8 +183,8 @@ public sealed partial class ChangelogPage : Page
 
             // ⚠️ 故意用 Insider 通道去拉（它是"两种都收"的 permissive 那一档），
             //    这样「全部版本」在正式版通道的用户那儿也看得到完整历史 ——
-            //    筛选交给下拉，不再跟着用户的更新通道走（Nick 2026-09-26）。
-            var releases = await _updater.GetHistoryAsync(UpdateChannel.Insider, 30);
+            //    筛选交给弹窗里的版本范围，不再跟着用户的更新通道走。
+            var releases = await _updater.GetHistoryAsync(UpdateChannel.Insider, MaxReleases);
 
             if (releases.Count == 0)
             {
@@ -220,18 +193,11 @@ public sealed partial class ChangelogPage : Page
             }
 
             _all = releases.Select(r => new ReleaseRow(r)).ToList();
-
-            var hasCurrent = releases.Any(r =>
-                string.Equals(r.Version, ShellConfig.ShellVersion, StringComparison.OrdinalIgnoreCase));
-            _currentPublishedNote = hasCurrent
-                ? ""
-                : $" · 当前版本 {ShellConfig.VersionPrefix}{ShellConfig.DisplayVersion} 尚未发布至仓库";
-
-            ApplyFilter(scrollToTop: false);
+            ApplyFilter(scrollToTop: true);
         }
         catch (Exception ex)
         {
-            ShowFallback($"无法读取发布说明（{ex.GetType().Name}）。可能为无网络连接，或 GitHub 暂时不可访问：请单击「刷新」重试。");
+            ShowFallback($"无法读取发布说明（{ex.GetType().Name}）。可能为无网络连接，或 GitHub 暂时不可访问：请单击左下角「设置」里的「检查更新」重试。");
         }
         finally
         {
@@ -240,103 +206,129 @@ public sealed partial class ChangelogPage : Page
         }
     }
 
-    private string _currentPublishedNote = "";
-
-    /// <summary>按顶部下拉的「全部版本 / 仅正式版本」筛一遍，并把左侧版本清单一起刷新。</summary>
+    /// <summary>按版本范围筛一遍并同步左侧清单；右侧显示筛出来的第一条。</summary>
     private void ApplyFilter(bool scrollToTop)
     {
-        var stableOnly = FilterBox.SelectedIndex == 1;
-        _rows = stableOnly ? _all.Where(r => !r.IsPrerelease).ToList() : new List<ReleaseRow>(_all);
+        _rows = _stableOnly ? _all.Where(r => !r.IsPrerelease).ToList() : new List<ReleaseRow>(_all);
 
-        ReleaseList.ItemsSource = _rows;
-        VersionList.ItemsSource = _rows;
+        _syncingSelection = true;
+        try { NavView.MenuItemsSource = _rows; }
+        finally { _syncingSelection = false; }
 
         if (_rows.Count == 0)
         {
-            ShowFallback(stableOnly
-                ? "仓库中尚无正式版发布。切换至「全部版本」可查看内测（Insider）的发布记录。"
+            ReleaseList.ItemsSource = null;
+            FetchNote.Visibility = Visibility.Collapsed;
+            ShowFallback(_stableOnly
+                ? "当前范围内没有正式版发布。切换至「全部版本」可查看预览版本记录。"
                 : "更新仓库尚未发布任何版本。发布后，各版本的更新说明将显示在此处。");
             return;
         }
 
         FallbackPanel.Visibility = Visibility.Collapsed;
+        FetchNoteText.Text = $"当前获取 {_all.Count} 个过往版本记录，更多记录请查看 GitHub Release";
+        FetchNote.Visibility = Visibility.Visible;
 
-        var stableCount = _all.Count(r => !r.IsPrerelease);
-        StateText.Text = stableOnly
-            ? $"共 {_rows.Count} 条正式版{_currentPublishedNote}"
-            : $"共 {_rows.Count} 条 · {stableCount} 条正式版{_currentPublishedNote}";
-
-        SelectRow(_rows[0], scroll: false);
-
-        if (scrollToTop) ReleaseScroll.ChangeView(null, 0, null);
+        SelectRow(_rows[0], scroll: scrollToTop);
     }
 
-    /// <summary>选中某一条：同步原生列表高亮 + 右侧滚到它。</summary>
+    /// <summary>选中某一条：同步左侧高亮，右侧只显示这一条并回到顶部。</summary>
     private void SelectRow(ReleaseRow row, bool scroll)
     {
         _selected = row;
 
-        // 原生 ListView 的高亮由它自己管；这里只负责把选中项对齐（程序化选中时不重复触发滚动）
-        if (!ReferenceEquals(VersionList.SelectedItem, row))
-        {
-            _syncingSelection = true;
-            try { VersionList.SelectedItem = row; }
-            finally { _syncingSelection = false; }
-        }
-
-        if (scroll) ScrollToRow(row);
-    }
-
-    private void VersionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingSelection) return;
-        if (VersionList.SelectedItem is not ReleaseRow row) return;
-
-        SelectRow(row, scroll: true);
-    }
-
-    /// <summary>
-    /// 把右侧正文滚到某一版。ItemsControl 用 StackPanel（不虚拟化），卡片容器都在，
-    /// 所以直接量「这一版在滚动内容里的 Y」就是目标偏移量。
-    /// </summary>
-    private void ScrollToRow(ReleaseRow row)
-    {
-        var index = _rows.IndexOf(row);
-        if (index < 0) return;
-
+        _syncingSelection = true;
         try
         {
-            if (ReleaseList.ContainerFromIndex(index) is FrameworkElement el
-                && ReleaseScroll.Content is UIElement content)
-            {
-                var y = el.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                ReleaseScroll.ChangeView(null, Math.Max(0, y - 4), null);
-            }
+            if (!ReferenceEquals(NavView.SelectedItem, row)) NavView.SelectedItem = row;
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        // 每个版本单独一页：右侧一次只摆这一版，不把全部版本首尾相连
+        ReleaseList.ItemsSource = new[] { row };
+
+        if (scroll) ReleaseScroll.ChangeView(null, 0, null);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  标准 NavigationView：左栏版本清单 + 左下角内置「设置」
+    // ══════════════════════════════════════════════════════════════
+
+    private void NavView_Loaded(object sender, RoutedEventArgs e)
+    {
+        // 内置设置项的文案固定为中文「设置」
+        try
+        {
+            if (NavView.SettingsItem is NavigationViewItem settings) settings.Content = "设置";
         }
         catch (Exception ex)
         {
-            // 量不到位置就只是不滚，别把页面带崩
-            AppLog.Exception("changelog", ex, "滚动到指定版本");
+            AppLog.Warn("changelog", "设置导航项文案失败：" + ex.Message);
         }
     }
 
-    private void Filter_Changed(object sender, SelectionChangedEventArgs e)
+    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        // 数据还没回来时（XAML 初始选中项也会触发一次）什么都不做
-        if (_all.Count == 0) return;
-        ApplyFilter(scrollToTop: true);
+        if (_syncingSelection || args.IsSettingsSelected) return;
+        if (args.SelectedItem is ReleaseRow row) SelectRow(row, scroll: true);
+    }
+
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (!args.IsSettingsInvoked) return;
+
+        // 点内置「设置」后 NavigationView 会把选中项切到设置项：立刻把高亮还给当前版本
+        RestoreSelection();
+
+        // 版本与更新独立成窗；版本范围变更是即时回调（左侧清单跟着筛）
+        Views.VersionSettingsWindow.Show(_all, _stableOnly, OnRangeChangedFromWindow);
+    }
+
+    private void RestoreSelection()
+    {
+        _syncingSelection = true;
+        try
+        {
+            if (_selected is not null) NavView.SelectedItem = _selected;
+        }
+        finally { _syncingSelection = false; }
+    }
+
+    private void OnRangeChangedFromWindow(bool stableOnly)
+    {
+        if (stableOnly == _stableOnly) return;
+        _stableOnly = stableOnly;
+        if (_all.Count > 0) ApplyFilter(scrollToTop: true);
+    }
+
+    /// <summary>
+    /// 窗体过窄时 NavigationView 自己会把左栏收起成汉堡按钮（PaneDisplayMode=Auto）；
+    /// 此时内容区顶部让出 48 给悬浮的展开按钮，免得压在版本标题上。
+    /// </summary>
+    private void NavView_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+    {
+        ContentHost.Margin = sender.DisplayMode == NavigationViewDisplayMode.Expanded
+            ? new Thickness(0)
+            : new Thickness(0, 48, 0, 0);
     }
 
     private void ShowFallback(string message)
     {
-        FallbackText.Text = message + "\n本机历史版本记录位于「设置 → 关于」中。";
+        FallbackText.Text = message;
         FallbackPanel.Visibility = Visibility.Visible;
     }
 
-    private void Refresh_Click(object sender, RoutedEventArgs e) => _ = LoadAsync();
-
     private void OpenWeb_Click(object sender, RoutedEventArgs e)
         => App.MainWindow?.OpenExternal($"https://github.com/{ShellConfig.UpdateRepoOwner}/{ShellConfig.UpdateRepoName}/releases");
+
+    private void OpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string url } && url.Length > 0)
+            App.MainWindow?.OpenExternal(url);
+    }
 
     // ══════════════════════════════════════════════════════════════
     //  发布说明是 Markdown。这里只做**轻量**处理，不做完整渲染：

@@ -344,6 +344,23 @@ public sealed partial class AboutPage : Page
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
         => App.MainWindow?.Shell.NavigateToSettings("logs");
 
+    private async void OpenNetTest_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new Views.NetTestDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("about", "链接测速弹窗打开失败：" + ex.Message);
+        }
+    }
+
     
 
     

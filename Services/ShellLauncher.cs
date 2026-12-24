@@ -16,7 +16,7 @@ public static class ShellLauncher
             switch (kind)
             {
                 case "md":
-                    Views.Markdown.MarkdownStudioWindow.Show(null, path);
+                    Views.Markdown.MicaEditorWindow.Show(null, path);
                     break;
 
                 case "qr":

@@ -382,6 +382,13 @@ public sealed partial class DetailPage : Page
         RailEmpty.Visibility = picks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>反馈入口：跳到「报告问题」表单，只预填当前软件，其余由用户填写。</summary>
+    private void Feedback_Click(object sender, RoutedEventArgs e)
+    {
+        if (_app is null) return;
+        App.MainWindow?.Shell.NavigateToFeedbackForm(Feedback.KindReport, _app.Id);
+    }
+
     private void Recommend_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not SoftwareApp target) return;

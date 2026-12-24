@@ -65,9 +65,18 @@ public sealed partial class FileSearchWindow : Window
     /// <summary>撑高 / 缩回的时长。200ms 够看出动画，又不至于让人等。</summary>
     private const int LayoutAnimationMs = 200;
 
+    /// <summary>唤出时彩色流光的时长：光带横扫 1100ms，之后 450ms 淡出露出主题色边框。</summary>
+    private const int FlowSweepMs = 1100;
+    private const int FlowFadeMs = 450;
+
     private static FileSearchWindow? _instance;
 
     private readonly DispatcherQueueTimer _debounce;
+
+    /// <summary>边框流光用的渐变刷（StartPoint / EndPoint 逐帧移动，才不用每帧重建画刷）。</summary>
+    private readonly LinearGradientBrush? _flowBrush;
+    private bool _flowRunning;
+    private long _flowStartMs;
 
     private AppWindow? _appWindow;
     private IntPtr _hwnd;
@@ -116,6 +125,10 @@ public sealed partial class FileSearchWindow : Window
         InitializeComponent();
         Configure();
 
+        // 唤出时的彩色流光：渐变刷挂到 FlowBorder，逐帧只挪 StartPoint / EndPoint
+        _flowBrush = BuildFlowBrush();
+        FlowBorder.BorderBrush = _flowBrush;
+
         // ⚠️ 防抖计时器必须存字段：局部变量会被回收，之后再也不会 Tick
         _debounce = DispatcherQueue.CreateTimer();
         _debounce.Interval = TimeSpan.FromMilliseconds(180);
@@ -135,6 +148,7 @@ public sealed partial class FileSearchWindow : Window
         Closed += (_, _) =>
         {
             StopLayoutAnimation();
+            StopFlow();
             try { FileSearchService.Current.Changed -= OnIndexChanged; } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:138", __ex); }
             try { _queryCts?.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:139", __ex); }
             _debounce.Stop();
@@ -244,6 +258,7 @@ public sealed partial class FileSearchWindow : Window
 
             _appWindow?.Show();
             Activate();
+            PlayFlow();
 
             // 显示之后系统会重刷一次框架，圆角区域补设一遍
             if (_appWindow is not null) ApplyRoundRegion(_appWindow.ClientSize.Height);
@@ -294,8 +309,96 @@ public sealed partial class FileSearchWindow : Window
     private void Hide()
     {
         FinishLayoutAnimation();
+        StopFlow();
+        FlowBorder.Opacity = 0;
+        FlowBorder.Visibility = Visibility.Collapsed;
         try { _appWindow?.Hide(); }
         catch (Exception ex) { AppLog.Exception("file-search", ex, "收起文件快搜窗口"); }
+    }
+
+    // ── 边框流光 ─────────────────────────────────────────────────────────
+
+    /// <summary>四段彩色光带（青 / 粉 / 琥珀 / 紫），中间留透明间隔，滑动时像几道流光掠过边框。</summary>
+    private static LinearGradientBrush BuildFlowBrush()
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(-1, 0),
+            EndPoint = new Windows.Foundation.Point(0, 0),
+        };
+
+        void Stop(double offset, byte alpha, byte r, byte g, byte b) =>
+            brush.GradientStops.Add(new GradientStop
+            {
+                Offset = offset,
+                Color = Windows.UI.Color.FromArgb(alpha, r, g, b),
+            });
+
+        const byte Full = 255;
+        Stop(0.00, 0, 0x34, 0xE0, 0xFF);
+        Stop(0.08, Full, 0x34, 0xE0, 0xFF);
+        Stop(0.16, 0, 0x34, 0xE0, 0xFF);
+        Stop(0.28, 0, 0xFF, 0x6B, 0xD6);
+        Stop(0.36, Full, 0xFF, 0x6B, 0xD6);
+        Stop(0.44, 0, 0xFF, 0x6B, 0xD6);
+        Stop(0.56, 0, 0xFF, 0xCF, 0x5C);
+        Stop(0.64, Full, 0xFF, 0xCF, 0x5C);
+        Stop(0.72, 0, 0xFF, 0xCF, 0x5C);
+        Stop(0.84, 0, 0x8E, 0x7C, 0xFF);
+        Stop(0.92, Full, 0x8E, 0x7C, 0xFF);
+        Stop(1.00, 0, 0x8E, 0x7C, 0xFF);
+        return brush;
+    }
+
+    /// <summary>每次唤出都从左边扫一遍彩色流光，扫完淡出露出常驻的主题色边框。</summary>
+    private void PlayFlow()
+    {
+        if (_flowBrush is null) return;
+
+        _flowStartMs = Environment.TickCount64;
+        FlowBorder.Visibility = Visibility.Visible;
+        FlowBorder.Opacity = 1;
+        UpdateFlowBrush(0);
+
+        if (_flowRunning) return;
+        _flowRunning = true;
+        CompositionTarget.Rendering += OnFlowFrame;
+    }
+
+    private void StopFlow()
+    {
+        if (!_flowRunning) return;
+        _flowRunning = false;
+        try { CompositionTarget.Rendering -= OnFlowFrame; }
+        catch (Exception ex) { AppLog.Swallow("FileSearchWindow", "Views/FileSearchWindow.xaml.cs:StopFlow", ex); }
+    }
+
+    private void OnFlowFrame(object? sender, object e)
+    {
+        if (_flowBrush is null) { StopFlow(); return; }
+
+        var elapsed = Environment.TickCount64 - _flowStartMs;
+        if (elapsed >= FlowSweepMs + FlowFadeMs)
+        {
+            StopFlow();
+            FlowBorder.Opacity = 0;
+            FlowBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UpdateFlowBrush(Math.Clamp(elapsed / (double)FlowSweepMs, 0, 1));
+        if (elapsed > FlowSweepMs)
+            FlowBorder.Opacity = Math.Max(0, 1 - (elapsed - FlowSweepMs) / (double)FlowFadeMs);
+    }
+
+    private void UpdateFlowBrush(double progress)
+    {
+        if (_flowBrush is null) return;
+
+        // 渐变带从左侧外滑到右侧外，整条光带横掠窗口边框
+        var center = -0.5 + 2.0 * progress;
+        _flowBrush.StartPoint = new Windows.Foundation.Point(center - 0.5, 0);
+        _flowBrush.EndPoint = new Windows.Foundation.Point(center + 0.5, 0);
     }
 
     // ── 撑高 / 缩回 ──────────────────────────────────────────────────────

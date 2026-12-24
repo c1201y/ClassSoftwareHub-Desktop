@@ -348,6 +348,11 @@
 
                         <TextBlock x:Name="RailEmpty" Visibility="Collapsed" FontSize="12" Opacity="0.55"
                                    TextWrapping="Wrap" Text="暂无推荐应用。" />
+
+                        <!-- 软件反馈入口（2026-12-24）：跳到「报告问题」表单并预填当前软件，其余由用户填写 -->
+                        <Button x:Name="FeedbackButton" Margin="0,24,0,0" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" Padding="12,10"
+                                Content="反馈问题" Click="Feedback_Click" />
                     </StackPanel>
                 </Grid>
             </Grid>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services;
 
@@ -108,6 +109,10 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Icon { get; set; } = "";
+
+    /// <summary>规范镜像地址（自带内容哈希，通常是自有可达域名）。主图标地址取不到时用它兜底（2026-12-24）。</summary>
+    public string IconMirror { get; set; } = "";
+
     public string Category { get; set; } = "";
     public string Tagline { get; set; } = "";
     public string Description { get; set; } = "";
@@ -197,6 +202,27 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
     private Microsoft.UI.Xaml.Media.ImageSource? _icon;
     private bool _iconResolved;
     private bool _iconLoaded;
+    private bool _iconLocalFromCache;
+    private bool _localEvicted;
+
+    /// <summary>没有可用图标时占位用的首字符（首个字母、数字或汉字；取不到时用「?」）。</summary>
+    public string PlaceholderText
+    {
+        get
+        {
+            foreach (var ch in Name ?? "")
+            {
+                if (char.IsLetterOrDigit(ch)) return char.ToUpperInvariant(ch).ToString();
+            }
+            return "?";
+        }
+    }
+
+    /// <summary>远端源优先用镜像地址（自有可达域名），没有镜像再用原地址。</summary>
+    private string RemoteIconSourceUrl =>
+        !string.IsNullOrWhiteSpace(IconMirror) && IconMirror.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? IconMirror
+            : Icon;
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
@@ -222,6 +248,16 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
             {
                 if (string.IsNullOrWhiteSpace(Icon)) return null;
 
+                // data URI 图标：不走缓存，直接解码字节（数据里偶有直接内嵌 base64 的图标）。
+                if (Icon.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dataBmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                    _icon = dataBmp;
+                    MarkLoadedWhenOpen(dataBmp);
+                    _ = LoadDataUriAsync(Icon, dataBmp);
+                    return _icon;
+                }
+
                 if (Icon.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 {
                     AppIconCache.TryGet(Icon, out var localHit, out var stale);   // 本机有没有这张图（含陈旧的）
@@ -234,6 +270,7 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
                     if (localHit is { } c)
                     {
                         _icon = c;
+                        _iconLocalFromCache = true;
                         MarkLoadedWhenOpen(c);
 
                         // ⛔ 必须在这里就把占位收掉，不能只等 ImageOpened。
@@ -252,12 +289,12 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
                         return _icon;
                     }
 
-                    // ② 本机没有 → 网络优先：先给远程源，拿到就是最新的；下载失败就显示占位字形。
-                    //    后台同时落盘，下次打开直接走 ①。
-                    var remote = MakeRemoteSource(Icon);
+                    // ② 本机没有 → 网络优先：优先规范镜像地址（iconMirror，自有域名可达性好），没有镜像
+                    //    再用原地址；同时后台下载落盘（主地址连不上时落到镜像地址），下次打开直接走 ①。
+                    var remote = MakeRemoteSource(RemoteIconSourceUrl);
                     _icon = remote;
                     MarkLoadedWhenOpen(remote);
-                    _ = AppIconCache.EnsureCachedAsync(Icon);
+                    _ = AppIconCache.EnsureCachedAsync(Icon, IconMirror);
                     return _icon;
                 }
 
@@ -308,26 +345,79 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
     /// <summary>
     /// 给源挂上「加载成功/失败」事件，驱动占位字形（购物袋）的显隐。
     /// ⚠️ 依赖绑定写成 <c>Mode=OneWay</c>：x:Bind 默认是一次性的 OneTime，那样 Raise 传不到界面。
-    /// ⛔ 失败回调里只改占位字形，⛔ 不要在这里同步更换 <see cref="IconImage"/>（见属性里的 2026-12-24 说明）。
+    /// ⛔ 回调里只延后更新占位字形（见 <see cref="SetLoadedAsync"/>），⛔ 不要同步 Raised 或更换 <see cref="IconImage"/>。
     /// </summary>
     private void MarkLoadedWhenOpen(Microsoft.UI.Xaml.Media.ImageSource? src)
     {
         if (src is null) return;
         if (src is Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp)
         {
-            bmp.ImageOpened += (_, _) => { _iconLoaded = true; Raise(nameof(IconPlaceholder)); };
+            bmp.ImageOpened += (_, _) => SetLoadedAsync(true);
             bmp.ImageFailed += (_, _) =>
             {
-                _iconLoaded = false;
-                Raise(nameof(IconPlaceholder));
+                Core.AppLog.Debug("icon", "解码失败：" + Icon);
+                if (_iconLocalFromCache && !_localEvicted)
+                {
+                    // 本地缓存文件本身坏了（例如以前把网页/截断内容当图标缓存了下来）：删掉，下次重下。
+                    _localEvicted = true;
+                    AppIconCache.EvictLocal(Icon);
+                }
+                SetLoadedAsync(false);
             };
         }
         else if (src is Microsoft.UI.Xaml.Media.Imaging.SvgImageSource svg)
         {
             // ⚠️ SvgImageSource 只有 Opened，没有 Failed 事件；解不出来就一直等着，
             // 占位字形自然留在那儿（正好是想的效果）。
-            svg.Opened += (_, _) => { _iconLoaded = true; Raise(nameof(IconPlaceholder)); };
+            svg.Opened += (_, _) => SetLoadedAsync(true);
         }
+    }
+
+    /// <summary>data URI 图标（<c>data:image/...;base64,...</c>）解码为位图；失败时保持占位首字。</summary>
+    private static async Task LoadDataUriAsync(string dataUri, Microsoft.UI.Xaml.Media.Imaging.BitmapImage bmp)
+    {
+        try
+        {
+            var idx = dataUri.IndexOf(";base64,", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return;
+            var bytes = Convert.FromBase64String(dataUri[(idx + 8)..]);
+            using var ms = new System.IO.MemoryStream(bytes);
+            using var ras = ms.AsRandomAccessStream();
+            await bmp.SetSourceAsync(ras);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Debug("icon", "data URI 图标加载失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 把「已加载」状态改到下一轮 UI 再通知界面（2026-12-24）。
+    /// ⛔ 不要在 ImageOpened / ImageFailed 回调里同步 <c>Raise(IconPlaceholder)</c>：
+    ///    XAML 正在处理图像源事件，同步改绑定会触发列表项可见性重排 / 容器复用，
+    ///    在 Microsoft.UI.Xaml.dll 里打崩（0xc000027b／8000ffff，偏移 0x3a9dbd，进入软件下载页必现）。
+    /// </summary>
+    private void SetLoadedAsync(bool loaded)
+    {
+        var q = App.MainWindow?.DispatcherQueue;
+        if (q is null)
+        {
+            if (_iconLoaded == loaded) return;
+            _iconLoaded = loaded;
+            Raise(nameof(IconPlaceholder));
+            return;
+        }
+
+        q.TryEnqueue(() =>
+        {
+            try
+            {
+                if (_iconLoaded == loaded) return;
+                _iconLoaded = loaded;
+                Raise(nameof(IconPlaceholder));
+            }
+            catch { /* 绑定目标可能已经释放 */ }
+        });
     }
 
     /// <summary>
@@ -339,7 +429,7 @@ public sealed class SoftwareApp : System.ComponentModel.INotifyPropertyChanged
     {
         try
         {
-            var updated = await AppIconCache.EnsureCachedAsync(icon);
+            var updated = await AppIconCache.EnsureCachedAsync(icon, IconMirror);
             if (!updated) return;
 
             void Apply()

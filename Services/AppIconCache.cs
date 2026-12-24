@@ -439,8 +439,10 @@ public static class AppIconCache
     /// <summary>
     /// 后台把图标下载到本地缓存（幂等：新鲜、正在下、或刚失败处于冷却期都直接返回）。
     /// 返回是否在新纪元内成功落盘；旧纪元结果会被丢弃并返回 false。
+    /// <paramref name="fallbackUrl"/> 为主地址不可用时兜底的规范镜像地址（<c>iconMirror</c>），
+    /// 成功时仍按主地址的缓存键落盘（2026-12-24）。
     /// </summary>
-    public static async Task<bool> EnsureCachedAsync(string url, CancellationToken ct = default)
+    public static async Task<bool> EnsureCachedAsync(string url, string? fallbackUrl = null, CancellationToken ct = default)
     {
         if (!IsHttp(url)) return false;
 
@@ -455,7 +457,7 @@ public static class AppIconCache
             return await running.Value.ConfigureAwait(false);
 
         var lazy = new Lazy<Task<bool>>(
-            () => FetchAndCommitAsync(url, epoch, ct),
+            () => FetchAndCommitAsync(url, epoch, fallbackUrl, ct),
             LazyThreadSafetyMode.ExecutionAndPublication);
         var actual = _inflight.GetOrAdd(key, lazy);
         try
@@ -470,7 +472,7 @@ public static class AppIconCache
         }
     }
 
-    private static async Task<bool> FetchAndCommitAsync(string url, EpochState epoch, CancellationToken ct)
+    private static async Task<bool> FetchAndCommitAsync(string url, EpochState epoch, string? fallbackUrl, CancellationToken ct)
     {
         var target = PathOf(url);
         var key = new InflightKey(url, epoch.Gen);
@@ -478,7 +480,17 @@ public static class AppIconCache
         try
         {
             var bytes = await DownloadAsync(url, ct).ConfigureAwait(false);
-            if (bytes is null || bytes.Length == 0)
+
+            // 主地址取不到（或拿回来的是网页/错误页而不是图片）→ 试规范镜像地址（iconMirror）。
+            if (!LooksLikeImage(bytes)
+                && !string.IsNullOrWhiteSpace(fallbackUrl)
+                && !string.Equals(fallbackUrl, url, StringComparison.OrdinalIgnoreCase))
+            {
+                var alt = await DownloadAsync(fallbackUrl!, ct).ConfigureAwait(false);
+                if (LooksLikeImage(alt)) bytes = alt;
+            }
+
+            if (!LooksLikeImage(bytes))
             {
                 _failedAt[key] = DateTime.UtcNow;
                 Core.AppLog.Warn("cache", $"图标取不到（各条线路均失败）→ 暂用本机旧图：{Host(url)}");
@@ -599,6 +611,57 @@ public static class AppIconCache
             return null;
         }
         return await FetchAsync(url, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 粗查下载内容是否像可显示的图片（PNG/JPEG/GIF/WebP/BMP/ICO/TIFF/AVIF/SVG）。
+    /// 用来挡掉把网页（HTML 错误页、网站首页）当成图标缓存（2026-12-24）。
+    /// </summary>
+    private static bool LooksLikeImage(byte[]? b)
+    {
+        if (b is null || b.Length < 8) return false;
+        if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;    // PNG
+        if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return true;                     // JPEG
+        if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return true;         // GIF
+        if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+            && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return true;    // WebP
+        if (b[0] == 'B' && b[1] == 'M') return true;                                       // BMP
+        if (b[0] == 0 && b[1] == 0 && (b[2] == 1 || b[2] == 2) && b[3] == 0) return true;  // ICO / CUR
+        if (b[0] == 'I' && b[1] == 'I' && b[2] == 42 && b[3] == 0) return true;            // TIFF LE
+        if (b[0] == 'M' && b[1] == 'M' && b[2] == 0 && b[3] == 42) return true;            // TIFF BE
+        if (b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') return true;         // AVIF / HEIF
+
+        // SVG 是文本：跳过 BOM / 空白，允许 <svg 或 <?xml …<svg 开头
+        var i = 0;
+        if (b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) i = 3;
+        while (i < b.Length && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n')) i++;
+        if (i < b.Length && b[i] == '<')
+        {
+            var head = System.Text.Encoding.UTF8.GetString(b, i, Math.Min(512, b.Length - i)).ToLowerInvariant();
+            if (head.StartsWith("<svg") || (head.StartsWith("<?xml") && head.Contains("<svg"))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>丢弃某个 URL 的本地缓存（本地文件损坏 / 解码失败时用），下次访问会重新下载。</summary>
+    public static void EvictLocal(string url)
+    {
+        if (!IsHttp(url)) return;
+        try
+        {
+            _memo.RemoveWhere(k => string.Equals(k.Url, url, StringComparison.OrdinalIgnoreCase));
+            var p = PathOf(url);
+            if (File.Exists(p)) File.Delete(p);
+            foreach (var k in _failedAt.Keys)
+            {
+                if (string.Equals(k.Url, url, StringComparison.OrdinalIgnoreCase))
+                    _failedAt.TryRemove(k, out _);
+            }
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Swallow("cache", "AppIconCache.EvictLocal", ex);
+        }
     }
 
     /// <summary>单条线路的下载尝试。失败返回 null（由调用方继续换线 / 兜底），不单独记日志。</summary>

@@ -43,6 +43,9 @@ public sealed partial class FeedbackFormPage : Page
     /// <summary>导航参数带来的类型；空串 = 没带（<c>--page=feedback-form</c> 直达）。</summary>
     private string _pendingKind = "";
 
+    /// <summary>从软件详情页「反馈问题」带过来的预填请求（类型 + 涉及软件）。</summary>
+    private Feedback.FormRequest? _pendingRequest;
+
     /// <summary>
     /// 本页「这次要填的类型」，用来在草稿被清空后还能把页头（图标 + 类型名 + 子类型框）撑住。
     /// 提交成功后草稿会被丢弃，<see cref="Feedback.Draft.Kind"/> 变成空串 —— 没有这个兜底，
@@ -82,7 +85,13 @@ public sealed partial class FeedbackFormPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _pendingKind = e.Parameter as string ?? "";
+        _pendingRequest = e.Parameter as Feedback.FormRequest;
+        _pendingKind = e.Parameter switch
+        {
+            Feedback.FormRequest request => request.Kind,
+            string kind => kind,
+            _ => "",
+        };
     }
 
     /// <summary>离开本页（含导航栏返回、切去别的导航项）时把表单内容收回草稿并落盘。</summary>
@@ -107,8 +116,19 @@ public sealed partial class FeedbackFormPage : Page
         _iconReport = LoadIcon("report.png", "feedback-report.png");
         _iconSuggestion = LoadIcon("suggest.png", "feedback-suggest.png");
 
-        // 本次点的是哪张卡（导航参数）优先；直达时退回草稿里记着的类型
-        if (_pendingKind.Length > 0) Draft.Kind = _pendingKind;
+        // 从软件详情页「反馈问题」进来：只预填涉及软件（类型为报告问题），其余留白由用户填写；
+        // 旧草稿作废，免得把上一份的内容带进来。
+        if (_pendingRequest is { } request && request.AppId.Length > 0)
+        {
+            FeedbackDraftStore.Discard();
+            Draft.Kind = request.Kind.Length > 0 ? request.Kind : Feedback.KindReport;
+            Draft.AppId = request.AppId;
+            Draft.SubKind = request.SubKind;
+        }
+        else if (_pendingKind.Length > 0)
+        {
+            Draft.Kind = _pendingKind;
+        }
         if (Draft.Kind.Length == 0)
         {
             var saved = FeedbackDraftStore.Load();

@@ -136,7 +136,7 @@ public sealed partial class MainWindow
 
             // 2026-11-29：侧边栏里最常用的几件搬到托盘，讲台上不必先开主界面。
             case "tool-markdown":
-                Views.Markdown.MarkdownStudioWindow.Show();
+                Views.Markdown.MicaEditorWindow.Show();
                 break;
             case "file-search":
                 Views.FileSearchWindow.Show();

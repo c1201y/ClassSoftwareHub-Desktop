@@ -675,10 +675,13 @@ public sealed partial class ShellPage : UserControl
     
     
     
-    public void NavigateToFeedbackForm(string kind)
+    public void NavigateToFeedbackForm(string kind, string appId = "")
     {
         SelectTag("feedback");
-        NavigateFrame(typeof(FeedbackFormPage), kind);
+        // 带软件（从软件详情页的「反馈问题」来）就传请求对象，让表单预填涉及软件；
+        // 普通的「选类型 → 表单」仍传类型字符串，行为不变。
+        object parameter = appId.Length > 0 ? new Feedback.FormRequest(kind, appId) : kind;
+        NavigateFrame(typeof(FeedbackFormPage), parameter);
     }
 
     
@@ -709,7 +712,7 @@ public sealed partial class ShellPage : UserControl
         
         var toolDef = ToolCatalog.All.FirstOrDefault(t => t.Id == tag);
 
-        // 工具即窗口（2026-12-05）：Markdown 工作台是独立窗口，点导航只开窗口，不切内容区。
+        // 工具即窗口：Markdown 编辑器是独立窗口，点导航只开窗口，不切内容区。
         // 不切页面就得把选中竖条退回原处，否则导航停在「Markdown 工具」而右边还是上一页。
         if (toolDef?.WindowType is { } windowType)
         {

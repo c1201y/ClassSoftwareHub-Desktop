@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 空 data favicon：避免 WebView2 自动请求 /favicon.ico 报 ERR_FILE_NOT_FOUND -->
+  <link rel="icon" href="data:," />
+  <title>Mica Editor</title>
+  <script type="module" crossorigin src="/assets/editor.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/editor2.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist2.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist4.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist6.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist8.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist5.js">
+  <link rel="modulepreload" crossorigin href="/assets/dist3.js">
+  <link rel="modulepreload" crossorigin href="/assets/codeLanguages.js">
+  <link rel="modulepreload" crossorigin href="/assets/sourceAppearance.js">
+  <link rel="modulepreload" crossorigin href="/assets/createEditor.js">
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill.js">
+  <link rel="stylesheet" crossorigin href="/assets/editor.css">
+</head>
+<body>
+  <div id="editor"></div>
+</body>
+</html>

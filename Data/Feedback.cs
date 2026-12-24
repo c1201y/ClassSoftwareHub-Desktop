@@ -78,6 +78,11 @@ public static class Feedback
         public string Tag { get; init; } = "";
     }
 
+    /// <summary>
+    /// 从软件详情页等处跳进表单页的请求：类型 + 预填的涉及软件（标题 / 描述 / 联系方式留空，由用户自己填）。
+    /// </summary>
+    public sealed record FormRequest(string Kind, string AppId = "", string SubKind = "");
+
     public static readonly IReadOnlyList<KindDef> Kinds = new List<KindDef>
     {
         new()

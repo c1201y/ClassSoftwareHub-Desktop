@@ -264,9 +264,9 @@ public static class ToolCatalog
         {
             Id = "markdown", Name = "Markdown 工具",
             Group = ToolGroup.Utility,
-            Desc = "独立窗口写作，编辑与预览分档切换；支持表格、公式、代码高亮与导出。",
+            Desc = "独立窗口写作，所见即所得编辑，可切换 Markdown 源码；支持表格、公式、图片与导出。",
             Glyph = "\uE70F",
-            WindowType = typeof(ClassSoftwareHub.Desktop.Views.Markdown.MarkdownStudioWindow)
+            WindowType = typeof(ClassSoftwareHub.Desktop.Views.Markdown.MicaEditorWindow)
         },
         // 2026-11-21 Nick 要求取消：单词默写整块移除（页面文件同时删除）。
     };
