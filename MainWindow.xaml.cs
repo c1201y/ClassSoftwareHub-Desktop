@@ -626,6 +626,8 @@ public sealed partial class MainWindow : Window
         try { Views.FileSearchWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:626", __ex); }
         try { Views.FreeViewWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:627", __ex); }
         try { Views.Markdown.MicaEditorWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:629", __ex); }
+        try { Views.UsbArrivalFlyoutWindow.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:630", __ex); }
+        try { Views.UsbPortReminder.CloseForExit(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:630", __ex); }
         try { Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("MainWindow", "MainWindow.xaml.cs:630", __ex); }
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 

@@ -155,6 +155,9 @@ public static class SidebarModules
         new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Markdown.MicaEditorWindow), Note = "独立窗口打开 Markdown 编辑器，所见即所得编辑，可切换源码模式并导出 HTML 与 PDF" },
         new() { Id = "tool-qrcode", Name = "二维码分享", ShortName = "二维码", LongName = "二维码分享", Glyph = "\uE72D", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Share.QrShareWindow), Note = "独立窗口把链接或文件生成二维码，手机扫码即可打开或下载" },
 
+        // 2026-12-25：U 盘工具（打开主窗口里的设置页；插入时的浮窗展示设备信息、最近文档与安全弹出）。
+        new() { Id = "usb-tool", Name = "U盘工具", ShortName = "U盘", LongName = "U盘工具", Glyph = "\uE88E", Kind = SidebarModuleKinds.Page, Page = typeof(ClassSoftwareHub.Desktop.Pages.UsbToolPage), Note = "打开 U盘工具设置：配置插入浮窗与最近文档" },
+
         // 2026-11-20 暂时隐藏：方程求解与化学方程式配平不在侧边栏提供入口，页面与 ToolCatalog 定义保留。
         
         

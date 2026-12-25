@@ -39,7 +39,9 @@ public sealed class FlyoutChrome
     /// <summary>这个窗口的 AppWindow（移动、尺寸都走它）。</summary>
     public AppWindow AppWindow { get; }
 
-    public FlyoutChrome(Window window, FrameworkElement root, Border panel, string title)
+    /// <param name="alwaysOnTop">是否置顶。贴边侧边栏 / 音量浮窗保持 true；
+    /// U 盘常驻浮窗传 false（长期留在桌面，不该一直压着别的窗口）。</param>
+    public FlyoutChrome(Window window, FrameworkElement root, Border panel, string title, bool alwaysOnTop = true)
     {
         _window = window;
         _root = root;
@@ -57,7 +59,7 @@ public sealed class FlyoutChrome
             p.IsResizable = false;
             p.IsMaximizable = false;
             p.IsMinimizable = false;
-            p.IsAlwaysOnTop = true;
+            p.IsAlwaysOnTop = alwaysOnTop;
         }
 
         var ex = GetWindowLongPtr(Hwnd, GwlExStyle).ToInt64();
@@ -121,12 +123,20 @@ public sealed class FlyoutChrome
     }
 
     /// <summary>
-    /// 一次把「起点位置 + 最终尺寸」设下去，再显形抢前台。
+    /// 一次把「起点位置 + 最终尺寸」设下去，再显形。
     /// ⚠️ 位置和尺寸必须**一次** MoveAndResize：分开写的话中间那一帧会被系统画出来，就是"闪一下再滑"的来源。
+    /// <paramref name="activate"/> 为 false 时用 <c>SW_SHOWNOACTIVATE</c> 显示，不抢前台
+    /// （U 盘插入浮窗用：老师正在放课件 / 操作别的窗口，弹出来只该看得到、不该把焦点抢走；点它才会激活）。
     /// </summary>
-    public void Present(PointInt32 start, int width, int height)
+    public void Present(PointInt32 start, int width, int height, bool activate = true)
     {
         AppWindow.MoveAndResize(new RectInt32(start.X, start.Y, width, height));
+        if (!activate)
+        {
+            ShowWindow(Hwnd, SW_SHOWNOACTIVATE);
+            return;
+        }
+
         ShowWindow(Hwnd, SW_SHOW);
         SetForegroundWindow(Hwnd);
         _window.Activate();
@@ -146,6 +156,7 @@ public sealed class FlyoutChrome
     private const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x00000080;
     private const int SW_SHOW = 5;
+    private const int SW_SHOWNOACTIVATE = 4;
     private const int SW_HIDE = 0;
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

@@ -1187,6 +1187,15 @@ public partial class App : Application
                 ?.TryEnqueue(() => Views.SnipOverlayWindow.Begin(900, snipTestScroll));
         }
 
+        // U 盘浮窗（2026-12-25）：没有 U 盘时什么都不显示；启动时若已插着 U 盘，只显示贴边气泡（不强行展开）。
+        // 首次配置 / 右键菜单单独开窗时不凑热闹。
+        if (!_oobePending && !fromShellMenu && !snipTest)
+        {
+            try { Views.UsbArrivalFlyoutWindow.Initialize(); }
+            catch (Exception ex) { Core.AppLog.Exception("startup", ex, "初始化 U 盘浮窗"); }
+        }
+
+
         
         
         

@@ -43,6 +43,12 @@ public sealed class TrayIcon : IDisposable
     private const uint WM_NULL = 0x0000;
     private const uint WM_LBUTTONUP = 0x0202;
     private const uint WM_RBUTTONUP = 0x0205;
+    private const uint WM_DEVICECHANGE = 0x0219;
+
+    private const uint DBT_DEVICEARRIVAL = 0x8000;
+    private const uint DBT_DEVICEREMOVECOMPLETE = 0x8004;
+    private const uint DBT_DEVTYP_VOLUME = 0x0002;
+    private const uint DEVICE_NOTIFY_WINDOW_HANDLE = 0x00000000;
 
     private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     private const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_INFO = 0x10;
@@ -63,6 +69,12 @@ public sealed class TrayIcon : IDisposable
 
     /// <summary>用户点了气泡通知（系统通知）本体。</summary>
     public event Action? BalloonClicked;
+
+    /// <summary>
+    /// 卷到达 / 移除（U 盘、移动硬盘等）。参数：是否到达、盘符字母（如 <c>["E"]</c>）。
+    /// 回调发生在消息窗口的线程（建窗口时的 UI 线程）。
+    /// </summary>
+    public event Action<bool, string[]>? VolumeChanged;
 
     /// <summary>
     /// 右键菜单的呈现方式。参数 = 菜单项、选中某项后的回调；返回 true 表示已经弹出来了。
@@ -117,6 +129,16 @@ public sealed class TrayIcon : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DEV_BROADCAST_VOLUME
+    {
+        public uint dbcv_size;
+        public uint dbcv_devicetype;
+        public uint dbcv_reserved;
+        public uint dbcv_unitmask;
+        public ushort dbcv_flags;
+    }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern ushort RegisterClassEx(ref WNDCLASSEX lpwcx);
@@ -178,6 +200,12 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     private static extern bool KillTimer(IntPtr hWnd, UIntPtr nIDEvent);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "RegisterDeviceNotificationW")]
+    private static extern IntPtr RegisterDeviceNotification(IntPtr hRecipient, ref DEV_BROADCAST_VOLUME notificationFilter, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterDeviceNotification(IntPtr handle);
+
     // 托盘自动重试：开机自启时 explorer 可能还没就绪，第一次 NIM_ADD 会失败。
     // 原实现失败后整场会话都不会再挂图标，用户就只剩任务管理器一个入口（2026-11-27 加）。
     private const uint RetryTimerId = 1;
@@ -195,6 +223,7 @@ public sealed class TrayIcon : IDisposable
     private string _tip = "ClassSoftwareHub";
     private bool _added;
     private bool _disposed;
+    private IntPtr _deviceNotify = IntPtr.Zero;
 
     public bool IsReady => _added;
 
@@ -240,6 +269,8 @@ public sealed class TrayIcon : IDisposable
                 return false;
             }
 
+            RegisterVolumeNotification();
+
             var ok = AddIcon();
             if (!ok) BeginRetry();
             return ok;
@@ -248,6 +279,31 @@ public sealed class TrayIcon : IDisposable
         {
             Log("Setup 异常: " + ex);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// 在托盘消息窗口上登记卷到达 / 移除通知（U 盘插拔提示用）。
+    /// 失败不影响托盘本身，只记日志。
+    /// </summary>
+    private void RegisterVolumeNotification()
+    {
+        try
+        {
+            if (_hwnd == IntPtr.Zero || _deviceNotify != IntPtr.Zero) return;
+
+            var filter = new DEV_BROADCAST_VOLUME
+            {
+                dbcv_size = (uint)Marshal.SizeOf<DEV_BROADCAST_VOLUME>(),
+                dbcv_devicetype = DBT_DEVTYP_VOLUME,
+            };
+            _deviceNotify = RegisterDeviceNotification(_hwnd, ref filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+            if (_deviceNotify == IntPtr.Zero)
+                Log($"登记卷插拔通知失败: {Marshal.GetLastWin32Error()}");
+        }
+        catch (Exception ex)
+        {
+            Log("登记卷插拔通知异常: " + ex.Message);
         }
     }
 
@@ -396,6 +452,27 @@ public sealed class TrayIcon : IDisposable
                     return IntPtr.Zero;
                 }
             }
+            else if (msg == WM_DEVICECHANGE)
+            {
+                var evt = (uint)wParam.ToInt64();
+                if ((evt == DBT_DEVICEARRIVAL || evt == DBT_DEVICEREMOVECOMPLETE) && lParam != IntPtr.Zero)
+                {
+                    var volume = Marshal.PtrToStructure<DEV_BROADCAST_VOLUME>(lParam);
+                    if (volume.dbcv_devicetype == DBT_DEVTYP_VOLUME)
+                    {
+                        var letters = new List<string>();
+                        for (var i = 0; i < 26; i++)
+                        {
+                            if ((volume.dbcv_unitmask & (1u << i)) != 0)
+                                letters.Add(((char)('A' + i)).ToString());
+                        }
+
+                        if (letters.Count > 0)
+                            VolumeChanged?.Invoke(evt == DBT_DEVICEARRIVAL, letters.ToArray());
+                    }
+                }
+                return IntPtr.Zero;
+            }
             else if (msg == WM_DESTROY)
             {
                 _added = false;
@@ -537,6 +614,11 @@ public sealed class TrayIcon : IDisposable
                 };
                 Shell_NotifyIcon(NIM_DELETE, ref data);
                 _added = false;
+            }
+            if (_deviceNotify != IntPtr.Zero)
+            {
+                UnregisterDeviceNotification(_deviceNotify);
+                _deviceNotify = IntPtr.Zero;
             }
             if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
             UnregisterClass(_className, GetModuleHandle(null));

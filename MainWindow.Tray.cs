@@ -65,6 +65,7 @@ public sealed partial class MainWindow
             _tray.MenuItems.Add(new TrayMenuItem { Text = "截屏贴图", Command = "screenshot", Glyph = "\uE722" });
             _tray.MenuItems.Add(new TrayMenuItem { Text = "自由视角", Command = "free-view", Glyph = "\uE890" });
             _tray.MenuItems.Add(new TrayMenuItem { Text = "放大镜", Command = "mag", Glyph = "\uE8A3" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "U盘工具", Command = "usb-tool", Glyph = "\uE88E" });
             _tray.MenuItems.Add(new TrayMenuItem { Separator = true });
 
             _tray.MenuItems.Add(new TrayMenuItem { Text = "检查更新", Command = "update", Glyph = "\uE895" });
@@ -74,6 +75,9 @@ public sealed partial class MainWindow
 
             if (!_tray.Setup(ShellConfig.WindowTitle))
                 Core.AppLog.Warn("tray", "托盘图标没挂上（挂不上时关闭窗口仍然直接退出）");
+
+            // U 盘插拔监听挂在主托盘的消息窗口上（托盘图标本身没挂上时也能收到，只要窗口建出来了）
+            Services.Usb.UsbInsertWatcher.Attach(_tray);
 
             
             _trayTools = new TrayIcon(ToolIconPath());
@@ -149,6 +153,9 @@ public sealed partial class MainWindow
                 break;
             case "mag":
                 Services.TeachingActions.Run("mag");
+                break;
+            case "usb-tool":
+                OpenToolPage(typeof(Pages.UsbToolPage), null);
                 break;
 
             case "update":

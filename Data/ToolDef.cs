@@ -268,6 +268,14 @@ public static class ToolCatalog
             Glyph = "\uE70F",
             WindowType = typeof(ClassSoftwareHub.Desktop.Views.Markdown.MicaEditorWindow)
         },
+        // 2026-12-25：U 盘工具（仅设置；插入时的浮窗展示设备信息、最近文档与安全弹出）。
+        new ToolDef
+        {
+            Id = "usb-tool", Name = "U盘工具",
+            Group = ToolGroup.System,
+            Desc = "设置插入 U 盘时显示的贴边气泡浮窗，以及是否列出最近修改的文档。",
+            Glyph = "\uE88E", Page = typeof(ClassSoftwareHub.Desktop.Pages.UsbToolPage)
+        },
         // 2026-11-21 Nick 要求取消：单词默写整块移除（页面文件同时删除）。
     };
 }

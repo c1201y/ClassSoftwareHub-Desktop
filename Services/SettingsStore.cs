@@ -227,6 +227,36 @@ public sealed class AppSettings
     /// <summary>资源管理器右键菜单（2026-11-21 加，默认开）。</summary>
     public bool ShellMenuEnabled { get; set; } = true;
 
+    /// <summary>插入 U 盘时在屏幕右下角显示浮窗（2026-12-25 加，默认开）。</summary>
+    public bool UsbFlyoutEnabled { get; set; } = true;
+
+    /// <summary>U 盘浮窗里列出最近 30 天内修改的文档（2026-12-25 加，默认开）。</summary>
+    public bool UsbRecentFilesEnabled { get; set; } = true;
+
+    /// <summary>
+    /// U 盘贴边气泡停靠位置（2026-12-25 加）：<c>right:0.78</c> 形式，
+    /// 边为 left/right/top/bottom，数值是沿边方向 0~1 的比例；空 = 默认右下。
+    /// </summary>
+    public string UsbBubbleDock { get; set; } = "";
+
+    /// <summary>
+    /// U 盘贴边气泡大小（2026-12-25 加）：<c>small</c>（默认）/ <c>medium</c> / <c>large</c>，
+    /// 分别对应 40 / 52 / 64 dip。
+    /// </summary>
+    public string UsbBubbleSize { get; set; } = "small";
+
+    /// <summary>
+    /// U 盘物理接口在屏幕边沿的位置（2026-12-26 加）：<c>bottom:0.84</c> 形式，
+    /// 边为 left/right/top/bottom，数值是沿边 0~1 的比例。默认屏幕下边靠右。
+    /// </summary>
+    public string UsbPortPosition { get; set; } = "bottom:0.84";
+
+    /// <summary>
+    /// 端口防撞提醒（2026-12-26 加，默认开）：插入 U 盘时从接口位置发出流光并弹出防撞提醒卡片。
+    /// 与「显示浮窗」互相独立，各自有开关。
+    /// </summary>
+    public bool UsbPortReminderEnabled { get; set; } = true;
+
     /// <summary>
     /// 让 Win11 用 Windows 10 那套经典右键菜单（2026-11-29 加，默认关）。
     /// 为什么要这个开关：Win11 的新菜单只认 IExplorerCommand + 包标识 + 签名证书，
@@ -1440,6 +1470,30 @@ public sealed class SettingsStore
             }
 
             Current.SidebarModulesRevision = 19;
+            changed = true;
+        }
+
+        // 2026-12-25：U 盘工具进侧边栏（主窗口页面型模块），排在二维码分享后面。
+        if (Current.SidebarModulesRevision < 20)
+        {
+            try
+            {
+                var list = (Current.SidebarModuleIds ?? Array.Empty<string>()).ToList();
+                if (!list.Contains("usb-tool"))
+                {
+                    var at = list.IndexOf("tool-qrcode");
+                    if (at >= 0) list.Insert(at + 1, "usb-tool");
+                    else list.Add("usb-tool");
+
+                    Current.SidebarModuleIds = list.ToArray();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"补侧边栏 U 盘工具模块失败: {ex.Message}");
+            }
+
+            Current.SidebarModulesRevision = 20;
             changed = true;
         }
 

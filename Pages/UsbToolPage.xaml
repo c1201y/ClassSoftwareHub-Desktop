@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ClassSoftwareHub.Desktop.Pages.UsbToolPage"
+    NavigationCacheMode="Disabled"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+
+    <!--
+      U盘工具（2026-12-25 二改）：本页只放设置，不再展示设备列表与最近文档。
+      真正的入口是插入 U 盘时右下角弹出的浮窗（Views/UsbArrivalFlyoutWindow）。
+      版式照母版：ScrollViewer > Grid Margin 24,36,24,44 > 三列 24/*/24 > StackPanel MaxWidth 960。
+    -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="24,36,24,44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="1" MaxWidth="960" Spacing="4">
+
+                <StackPanel Spacing="6" Margin="0,0,0,20">
+                    <TextBlock Text="U盘工具" FontSize="28" FontWeight="Bold" />
+                    <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap"
+                               Text="插入 U 盘时在屏幕边缘显示气泡与操作卡片。" />
+                </StackPanel>
+
+                <TextBlock Text="插入浮窗" Style="{StaticResource BodyStrongTextBlockStyle}"
+                           Margin="0,0,0,8" />
+
+                <StackPanel Spacing="4">
+                    <controls:SettingsCard Header="显示浮窗"
+                                           Description="插入时在屏幕边缘显示气泡与卡片。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE88E;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="FlyoutSwitch" OnContent="开" OffContent="关"
+                                      MinWidth="0" Toggled="FlyoutSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="查看最近文档">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE8A5;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <controls:SettingsCard.Description>
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="在浮窗中列出最近 30 天内修改的文档、图片与音视频。" />
+                        </controls:SettingsCard.Description>
+                        <ToggleSwitch x:Name="RecentSwitch" OnContent="开" OffContent="关"
+                                      MinWidth="0" Toggled="RecentSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard x:Name="BubbleSizeCard" Header="气泡大小"
+                                           Description="贴边气泡按钮的显示尺寸。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE740;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="BubbleSizeBox" MinWidth="120"
+                                  SelectionChanged="BubbleSizeBox_SelectionChanged">
+                            <ComboBoxItem Content="小" Tag="small" />
+                            <ComboBoxItem Content="标准" Tag="medium" />
+                            <ComboBoxItem Content="大" Tag="large" />
+                        </ComboBox>
+                    </controls:SettingsCard>
+                </StackPanel>
+
+                <TextBlock Text="端口防撞提醒" Style="{StaticResource BodyStrongTextBlockStyle}"
+                           Margin="0,24,0,8" />
+
+                <StackPanel Spacing="4">
+                    <controls:SettingsCard Header="端口防撞提醒"
+                                           Description="插入 U 盘时从接口位置发出流光并弹出提醒卡片。">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7BA;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="PortReminderSwitch" OnContent="开" OffContent="关"
+                                      MinWidth="0" Toggled="PortReminderSwitch_Toggled" />
+                    </controls:SettingsCard>
+
+                    <Border x:Name="PortPickerCard" Style="{StaticResource CshCardStyle}">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="USB 接口位置" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Text="在下方屏幕轮廓的边框上点击或拖动，选择 U 盘接口所在的位置。插入 U 盘时，流光与提醒将从该位置弹出。" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="PortPositionText" Grid.Column="1"
+                                           FontSize="12.5" VerticalAlignment="Top"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+
+                            <Border x:Name="PortPickerRoot" Padding="16" Background="Transparent"
+                                    HorizontalAlignment="Center"
+                                    AutomationProperties.Name="USB 接口位置选择器"
+                                    PointerPressed="PortPicker_PointerPressed"
+                                    PointerMoved="PortPicker_PointerMoved"
+                                    PointerReleased="PortPicker_PointerReleased"
+                                    PointerCaptureLost="PortPicker_PointerCaptureLost">
+                                <Grid x:Name="PortPickerFrame">
+                                    <Border x:Name="ScreenOutline"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1.5" CornerRadius="4" />
+                                    <Border x:Name="WallpaperLayer" CornerRadius="4"
+                                            Visibility="Collapsed" IsHitTestVisible="False">
+                                        <Grid>
+                                            <Image x:Name="WallpaperImage" Stretch="UniformToFill" />
+                                            <Border Background="#26000000" />
+                                        </Grid>
+                                    </Border>
+                                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1.5" CornerRadius="4"
+                                            Background="Transparent" IsHitTestVisible="False" />
+                                    <Canvas x:Name="PortPickerCanvas" IsHitTestVisible="False">
+                                        <Grid x:Name="PortMarker" Width="24" Height="24">
+                                            <Ellipse Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.22" />
+                                            <Ellipse Width="10" Height="10"
+                                                     Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                                            <Ellipse Width="10" Height="10"
+                                                     Stroke="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                     StrokeThickness="1.5" />
+                                        </Grid>
+                                    </Canvas>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>
