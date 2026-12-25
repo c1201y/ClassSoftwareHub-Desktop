@@ -278,7 +278,7 @@ public static class GithubImport
             cts.CancelAfter(RequestTimeoutMs);
             try
             {
-                using var response = await Http.GetAsync(prefix + path, cts.Token);
+                using var response = await Http.GetAsync(LocalProxyRoute.Apply(prefix + path), cts.Token);
                 var status = (int)response.StatusCode;
 
                 if (status == 404)

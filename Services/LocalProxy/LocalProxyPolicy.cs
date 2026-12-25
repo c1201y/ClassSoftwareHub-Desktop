@@ -7,9 +7,7 @@ namespace ClassSoftwareHub.Desktop.Services.LocalProxy;
 /// <summary>本地反代的白名单口径（v1.3 开发清单 06–07，2026-12-21）。</summary>
 public static class LocalProxyPolicy
 {
-    /// <summary>随每个请求带的进程内令牌头（随机生成，重启即换）。</summary>
-    public const string TokenHeader = "X-CSH-Proxy-Token";
-
+    /// <summary>路径里的固定段：/{token}/fetch。</summary>
     public const string FetchSegment = "fetch";
 
     /// <summary>只有 GitHub 一系的主机才允许作为原始目标。</summary>
@@ -38,14 +36,14 @@ public static class LocalProxyPolicy
     {
         if (string.IsNullOrWhiteSpace(url)) return false;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return false;
+        if (uri.Scheme != Uri.UriSchemeHttps) return false;
         return GithubHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>重定向目标必须重新过这一道：只要不是白名单里的主机就拒。</summary>
     public static bool IsAllowedHop(Uri uri)
     {
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return false;
+        if (uri.Scheme != Uri.UriSchemeHttps) return false;
         if (uri.IsLoopback) return false;
         return HopHosts.Contains(uri.Host);
     }

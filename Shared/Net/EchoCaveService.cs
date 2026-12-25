@@ -254,7 +254,7 @@ public static class EchoCaveService
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 budget.CancelAfter(PerEntryTimeout);
 
-                var text = await Http.GetStringAsync(url, budget.Token).ConfigureAwait(false);
+                var text = await Http.GetStringAsync(LocalProxyRoute.Apply(url), budget.Token).ConfigureAwait(false);
                 if (text.Trim().Length == 0) continue;
 
                 var paths = ParseListing(text, index);
@@ -445,7 +445,7 @@ public static class EchoCaveService
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 budget.CancelAfter(PerEntryTimeout);
 
-                var text = await Http.GetStringAsync(url, budget.Token).ConfigureAwait(false);
+                var text = await Http.GetStringAsync(LocalProxyRoute.Apply(url), budget.Token).ConfigureAwait(false);
                 if (text.Trim().Length == 0) continue;
                 Remember(index, RawBaseFile);
                 return (true, text);

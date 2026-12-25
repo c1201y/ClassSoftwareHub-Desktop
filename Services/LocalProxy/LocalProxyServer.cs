@@ -99,23 +99,35 @@ public sealed class LocalProxyServer
 
     private async Task LoopAsync(TcpListener listener, CancellationToken stop)
     {
-        while (!stop.IsCancellationRequested)
+        try
         {
-            TcpClient client;
-            try
+            while (!stop.IsCancellationRequested)
             {
-                client = await listener.AcceptTcpClientAsync(stop).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) { break; }
-            catch (ObjectDisposedException) { break; }
-            catch (SocketException) { break; }
-            catch (Exception ex)
-            {
-                AppLog.Warn("local-proxy", "监听循环中断：" + ex.Message);
-                break;
-            }
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(stop).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
+                catch (SocketException) { break; }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("local-proxy", "监听循环中断：" + ex.Message);
+                    break;
+                }
 
-            _ = Task.Run(() => HandleClientAsync(client, stop));
+                _ = Task.Run(() => HandleClientAsync(client, stop));
+            }
+        }
+        finally
+        {
+            // 不是 Stop() 取消的（监听意外中断）⇒ 置 IsRunning=false，BuildUrl 随即回落直连
+            if (!stop.IsCancellationRequested)
+            {
+                IsRunning = false;
+                AppLog.Warn("local-proxy", "监听循环已退出，本地反代回落直连");
+            }
         }
     }
 
@@ -202,8 +214,7 @@ public sealed class LocalProxyServer
             var route = LocalProxyPolicy.HostOf(candidate.Url);
             if (!_breaker.TryEnter(route))
             {
-                metrics.BreakerTrip(resourceClass, route);
-                continue;
+                continue;   // 熔断打开：跳过这条线路（熔断计数只记实际触发，不把跳过也记成熔断）
             }
 
             metrics.Request(resourceClass, route);
@@ -376,6 +387,9 @@ public sealed class LocalProxyServer
             AppendHeader(head, response, "Content-Encoding");
             AppendHeader(head, response, "Cache-Control");
             AppendHeader(head, response, "Content-Range");
+            AppendHeader(head, response, "X-RateLimit-Limit");
+            AppendHeader(head, response, "X-RateLimit-Remaining");
+            AppendHeader(head, response, "X-RateLimit-Reset");
 
             head.Append("Connection: close\r\n\r\n");
             await output.WriteAsync(Encoding.ASCII.GetBytes(head.ToString()), stop).ConfigureAwait(false);
@@ -385,15 +399,16 @@ public sealed class LocalProxyServer
                 await using var body = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
                 var buffer = new byte[BufferSize];
                 using var readCts = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                var complete = false;
 
                 while (true)
                 {
                     readCts.CancelAfter(ReadTimeoutMs);
                     int read;
                     try { read = await body.ReadAsync(buffer, readCts.Token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { break; }
+                    catch (OperationCanceledException) { break; }   // 读流超时/取消：按截断处理，不补终止块
 
-                    if (read <= 0) break;
+                    if (read <= 0) { complete = true; break; }
                     written += read;
 
                     if (chunked)
@@ -409,7 +424,8 @@ public sealed class LocalProxyServer
                     }
                 }
 
-                if (chunked) await output.WriteAsync(Encoding.ASCII.GetBytes("0\r\n\r\n"), stop).ConfigureAwait(false);
+                // 只有读到正常 EOF 才写 chunked 终止块；超时/断流截断时直接断连，让客户端按网络错误重试或换线
+                if (chunked && complete) await output.WriteAsync(Encoding.ASCII.GetBytes("0\r\n\r\n"), stop).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -519,9 +535,12 @@ public sealed class LocalProxyServer
             Copy(request, "If-Range");
             Copy(request, "Accept");
 
-            // GitHub 接口的令牌只给 api.github.com；跟随重定向到别的主机就不带
+            // GitHub 接口的令牌与 API 版本头只给 api.github.com；跟随重定向到别的主机就不带
             if (string.Equals(request.RequestUri?.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+            {
                 Copy(request, "Authorization");
+                Copy(request, "X-GitHub-Api-Version");
+            }
         }
 
         private void Copy(HttpRequestMessage request, string name)

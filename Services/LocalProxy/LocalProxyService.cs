@@ -17,7 +17,8 @@ public static class LocalProxyService
     /// <summary>把原始 GitHub 地址包成本地反代入口；没开/没跑/不在白名单返回 null（调用方回落直连）。</summary>
     public static string? BuildUrl(string origin)
     {
-        var server = _server;
+        LocalProxyServer? server;
+        lock (Gate) server = _server;
         if (server is null || !server.IsRunning || server.Token.Length == 0) return null;
         if (!LocalProxyPolicy.IsAllowedTarget(origin)) return null;
         return $"{server.Address}{server.Token}/{LocalProxyPolicy.FetchSegment}?url={Uri.EscapeDataString(origin)}";
@@ -60,8 +61,39 @@ public static class LocalProxyService
             try { _server.Stop(); } catch { }
             _server = null;
             LocalProxyRoute.Wrap = null;
-            LocalProxyMetrics.Current.Reset();
+            SaveAndResetMetrics();
             AppLog.Info("local-proxy", "本地反代已停止");
         }
+    }
+
+    /// <summary>进程退出时调一次：指标快照落盘（清单 11）再停服务释放端口（清单 06）。</summary>
+    public static void Shutdown()
+    {
+        lock (Gate)
+        {
+            if (_server is null) return;
+            try { _server.Stop(); } catch { }
+            _server = null;
+            LocalProxyRoute.Wrap = null;
+            SaveAndResetMetrics();
+            AppLog.Info("local-proxy", "本地反代已停止（退出）");
+        }
+    }
+
+    /// <summary>停服务前把计数落盘到本机数据目录并记一份文本导出，再清空内存计数（清单 11）。</summary>
+    private static void SaveAndResetMetrics()
+    {
+        try
+        {
+            var metrics = LocalProxyMetrics.Current;
+            var path = metrics.SaveSnapshot();
+            AppLog.Info("local-proxy", "指标快照：" + (path ?? "写盘失败"));
+            AppLog.Info("local-proxy", metrics.Export().TrimEnd());
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("local-proxy", "指标导出失败：" + ex.Message);
+        }
+        LocalProxyMetrics.Current.Reset();
     }
 }
