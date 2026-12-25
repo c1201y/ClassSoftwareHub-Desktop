@@ -71,14 +71,16 @@ public static class AgeEncryption
         return output;
     }
 
-    /// <summary>ChaCha20-Poly1305 加密（nonce 12 字节全 0，无 AAD），返回 密文||tag。</summary>
+    /// <summary>
+    /// ChaCha20-Poly1305 加密（nonce 12 字节全 0，无 AAD），返回 密文||tag。
+    /// ⛔ 走托管实现 <see cref="ChaCha20Poly1305Managed"/>：.NET 自带的在 Win10 上抛 PlatformNotSupportedException（2026-12-25）。
+    /// </summary>
     private static byte[] ChaChaEncrypt(byte[] key, byte[] plaintext)
     {
-        using var cipher = new ChaCha20Poly1305(key);
         byte[] nonce = new byte[12];
         byte[] ciphertext = new byte[plaintext.Length];
         byte[] tag = new byte[16];
-        cipher.Encrypt(nonce, plaintext, ciphertext, tag);
+        ChaCha20Poly1305Managed.Encrypt(key, nonce, plaintext, ReadOnlySpan<byte>.Empty, ciphertext, tag);
         var result = new byte[ciphertext.Length + tag.Length];
         ciphertext.CopyTo(result, 0);
         tag.CopyTo(result, ciphertext.Length);
@@ -98,10 +100,9 @@ public static class AgeEncryption
             bool isLast = offset + n >= plaintext.Length;
             nonce[11] = isLast ? (byte)1 : (byte)0;
 
-            using var cipher = new ChaCha20Poly1305(key);
             byte[] ciphertext = new byte[n];
             byte[] tag = new byte[16];
-            cipher.Encrypt(nonce, plaintext.AsSpan(offset, n), ciphertext, tag);
+            ChaCha20Poly1305Managed.Encrypt(key, nonce, plaintext.AsSpan(offset, n), ReadOnlySpan<byte>.Empty, ciphertext, tag);
             output.Write(ciphertext);
             output.Write(tag);
             offset += n;
