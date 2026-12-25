@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.IslandWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      灵动岛（v1.3 开发清单 17–19）：一枚小胶囊，单击在完全不透明 / 35% 之间切换，
+      按住 1.25 秒展开工具栏（OverlayToolbar，和侧栏同一份数据）。
+      窗口无边框、亚克力底；大小随展开/收起变，位置按锚点算（IslandAnchors）。
+    -->
+    <Grid x:Name="Root" Background="Transparent" IsTabStop="True" KeyDown="Root_KeyDown"
+          AutomationProperties.Name="灵动岛">
+        <StackPanel x:Name="Layout" VerticalAlignment="Top" Spacing="6">
+            <Border x:Name="Capsule" Height="34" CornerRadius="17"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                    PointerPressed="Capsule_PointerPressed"
+                    PointerMoved="Capsule_PointerMoved"
+                    PointerReleased="Capsule_PointerReleased"
+                    PointerCaptureLost="Capsule_PointerCaptureLost"
+                    RightTapped="Capsule_RightTapped"
+                    ToolTipService.ToolTip="单击变淡 / 恢复；按住 1.25 秒展开工具栏；右键选位置">
+                <Grid ColumnSpacing="6" Padding="12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7F4;" FontSize="12" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="常用工具" FontSize="12" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Border>
+
+            <Border x:Name="Panel" Visibility="Collapsed" CornerRadius="14" Padding="10,8,10,10"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel x:Name="ToolbarHost" Spacing="6" />
+            </Border>
+        </StackPanel>
+    </Grid>
+</Window>

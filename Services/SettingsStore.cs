@@ -181,6 +181,16 @@ public sealed class AppSettings
     
     public bool SidebarPinned { get; set; }
 
+    /// <summary>灵动岛锚点（v1.3 开发清单 17）：top-center / left-center / right-center / top-left / top-right。</summary>
+    public string IslandAnchor { get; set; } = "top-center";
+
+    /// <summary>灵动岛单击后的淡化状态（true = 约 35% 不透明度）。</summary>
+    public bool IslandDimmed { get; set; }
+
+    /// <summary>悬浮按钮位置（物理像素；-99999 = 还没放过，按主屏右下角给默认）。</summary>
+    public int FloatingButtonX { get; set; } = -99999;
+    public int FloatingButtonY { get; set; } = -99999;
+
     
     
     

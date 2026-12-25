@@ -104,7 +104,7 @@ public static class LegalTextSource
                 {
                     using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     budget.CancelAfter(TimeSpan.FromSeconds(6));
-                    json = await Http.GetStringAsync(url, budget.Token).ConfigureAwait(false);
+                    json = await Http.GetStringAsync(LocalProxyRoute.Apply(url), budget.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

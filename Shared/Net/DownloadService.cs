@@ -278,6 +278,9 @@ public static class DownloadService
             _ => await GithubRoute.ResolveAsync(url, ct).ConfigureAwait(false),
         };
 
+        // 本地反代开着：反代入口排最前（它自己排线路链），它不行再按上面这些候选直连
+        if (directUrls is null) candidates = LocalProxyRoute.Prepend(url, candidates);
+
         Exception? lastError = null;
         for (var i = 0; i < candidates.Count; i++)
         {

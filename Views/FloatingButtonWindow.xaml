@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClassSoftwareHub.Desktop.Views.FloatingButtonWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      悬浮按钮（v1.3 开发清单 20–21）：一颗圆按钮，按住可拖到桌面任意位置（不吸边、不自动隐藏），
+      单击展开 / 收起工具栏（OverlayToolbar，和侧栏同一份数据）。展开时按钮本身还在，再点一下收起。
+    -->
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid x:Name="Host" ColumnSpacing="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="Panel" Grid.Column="0" Visibility="Collapsed" VerticalAlignment="Top"
+                    Width="300" CornerRadius="14" Padding="10,8,10,10"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel x:Name="ToolbarHost" Spacing="6" />
+            </Border>
+
+            <Border x:Name="Button" Grid.Column="1" Width="48" Height="48" CornerRadius="24"
+                    VerticalAlignment="Top"
+                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                    PointerPressed="Button_PointerPressed"
+                    PointerMoved="Button_PointerMoved"
+                    PointerReleased="Button_PointerReleased"
+                    PointerCaptureLost="Button_PointerCaptureLost"
+                    ToolTipService.ToolTip="单击展开常用工具；按住拖到任意位置"
+                    AutomationProperties.Name="悬浮按钮：常用工具">
+                <FontIcon Glyph="&#xE7F4;" FontSize="18"
+                          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
