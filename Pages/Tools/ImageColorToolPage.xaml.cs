@@ -23,6 +23,9 @@ namespace ClassSoftwareHub.Desktop.Pages.Tools;
 
 
 
+/// <summary>配色结果表格的一行：颜色 / HEX / HSL。</summary>
+public sealed record ColorRow(string Label, string Hex, string Hsl, Brush Brush);
+
 public sealed partial class ImageColorToolPage : Page
 {
     
@@ -47,14 +50,10 @@ public sealed partial class ImageColorToolPage : Page
         ("Dark3",  "暗色 3", -36),
     };
 
-    private readonly List<(string Hex, FontIcon Check)> _checks = new();
     private bool _busy;
 
     
     private readonly bool _embedded;
-
-    
-    private double _swatchHeight = 60;
 
     public ImageColorToolPage() : this(false) { }
 
@@ -98,18 +97,14 @@ public sealed partial class ImageColorToolPage : Page
         try
         {
             HeaderPanel.Visibility = Visibility.Collapsed;
-            BodyGrid.Margin = new Thickness(16, 10, 16, 16);
+            CompactGrid.Margin = new Thickness(16, 10, 16, 16);
+            CompactGrid.ColumnDefinitions[0].Width = new GridLength(0);
+            CompactGrid.ColumnDefinitions[2].Width = new GridLength(0);
 
             
             DropZone.MinHeight = 130;
             Preview.MaxWidth = 150;
             Preview.MaxHeight = 80;
-
-            
-            SwatchHost.ItemWidth = 120;
-            SwatchHost.ItemHeight = 96;
-            HslHost.ItemWidth = 108;
-            _swatchHeight = 44;
         }
         catch (Exception ex)
         {
@@ -124,7 +119,12 @@ public sealed partial class ImageColorToolPage : Page
 
     private void Clear_Click(object sender, RoutedEventArgs e) => ResetAll();
 
-    private void DropZone_Tapped(object sender, TappedRoutedEventArgs e) => _ = PickAsync();
+    private void DropZone_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        // 卡片内「更换图片 / 清空」按钮自己处理点击，不触发选图
+        if (e.OriginalSource is Button) return;
+        _ = PickAsync();
+    }
 
     private async Task PickAsync()
     {
@@ -289,119 +289,37 @@ public sealed partial class ImageColorToolPage : Page
 
     private void RenderPalette(Palette palette)
     {
-        _checks.Clear();
-
         EmptyState.Visibility = Visibility.Collapsed;
         LoadedState.Visibility = Visibility.Visible;
-        DropFrame.StrokeDashArray = null;            
-        DropFrameAccent.StrokeDashArray = null;
+        DropFrame.Visibility = Visibility.Collapsed;
+        DropFrameAccent.Visibility = Visibility.Collapsed;
 
         SeedChip.Background = new SolidColorBrush(palette.SeedColor);
         SeedText.Text = $"{palette.SeedHex} · {HslText(palette.SeedHsl)}";
         SeedCard.Visibility = Visibility.Visible;
 
-        SwatchHost.Children.Clear();
+        var rows = new List<ColorRow>();
         foreach (var variant in palette.Variants)
-            SwatchHost.Children.Add(BuildSwatch(variant));
-
-        HslHost.Children.Clear();
-        foreach (var variant in palette.Variants)
-            HslHost.Children.Add(BuildHslChip(variant));
+            rows.Add(new ColorRow(variant.Label, variant.Hex, HslText(variant.Hsl),
+                                  new SolidColorBrush(variant.Color)));
+        SwatchHost.ItemsSource = rows;
 
         PaletteSection.Visibility = Visibility.Visible;
-        HslSection.Visibility = Visibility.Visible;
         ActionRow.Visibility = Visibility.Visible;
-        Toast.Text = "";
 
         ContentStateChanged?.Invoke(true);
     }
 
-    private Button BuildSwatch(Variant variant)
+    /// <summary>单击表格行复制该色 HEX。</summary>
+    private void PaletteRow_Click(object sender, Microsoft.UI.Xaml.Controls.ItemClickEventArgs e)
     {
-        var block = new Border
-        {
-            Height = _swatchHeight,
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(ActualTheme == ElementTheme.Dark                        
-                ? Color.FromArgb(0x1F, 255, 255, 255)
-                : Color.FromArgb(0x14, 0, 0, 0)),
-            Background = new SolidColorBrush(variant.Color),
-        };
-
-        var check = new FontIcon
-        {
-            Glyph = "\uE73E",
-            FontSize = 20,
-            Foreground = new SolidColorBrush(Colors.White),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-        };
-        var blockHost = new Grid();
-        blockHost.Children.Add(block);
-        blockHost.Children.Add(check);
-
-        var name = new TextBlock
-        {
-            Text = variant.Label,
-            FontSize = 12,
-            Opacity = 0.65,
-        };
-        var hex = new TextBlock
-        {
-            Text = variant.Hex,
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontFamily = new FontFamily("Consolas"),
-        };
-
-        var stack = new StackPanel { Spacing = 6 };
-        stack.Children.Add(blockHost);
-        stack.Children.Add(name);
-        stack.Children.Add(hex);
-
-        var button = new Button
-        {
-            Padding = new Thickness(9),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
-            Content = stack,
-        };
-        ToolTipService.SetToolTip(button, $"单击复制 {variant.Hex}");
-        button.Click += (_, _) => CopyHex(variant.Hex);
-
-        _checks.Add((variant.Hex, check));
-        return button;
+        if (e.ClickedItem is ColorRow row) CopyValue(row.Hex);
     }
 
-    private Button BuildHslChip(Variant variant)
+    /// <summary>单击 HSL 列复制完整 hsl() 值。</summary>
+    private void CopyHsl_Click(object sender, RoutedEventArgs e)
     {
-        var text = HslShort(variant.Hsl);
-        var button = new Button
-        {
-            Padding = new Thickness(6, 4, 6, 4),
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            Background = new SolidColorBrush(Colors.Transparent),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Content = new TextBlock
-            {
-                Text = text,
-                FontSize = 11,
-                FontFamily = new FontFamily("Consolas"),
-                Opacity = 0.75,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            },
-        };
-        ToolTipService.SetToolTip(button, $"单击复制 {HslText(variant.Hsl)}");
-        button.Click += (_, _) => CopyValue(HslText(variant.Hsl));
-        return button;
+        if ((sender as FrameworkElement)?.DataContext is ColorRow row) CopyValue(row.Hsl);
     }
 
     private void ResetAll()
@@ -410,16 +328,14 @@ public sealed partial class ImageColorToolPage : Page
         EmptyState.Visibility = Visibility.Visible;
         LoadedState.Visibility = Visibility.Collapsed;
         ImageInfo.Text = "";
+        DropFrame.Visibility = Visibility.Visible;
         DropFrame.StrokeDashArray = new DoubleCollection { 4, 3 };
         DropFrameAccent.StrokeDashArray = new DoubleCollection { 4, 3 };
 
-        SwatchHost.Children.Clear();
-        HslHost.Children.Clear();
-        _checks.Clear();
+        SwatchHost.ItemsSource = null;
 
         SeedCard.Visibility = Visibility.Collapsed;
         PaletteSection.Visibility = Visibility.Collapsed;
-        HslSection.Visibility = Visibility.Collapsed;
         ActionRow.Visibility = Visibility.Collapsed;
         Toast.Text = "";
         HideError();
@@ -431,7 +347,6 @@ public sealed partial class ImageColorToolPage : Page
     {
         SeedCard.Visibility = Visibility.Collapsed;
         PaletteSection.Visibility = Visibility.Collapsed;
-        HslSection.Visibility = Visibility.Collapsed;
         ActionRow.Visibility = Visibility.Collapsed;
 
         ContentStateChanged?.Invoke(false);
@@ -449,13 +364,6 @@ public sealed partial class ImageColorToolPage : Page
     {
         HideError();
         Toast.Text = message;
-    }
-
-    private void CopyHex(string hex)
-    {
-        CopyValue(hex);
-        foreach (var (value, check) in _checks)
-            check.Visibility = value == hex ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CopyValue(string value)

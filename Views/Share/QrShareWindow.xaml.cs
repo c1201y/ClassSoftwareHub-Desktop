@@ -11,7 +11,7 @@ using WinRT.Interop;
 namespace ClassSoftwareHub.Desktop.Views.Share;
 
 /// <summary>
-/// 二维码分享的独立窗口：链接与文件都在这里生成，侧边栏或右键直接打开，不经过主界面。
+/// QR 局域网传输的独立窗口：链接与文件都在这里生成二维码，侧边栏或右键直接打开，不经过主界面。
 /// </summary>
 public sealed partial class QrShareWindow : Window
 {
@@ -60,14 +60,14 @@ public sealed partial class QrShareWindow : Window
         {
             var hwnd = WindowNative.GetWindowHandle(this);
             _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd));
-            _appWindow.Title = "二维码分享";
+            _appWindow.Title = "QR 局域网传输";
 
             ModernWindow.ApplyTitleBar(this, TitleBarHost, Root);
             ThemeHost.Apply(Root);
             BackdropHost.Apply(this, Root, App.Settings.Current.Backdrop);
 
             _page = new QrCodeToolPage();
-            _page.UseCompactLayout();       // 标题栏已有「二维码分享」，页面不再重复大标题
+            _page.UseCompactLayout();       // 标题栏已有「QR 局域网传输」，页面不再重复大标题
             HostRoot.Children.Add(_page);
 
             // 分享窗口是一次性工具，不需要写作窗那么大：一屏装得下二维码与三步操作即可（2026-11-27 收小）

@@ -34,6 +34,9 @@ public sealed class PickNumberConfig
     public List<string> UsedNames { get; set; } = new();
     public string RosterSource { get; set; } = "";
 
+    /// <summary>抽号滚动动画；默认启用，关闭后直接出结果。</summary>
+    public bool AnimationEnabled { get; set; } = true;
+
     public static PickNumberConfig Load()
     {
         var cfg = new PickNumberConfig();

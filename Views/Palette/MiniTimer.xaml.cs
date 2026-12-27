@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,39 +7,31 @@ using Microsoft.UI.Xaml.Media;
 namespace ClassSoftwareHub.Desktop.Views.Palette;
 
 /// <summary>
-/// 浮窗版课堂计时器（简版）：预设分钟 + 大号倒计时 + 开始/暂停/重置，到点响铃并闪烁。
-/// 状态只在内存里（和「内置工具 → 课堂计时器」页一样，两边各自独立）。
+/// 浮窗版课堂计时器：时分秒设定 + 大号倒计时 + 进度条 + 半圆角开始/重置。
+/// 状态与主界面「课堂计时器」共用 <see cref="Services.ClassroomTimer"/>，
+/// 中途返回应用界面或切回工具窗口都不停表；已去掉全屏。
 /// </summary>
 public sealed partial class MiniTimer : UserControl
 {
-    private readonly DispatcherQueueTimer _tick;
     private readonly DispatcherQueueTimer _blink;
-    private readonly Stopwatch _sw = new();
-
-    private long _totalMs = 5 * 60 * 1000;
-    private long _remainMs = 5 * 60 * 1000;
-    private long _endAtMs;
-    private bool _running;
-    private bool _finished;
+    private bool _suppressTime;
 
     public MiniTimer()
     {
         InitializeComponent();
 
-        // 主题换了要重刷大号数字的颜色（代码里设的颜色不会自己跟着变）
-        ActualThemeChanged += (_, _) => UpdateDisplay();
-
-        _tick = DispatcherQueue.CreateTimer();
-        _tick.Interval = TimeSpan.FromMilliseconds(100);
-        _tick.IsRepeating = true;
-        _tick.Tick += (_, _) => OnTick();
+        ActualThemeChanged += (_, _) => SyncInputs();
 
         _blink = DispatcherQueue.CreateTimer();
         _blink.Interval = TimeSpan.FromMilliseconds(450);
         _blink.IsRepeating = true;
-        _blink.Tick += (_, _) => Display.Opacity = Display.Opacity < 0.9 ? 1 : 0.35;
+        _blink.Tick += (_, _) =>
+        {
+            var next = Display.Opacity < 0.9 ? 1 : 0.35;
+            Display.Opacity = next;
+            MsText.Opacity = next;
+        };
 
-        // 自定义时长（时:分:秒 三列一体）：改一下就立刻生效（不用再点"应用"）
         for (var i = 0; i < 24; i++) HourBox.Items.Add(i);
         for (var i = 0; i < 60; i++) { MinuteBox.Items.Add(i); SecondBox.Items.Add(i); }
         HourBox.SelectionChanged += (_, _) => TimeSettingChanged();
@@ -52,162 +43,157 @@ public sealed partial class MiniTimer : UserControl
         MinuteBox.SelectedIndex = 5;
         SecondBox.SelectedIndex = 0;
         _suppressTime = false;
-        _totalMs = 5 * 60 * 1000;
-        _remainMs = _totalMs;
+
+        // 全局时长如果已被主界面设过，就按它回填；否则用默认 5 分钟初始化全局状态
+        var total = Services.ClassroomTimer.TotalMs;
+        if (total <= 0)
+        {
+            Services.ClassroomTimer.Configure(5 * 60 * 1000);
+            total = 5 * 60 * 1000;
+        }
+        SyncInputsFromMs(total);
+
+        Loaded += (_, _) =>
+        {
+            Services.ClassroomTimer.Tick += OnGlobalTick;
+            Services.ClassroomTimer.Reached += OnGlobalFinished;
+            UpdateDisplay();
+            SyncInputs();
+        };
+        Unloaded += (_, _) =>
+        {
+            Services.ClassroomTimer.Tick -= OnGlobalTick;
+            Services.ClassroomTimer.Reached -= OnGlobalFinished;
+            _blink.Stop();
+        };
 
         UpdateDisplay();
         SyncInputs();
     }
 
-    private bool _pendingResume;
-    private bool _suppressTime;      // 构造 / 程序里改时长时不要再回头算一遍
+    private void SyncInputsFromMs(long ms)
+    {
+        var total = Math.Max(0, ms / 1000);
+        _suppressTime = true;
+        HourBox.SelectedIndex = (int)Math.Min(23, total / 3600);
+        MinuteBox.SelectedIndex = (int)Math.Min(59, total % 3600 / 60);
+        SecondBox.SelectedIndex = (int)Math.Min(59, total % 60);
+        _suppressTime = false;
+    }
 
-    /// <summary>自定义时长改了：没在跑就直接换成新时长。</summary>
     private void TimeSettingChanged()
     {
-        if (_suppressTime || _running) return;
+        if (_suppressTime || Services.ClassroomTimer.Running) return;
 
-        _blink.Stop();
-        _finished = false;
-        _sw.Reset();
         var h = Math.Max(0, HourBox.SelectedIndex);
         var m = Math.Max(0, MinuteBox.SelectedIndex);
         var s = Math.Max(0, SecondBox.SelectedIndex);
-        _totalMs = Math.Max(0, (h * 3600L + m * 60L + s) * 1000);
-        _remainMs = _totalMs;
+        var totalMs = Math.Max(0, (h * 3600L + m * 60L + s) * 1000);
+        Services.ClassroomTimer.Configure(totalMs);
+
+        _blink.Stop();
         UpdateDisplay();
         SyncInputs();
     }
 
-    private Brush Res(string key, Windows.UI.Color fallback) => Services.ThemeBrush.Get(this, key);
-
-    /// <summary>浮窗收起：停掉刷新（计时状态和剩余时间都留着，再打开接着走）。</summary>
+    /// <summary>浮窗收起：停掉到点闪烁；全局倒计时继续走，回来接着显示。</summary>
     public void Pause()
     {
-        _tick.Stop();
         _blink.Stop();
-        if (_running)
-        {
-            _remainMs = Math.Max(0, _endAtMs - _sw.ElapsedMilliseconds);
-            _sw.Reset();
-            _pendingResume = true;
-        }
         Display.Opacity = 1;
+        MsText.Opacity = 1;
     }
 
-    /// <summary>浮窗再打开：还在跑的话接着跑。</summary>
+    /// <summary>浮窗再打开：按全局状态重刷显示。</summary>
     public void Resume()
     {
-        if (!_pendingResume) return;
-        _pendingResume = false;
-        _endAtMs = _remainMs;
-        _sw.Restart();
-        _tick.Start();
-        _running = true;
         UpdateDisplay();
         SyncInputs();
-    }
-
-    private void Fullscreen_Click(object sender, RoutedEventArgs e)
-    {
-        TimerFullscreenWindow.Show(() => _remainMs, () => _totalMs, () => _running);
-
-        // 进全屏后浮窗还浮在最上层会挡住中间那块字 —— 照全屏时钟的做法顺手收掉。
-        Views.ToolPaletteWindow.HidePalette();
     }
 
     private void StartPause_Click(object sender, RoutedEventArgs e)
     {
-        if (_running)
+        if (Services.ClassroomTimer.Running)
         {
-            _remainMs = Math.Max(0, _endAtMs - _sw.ElapsedMilliseconds);
-            _sw.Reset();
-            _tick.Stop();
-            _running = false;
+            Services.ClassroomTimer.Pause();
             UpdateDisplay();
             SyncInputs();
             return;
         }
 
-        if (_totalMs <= 0) return;      // 时长是 0：先设个时间（按钮此时是灰的，这里兜个底）
+        var total = Services.ClassroomTimer.TotalMs;
+        if (total <= 0) return;
 
-        if (_finished || _remainMs <= 0)
-        {
-            _remainMs = _totalMs;
-            _finished = false;
-        }
+        var remain = Services.ClassroomTimer.Finished || Services.ClassroomTimer.RemainingMs() <= 0
+            ? total
+            : Services.ClassroomTimer.RemainingMs();
 
-        _endAtMs = _remainMs;
         _blink.Stop();
-        Services.TimerAlarm.Stop();     // 重新开始：把还在响的铃掐掉
-        _sw.Restart();
-        _tick.Start();
-        _running = true;
+        Services.TimerAlarm.Stop();
+        Services.ClassroomTimer.Start(total, remain);
+        Display.Opacity = 1;
+        MsText.Opacity = 1;
         UpdateDisplay();
         SyncInputs();
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
-        _tick.Stop();
         _blink.Stop();
         Services.TimerAlarm.Stop();
-        _running = false;
-        _finished = false;
-        _sw.Reset();
-        _remainMs = _totalMs;
+        Services.ClassroomTimer.Reset();
         UpdateDisplay();
         SyncInputs();
     }
 
-    private void OnTick()
-    {
-        _remainMs = _endAtMs - _sw.ElapsedMilliseconds;
-        if (_remainMs <= 0)
-        {
-            _remainMs = 0;
-            Finish();
-            return;
-        }
-        UpdateDisplay();
-    }
+    private void OnGlobalTick() => UpdateDisplay();
 
-    private void Finish()
+    private void OnGlobalFinished()
     {
-        _tick.Stop();
-        _running = false;
-        _finished = true;
         UpdateDisplay();
         SyncInputs();
-        _blink.Start();
-        // 铃声与「内置工具 → 课堂计时器」共用同一个来源（默认内嵌那段，也能自定义），
-        // 别再各响各的 —— 见 Services/TimerAlarm.cs（2026-10-04）。
-        Services.TimerAlarm.Play();
+        if (XamlRoot is not null) _blink.Start();
     }
 
     private void SyncInputs()
     {
-        // 跑起来之后不让改时间（改了也说不清是"这一轮"还是"下一轮"），要改先暂停
-        HourBox.IsEnabled = !_running;
-        MinuteBox.IsEnabled = !_running;
-        SecondBox.IsEnabled = !_running;
-        StartButton.IsEnabled = _totalMs > 0 || _running;
+        var running = Services.ClassroomTimer.Running;
+        HourBox.IsEnabled = !running;
+        MinuteBox.IsEnabled = !running;
+        SecondBox.IsEnabled = !running;
+        StartButton.IsEnabled = Services.ClassroomTimer.TotalMs > 0 || running;
 
         Display.Opacity = 1;
-        if (_finished) Display.Foreground = Services.ThemeBrush.AccentText(this);   // 计到点了：主题色
-        else Display.ClearValue(TextBlock.ForegroundProperty);                      // 平常：交回 XAML 里的 {ThemeResource ...}
+        MsText.Opacity = 1;
+        if (Services.ClassroomTimer.Finished)
+        {
+            var accent = Services.ThemeBrush.AccentText(this);
+            Display.Foreground = accent;
+            MsText.Foreground = accent;
+        }
+        else
+        {
+            Display.ClearValue(TextBlock.ForegroundProperty);
+            MsText.ClearValue(TextBlock.ForegroundProperty);
+        }
     }
 
     private void UpdateDisplay()
     {
-        var total = Math.Max(0, (long)Math.Round(_remainMs / 1000.0));
+        var safeMs = Math.Max(0, Services.ClassroomTimer.RemainingMs());
+        var total = safeMs / 1000;
         var h = total / 3600;
         var m = total % 3600 / 60;
         var s = total % 60;
         Display.Text = h > 0 ? $"{h}:{m:00}:{s:00}" : $"{m:00}:{s:00}";
-        StartButton.Content = _running ? "暂停" : (_finished ? "重新开始" : "开始");
+        MsText.Text = $".{safeMs % 1000:000}";
 
-        var pct = _totalMs > 0 ? Math.Clamp((double)_remainMs / _totalMs, 0, 1) : 0;
+        var running = Services.ClassroomTimer.Running;
+        var finished = Services.ClassroomTimer.Finished;
+        StartButton.Content = running ? "暂停" : (finished ? "重新开始" : "开始");
+
+        var totalMs = Services.ClassroomTimer.TotalMs;
+        var pct = totalMs > 0 ? Math.Clamp((double)safeMs / totalMs, 0, 1) : 0;
         Bar.Value = pct * 100;
     }
 }

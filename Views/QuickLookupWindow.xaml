@@ -5,110 +5,158 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      查阅单词悬浮窗（2026-11-01）。
-
-      来由：讲课时想把一个词甩到屏幕上，走主界面 → 查阅单词太重，还会把整扇主窗口拉出来盖住课件。
-      这扇窗单开、小、可一直摆在旁边，查完就关。
-
-      · 跟主页面一样**分成两块**：上面查单词、下面翻译句子，各用各的输入框（Nick 定：不共用一个框）。
-      · 窗口是**系统标题栏 + 自绘 32px 条**，跟哈希校验窗、学科工具窗同一套（ModernWindow.ApplyTitleBar）。
+      查阅单词悬浮窗（2026-12-27 单列重排）。
+      · 单列、略宽不高（560×560）：顶部固定输入 + 类型选择 + 历史记录 / 收藏夹入口，结果在其下滚动；
+      · 查询/翻译/收藏夹/历史数据与主页面共用同一套服务与存档；
       · 结果只在代码里构造，⛔ 不用 ItemTemplate + x:Bind（AGENTS.md §3）。
     -->
 
     <Grid x:Name="Root">
+        <Grid.Resources>
+            <Style x:Key="QuickDividerStyle" TargetType="Border">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Setter Property="Margin" Value="0,2" />
+            </Style>
+            <Style x:Key="QuickSecondaryTextStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+        </Grid.Resources>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="16,0,140,0" Background="Transparent">
-            <TextBlock Text="查阅单词" FontSize="12" Opacity="0.7" VerticalAlignment="Center" />
+            <TextBlock Text="查阅单词" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       VerticalAlignment="Center" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1" Padding="16,4,16,14" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="ContentPanel" Spacing="10" VerticalAlignment="Top">
+        <!-- 顶部固定：输入 + 类型 + 历史 / 收藏夹入口 -->
+        <StackPanel Grid.Row="1" Padding="16,2,16,8" Spacing="8">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                <!-- ═══ 查单词 ═══ -->
-                <AutoSuggestBox x:Name="WordBox" FontSize="14"
-                                PlaceholderText="输入英文单词"
-                                QueryIcon="Find"
-                                UpdateTextOnSelect="True"
+                <ComboBox x:Name="ModeCombo" Width="122" SelectedIndex="0" FontSize="15"
+                          VerticalAlignment="Center"
+                          SelectionChanged="ModeCombo_SelectionChanged"
+                          ToolTipService.ToolTip="选择查询类型，默认自动判断">
+                    <ComboBoxItem Content="自动判断" />
+                    <ComboBoxItem Content="单词" />
+                    <ComboBoxItem Content="词组" />
+                    <ComboBoxItem Content="中文词语" />
+                    <ComboBoxItem Content="中文句子" />
+                    <ComboBoxItem Content="英文句子" />
+                </ComboBox>
+
+                <AutoSuggestBox x:Name="WordBox" Grid.Column="1" FontSize="16"
+                                PlaceholderText="输入单词、词组、中文词语或句子"
+                                QueryIcon="Find" UpdateTextOnSelect="True"
                                 TextChanged="WordBox_TextChanged"
                                 QuerySubmitted="WordBox_QuerySubmitted" />
+            </Grid>
 
-                <InfoBar x:Name="WordNotice" IsOpen="False" IsClosable="False"
-                         Severity="Informational" Message="" />
+            <InfoBar x:Name="NoticeBar" IsOpen="False" IsClosable="False"
+                     Severity="Informational" Message="" />
 
-                <StackPanel x:Name="WordBlock" Spacing="8" Visibility="Collapsed">
-                    <StackPanel Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock x:Name="WordText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock x:Name="PhoneticText" FontSize="12.5" Opacity="0.6"
-                                       VerticalAlignment="Center" Margin="0,4,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="历史记录" Padding="12,5" FontSize="14" Click="History_Click"
+                        ToolTipService.ToolTip="按日期查看最近查询" />
+                <Button Content="收藏夹" Padding="12,5" FontSize="14" Click="OpenFavorites_Click"
+                        ToolTipService.ToolTip="在主界面的查阅单词页打开收藏夹" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- 结果区：单列滚动 -->
+        <ScrollViewer x:Name="ResultScroll" Grid.Row="2" Padding="16,0,16,14"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="14" VerticalAlignment="Top">
+
+                <!-- 中文词语 → 相近英文词语 -->
+                <StackPanel x:Name="ChineseCandidates" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="相近英文词语" FontSize="15" Style="{StaticResource QuickSecondaryTextStyle}" />
+                    <StackPanel x:Name="ChineseCandidatePanel" Spacing="2" />
+                </StackPanel>
+
+                <!-- 词条 -->
+                <StackPanel x:Name="WordBlock" Spacing="12" Visibility="Collapsed">
+                    <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock x:Name="WordText" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="PhoneticText" FontSize="15" Style="{StaticResource QuickSecondaryTextStyle}"
+                                       VerticalAlignment="Center" />
                         </StackPanel>
-                        <TextBlock x:Name="WordSource" FontSize="11.5" Opacity="0.45" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border CornerRadius="4" Padding="7,3" VerticalAlignment="Center"
+                                    Background="{ThemeResource ControlFillColorDefaultBrush}">
+                                <TextBlock x:Name="WordSource" FontSize="13"
+                                           Style="{StaticResource QuickSecondaryTextStyle}" />
+                            </Border>
+                            <Button x:Name="SpeakButton" Content="朗读" Padding="12,5" FontSize="14"
+                                    Click="Speak_Click" ToolTipService.ToolTip="朗读这个单词" />
+                            <ToggleButton x:Name="FavToggle" Content="收藏" Padding="12,5" FontSize="14"
+                                          Click="FavToggle_Click" ToolTipService.ToolTip="收藏到收藏夹" />
+                            <Button Content="复制" Padding="12,5" FontSize="14" Click="CopyWord_Click"
+                                    ToolTipService.ToolTip="复制这一条的完整解释" />
+                        </StackPanel>
                     </StackPanel>
 
-                    <StackPanel x:Name="SensePanel" Spacing="8" />
+                    <StackPanel x:Name="SensePanel" Spacing="10" />
 
-                    <!-- 2026-12-06：词形变化 / 派生词 / 例句补进弹窗，跟主页面同一套内容，窄窗就用紧凑排法 -->
-                    <StackPanel x:Name="FormsBlock" Spacing="4" Visibility="Collapsed">
-                        <TextBlock Text="词形变化" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
-                        <StackPanel x:Name="FormsPanel" Spacing="3" />
+                    <StackPanel x:Name="FormsBlock" Spacing="6" Visibility="Collapsed">
+                        <Border Style="{StaticResource QuickDividerStyle}" />
+                        <TextBlock Text="词形变化" FontSize="14" Style="{StaticResource QuickSecondaryTextStyle}" />
+                        <StackPanel x:Name="FormsPanel" Spacing="5" />
                     </StackPanel>
 
-                    <StackPanel x:Name="ExampleBlock" Spacing="5" Visibility="Collapsed">
-                        <TextBlock Text="例句" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
-                        <StackPanel x:Name="ExamplePanel" Spacing="7" />
+                    <StackPanel x:Name="ExampleBlock" Spacing="6" Visibility="Collapsed">
+                        <Border Style="{StaticResource QuickDividerStyle}" />
+                        <TextBlock Text="例句" FontSize="14" Style="{StaticResource QuickSecondaryTextStyle}" />
+                        <StackPanel x:Name="ExamplePanel" Spacing="9" />
                     </StackPanel>
 
-                    <StackPanel x:Name="DerivativeBlock" Spacing="4" Visibility="Collapsed">
-                        <TextBlock Text="派生词" FontSize="11.5" FontWeight="SemiBold" Opacity="0.6" />
-                        <StackPanel x:Name="DerivativePanel" Spacing="3" />
+                    <StackPanel x:Name="DerivativeBlock" Spacing="6" Visibility="Collapsed">
+                        <Border Style="{StaticResource QuickDividerStyle}" />
+                        <TextBlock Text="派生词" FontSize="14" Style="{StaticResource QuickSecondaryTextStyle}" />
+                        <StackPanel x:Name="DerivativePanel" Spacing="5" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="PhraseBlock" Spacing="6" Visibility="Collapsed">
+                        <Border Style="{StaticResource QuickDividerStyle}" />
+                        <TextBlock Text="短语" FontSize="14" Style="{StaticResource QuickSecondaryTextStyle}" />
+                        <StackPanel x:Name="PhrasePanel" Spacing="8" />
                     </StackPanel>
                 </StackPanel>
 
-                <!-- ═══ 翻译句子 ═══ -->
-                <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <!-- 整句翻译 -->
+                <StackPanel x:Name="TransBlock" Spacing="8" Visibility="Collapsed">
+                    <Border Style="{StaticResource QuickDividerStyle}" />
 
-                <TextBox x:Name="SentenceBox" AcceptsReturn="True" TextWrapping="Wrap" FontSize="13"
-                         MinHeight="62" MaxHeight="110" Padding="10,6"
-                         PlaceholderText="粘贴一段话，中英都行" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TransDirection" FontSize="14"
+                                   Style="{StaticResource QuickSecondaryTextStyle}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock x:Name="TransProvider" FontSize="13"
+                                       Style="{StaticResource QuickSecondaryTextStyle}" VerticalAlignment="Center" />
+                            <Button Content="复制译文" Padding="12,5" FontSize="14" Click="CopyTranslation_Click" />
+                        </StackPanel>
+                    </Grid>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock x:Name="DirectionHint" Text="自动识别方向" FontSize="11.5" Opacity="0.45"
-                               VerticalAlignment="Center" />
-
-                    <Button x:Name="TranslateButton" Grid.Column="1" Content="翻译" FontSize="12.5"
-                            Style="{StaticResource AccentButtonStyle}" Padding="18,5"
-                            Click="Translate_Click" />
-                </Grid>
-
-                <InfoBar x:Name="TransNotice" IsOpen="False" IsClosable="False"
-                         Severity="Informational" Message="" />
-
-                <StackPanel x:Name="TransBlock" Spacing="6" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock x:Name="TransDirection" FontSize="11.5" Opacity="0.55"
-                                   VerticalAlignment="Center" />
-                        <TextBlock x:Name="TransProvider" FontSize="11.5" Opacity="0.4"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <TextBlock x:Name="TransTarget" FontSize="16" TextWrapping="Wrap"
+                    <TextBlock x:Name="TransTarget" FontSize="20" LineHeight="30" TextWrapping="Wrap"
                                IsTextSelectionEnabled="True" />
 
-                    <TextBlock x:Name="TransSource" FontSize="11.5" Opacity="0.45" TextWrapping="Wrap"
-                               MaxLines="3" TextTrimming="CharacterEllipsis" />
-
-                    <HyperlinkButton Content="复制译文" FontSize="12" Padding="0,2,0,2"
-                                     HorizontalAlignment="Left" Click="CopyTranslation_Click" />
+                    <TextBlock x:Name="TransSource" FontSize="14" Style="{StaticResource QuickSecondaryTextStyle}"
+                               TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
             </StackPanel>

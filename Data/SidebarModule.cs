@@ -137,7 +137,7 @@ public static class SidebarModules
         new() { Id = "dictionary", Name = "查阅单词", ShortName = "查阅", LongName = "查阅单词", Glyph = "\uE8F1", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.QuickLookupWindow), Note = "弹出小浮窗查阅单词：英译中、中译英都支持，先查本地词库，未收录的再联网" },
         
         
-        new() { Id = "encoding", Name = "编码 / 哈希转换", ShortName = "编码", LongName = "编码校验", Glyph = "\uE943", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.HashCheckWindow), Note = "弹出小浮窗做哈希校验：拖入文件即出 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方校验值自动比对" },
+        new() { Id = "encoding", Name = "文件哈希校验", ShortName = "哈希", LongName = "文件哈希校验", Glyph = "\uE943", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.HashCheckWindow), Note = "弹出小浮窗做哈希校验：拖入文件即出 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方校验值自动比对" },
 
         // 2026-11-28：文件快搜进侧边栏，独立窗口按聚焦式形态唤出。
         new() { Id = "file-search", Name = "文件快搜", ShortName = "快搜", LongName = "文件快搜", Glyph = "\uE721", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.FileSearchWindow), Note = "弹出独立窗口按文件名搜索本机文件，输入即出结果（空格分隔多个关键词）" },
@@ -153,10 +153,10 @@ public static class SidebarModules
 
         // 2026-11-21：写作与分享都做成独立窗口，侧边栏点一下直接进，不经过主界面。
         new() { Id = "tool-markdown", Name = "Markdown 工具", ShortName = "Markdown", LongName = "Markdown 写作", Glyph = "\uE70F", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Markdown.MicaEditorWindow), Note = "独立窗口打开 Markdown 编辑器，所见即所得编辑，可切换源码模式并导出 HTML 与 PDF" },
-        new() { Id = "tool-qrcode", Name = "二维码分享", ShortName = "二维码", LongName = "二维码分享", Glyph = "\uE72D", Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Share.QrShareWindow), Note = "独立窗口把链接或文件生成二维码，手机扫码即可打开或下载" },
+        new() { Id = "tool-qrcode", Name = "QR 局域网传输", ShortName = "QR 传输", LongName = "QR 局域网传输", Glyph = Core.IconGlyph.Qr, Kind = SidebarModuleKinds.Window, WindowType = typeof(Views.Share.QrShareWindow), Note = "独立窗口把链接或本机文件生成二维码，同一局域网内手机扫码即可打开或下载" },
 
         // 2026-12-25：U 盘工具（打开主窗口里的设置页；插入时的浮窗展示设备信息、最近文档与安全弹出）。
-        new() { Id = "usb-tool", Name = "U盘工具", ShortName = "U盘", LongName = "U盘工具", Glyph = "\uE88E", Kind = SidebarModuleKinds.Page, Page = typeof(ClassSoftwareHub.Desktop.Pages.UsbToolPage), Note = "打开 U盘工具设置：配置插入浮窗与最近文档" },
+        new() { Id = "usb-tool", Name = "U 盘工具", ShortName = "U 盘", LongName = "U 盘工具", Glyph = "\uE88E", Kind = SidebarModuleKinds.Page, Page = typeof(ClassSoftwareHub.Desktop.Pages.UsbToolPage), Note = "打开 U 盘工具设置：配置插入浮窗与最近文档" },
 
         // 2026-11-20 暂时隐藏：方程求解与化学方程式配平不在侧边栏提供入口，页面与 ToolCatalog 定义保留。
         

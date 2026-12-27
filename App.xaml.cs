@@ -687,7 +687,20 @@ public partial class App : Application
 
         
         
-        var mutex = new Mutex(initiallyOwned: true, Core.ShellConfig.MutexName, out var isFirstInstance);
+        // 单实例互斥量：先创建/打开，再 WaitOne(0) 抢占。
+        // 旧实例若是崩溃退出（例如 WinUI 收尾阶段异常），互斥量处于「废弃」状态：
+        // WaitOne 会抛 AbandonedMutexException，但所有权已经交给我们 —— 视为首个实例继续启动。
+        // 直接 new Mutex(initiallyOwned: true) 会因这个异常让重启的新实例死在启动路上。
+        var mutex = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName, out _);
+        bool isFirstInstance;
+        try
+        {
+            isFirstInstance = mutex.WaitOne(0, false);
+        }
+        catch (AbandonedMutexException)
+        {
+            isFirstInstance = true;
+        }
 
         if (isFirstInstance)
         {
@@ -756,11 +769,26 @@ public partial class App : Application
         }
 
         
-        _instanceMutex = new Mutex(initiallyOwned: true, Core.ShellConfig.MutexName, out _);
+        _instanceMutex = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName, out _);
+        try { _instanceMutex.WaitOne(0, false); }
+        catch (AbandonedMutexException) { /* 接管废弃互斥量即可 */ }
         TryCreateActivateSignal();
     }
 
     private static Mutex? _instanceMutex;
+
+    /// <summary>
+    /// 重启前主动交出单实例锁（必须在持有它的 UI 线程调用）：
+    /// 新实例由 explorer 拉起，若旧实例还没退完仍占着互斥量，新实例会被当成「已有实例」直接退出。
+    /// </summary>
+    internal static void ReleaseInstanceLock()
+    {
+        var mutex = _instanceMutex;
+        _instanceMutex = null;
+        if (mutex is null) return;
+        try { mutex.ReleaseMutex(); } catch { }
+        try { mutex.Dispose(); } catch { }
+    }
 
     
     private static EventWaitHandle? _activateSignal;
@@ -841,6 +869,21 @@ public partial class App : Application
     
     
     internal static bool ShellDeferredForOobe { get; private set; }
+
+    /// <summary>本趟是否自动更新后只进托盘的重启（2026-12-26 启动画面判定用）。</summary>
+    internal static bool RelaunchedToTray { get; private set; }
+
+    /// <summary>本趟是否由右键菜单带文件参数启动。</summary>
+    internal static bool HasShellTarget { get; private set; }
+
+    /// <summary>独立启动画面显示时，首屏就绪后是否亮出主窗口并补弹更新日志。</summary>
+    internal static bool ActivateOnSplashDismiss { get; set; }
+    internal static bool FlushChangelogOnSplashDismiss { get; set; }
+
+    /// <summary>首页横幅等本地首屏视觉元素就绪时触发一次，独立启动画面据此撤出。</summary>
+    internal static event Action? FirstScreenReady;
+
+    internal static void NotifyFirstScreenReady() => FirstScreenReady?.Invoke();
 
     
     private static void TryCreateActivateSignal()
@@ -1065,6 +1108,8 @@ public partial class App : Application
         // 「下载完成后自动安装」是用户没点任何按钮触发的，装完再把窗口顶到前台就是打扰。
         // 标记只认一次，用户手动再开应用时恢复正常。
         var relaunchedToTray = Services.Updating.UpdateFlow.ConsumeTrayRelaunchFlag();
+        RelaunchedToTray = relaunchedToTray;
+        HasShellTarget = _shellTarget is not null;
 
         var startupHidesWindow = relaunchedToTray
             || Core.NetAudit.Requested
@@ -1158,17 +1203,26 @@ public partial class App : Application
 
         if (!deferForOobe && !fromShellMenu && !snipTest)
         {
-            try
+            if (Services.LaunchSplash.IsShowing)
             {
-                MainWindow?.Activate();
+                // 独立启动画面还在：主窗口先不 Activate，等首屏加载好再一起亮出
+                ActivateOnSplashDismiss = true;
+                FlushChangelogOnSplashDismiss = true;
             }
-            catch (Exception ex)
+            else
             {
-                Core.AppLog.Info("startup", "主窗口 Activate 失败: " + ex);
-            }
+                try
+                {
+                    MainWindow?.Activate();
+                }
+                catch (Exception ex)
+                {
+                    Core.AppLog.Info("startup", "主窗口 Activate 失败: " + ex);
+                }
 
-            // 普通（非静默）启动：主界面一显示就补弹更新日志（2026-12-13）
-            try { MainWindow?.FlushPendingChangelogNow(); } catch { /* 弹窗失败不影响启动 */ }
+                // 普通（非静默）启动：主界面一显示就补弹更新日志（2026-12-13）
+                try { MainWindow?.FlushPendingChangelogNow(); } catch { /* 弹窗失败不影响启动 */ }
+            }
         }        else if (fromShellMenu)
         {
             // 右键菜单进来的这一趟：主界面不显示，只把对应的小窗口开出来。
@@ -1296,7 +1350,8 @@ public partial class App : Application
 
         try
         {
-            Services.LocalProxy.LocalProxyService.StartIfEnabled();
+            // 加速仅本次运行有效：冷启动一律复位为关闭，绝不按上次状态自动拉起提权辅助进程弹 UAC
+            Services.LocalProxy.LocalProxyService.ResetOnStartup();
         }
         catch (Exception ex)
         {

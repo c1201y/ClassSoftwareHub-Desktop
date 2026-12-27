@@ -16,24 +16,19 @@ using WinRT.Interop;
 namespace ClassSoftwareHub.Desktop.Views;
 
 /// <summary>
-/// 常用工具窗口：**标准窗口**（系统标题栏 + 原生边框），里面塞四个简版工具
-/// （随机抽号 / 课堂计时 / 秒表计时 / 全屏时钟）。不需要开主界面，从托盘就能点出来。
-///
-/// ⚠️ 2026-09-24 改版：以前是"无边框浮窗"（自己画拖动、自己去 DWM 白边），
-///    自绘那套在触屏上拖不动、边框还有毛病 → 干脆退回**标准窗口**：
-///    拖动/触屏拖动/阴影/圆角全交给 Windows，我们只管"不进任务栏、不能最大化、不能最小化"。
+/// 常用工具窗口（2026-12-27 大改版）：760×520 标准窗口，左侧 Rail 导轨菜单
+/// （随机抽号 / 课堂计时 / 秒表计时 / 全屏时钟 + 底部固定「关于」）。
+/// 右上角统一「返回应用界面」；倒计时与秒表的状态在主界面与本窗口之间共用，切换不断表。
 ///
 /// 用法：<c>ToolPaletteWindow.ShowTool("timer")</c> / <c>HidePalette()</c> / <c>TogglePalette()</c>。
 /// </summary>
 public sealed partial class ToolPaletteWindow : Window
 {
+    private const int PaletteWidthDip = 760;      // 客户区逻辑像素（dip）
+    private const int PaletteHeightDip = 520;
 
-    private const int PaletteWidthDip = 400;      // 客户区逻辑像素（dip）
-
-    private const int PaletteHeightDip = 360;
-
-    /// <summary>位置记忆的版本号。改了默认位置算法就 +1：老版本存的坐标会被忽略，重新按新默认摆一次。</summary>
-    private const int PositionVersion = 2;
+    /// <summary>位置记忆的版本号。改了默认位置算法或窗口尺寸就 +1：老坐标会被忽略，重新按新默认摆一次。</summary>
+    private const int PositionVersion = 3;
 
     private static ToolPaletteWindow? _instance;
 
@@ -45,11 +40,9 @@ public sealed partial class ToolPaletteWindow : Window
 
     private bool _visible;
 
-    private bool _syncingPivot;                         // 代码拨选中时别让它反过来再切一遍
+    private bool _syncingRail;
 
-    private bool _pivotLoaded;                          // SelectorBar 加载完（自动选第一项那一下已过去）才放行用户点击
-
-    private int _fadeEpoch;                              // 淡入/淡出的代次：淡出播完别回头把刚显示的窗藏掉
+    private int _fadeEpoch;
 
     public bool IsVisible => _visible;
 
@@ -58,33 +51,27 @@ public sealed partial class ToolPaletteWindow : Window
         InitializeComponent();
         Configure();
 
-        // SelectorBar 在 Loaded 时会自动选中第一项、把 _tool 冲回 pick-number，
-        // 所以 ShowTool 指定的工具要等加载完再按 _tool 拨回（照 MiniPickNumber 的处理）。
-        ToolPivot.Loaded += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-        {
-            _pivotLoaded = true;
-            SyncPivotToTool();
-        });
+        // NavigationView 在 Loaded 时可能自动选中第一项，把 ShowTool 指定的工具冲回 pick-number，
+        // 所以等加载完再按 _tool 拨回。
+        RailNav.Loaded += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, SyncRailToTool);
     }
 
-    /// <summary>标题栏那颗按钮：当前这个工具在主界面里的完整页面（全屏时钟没有页面，直接开全屏）。</summary>
+    /// <summary>右上角「返回应用界面」：打开当前工具在主界面里的完整配置页。</summary>
     private void OpenPage_Click(object sender, RoutedEventArgs e)
     {
+        HidePalette();
         switch (_tool)
         {
             case "timer":
             case "stopwatch":
-                HidePalette();
                 App.MainWindow?.OpenToolSettings(typeof(Pages.Tools.TimerToolPage));
                 break;
 
             case "clock":
-                HidePalette();   // 全屏前面不能挡着浮窗（照 MiniClock 全屏的做法）
-                try { ClockFullscreenWindow.Show(null, Root.ActualTheme == ElementTheme.Dark); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:83", __ex); }
+                App.MainWindow?.OpenToolSettings(typeof(Pages.Tools.ClockToolPage));
                 break;
 
-            default:             // 随机抽号
-                HidePalette();
+            default:
                 App.MainWindow?.OpenToolSettings(typeof(Pages.Tools.PickNumberToolPage));
                 break;
         }
@@ -116,8 +103,8 @@ public sealed partial class ToolPaletteWindow : Window
     {
         var w = _instance;
         _instance = null;
-        try { w?.Close(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:119", __ex); }
-        Core.AppLog.Info("exit", "浮窗实例已请求 Close");
+        try { w?.Close(); } catch (Exception __ex) { AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:117", __ex); }
+        AppLog.Info("exit", "浮窗实例已请求 Close");
     }
 
     public static bool IsPaletteVisible => _instance is { _visible: true };
@@ -131,11 +118,8 @@ public sealed partial class ToolPaletteWindow : Window
 
     private static void Log(string message)
     {
-        try
-        {
-            Core.AppLog.Info("palette", message);
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:138", __ex); }
+        try { AppLog.Info("palette", message); }
+        catch (Exception __ex) { AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:131", __ex); }
     }
 
     private void ShowPalette(string? toolId)
@@ -144,8 +128,7 @@ public sealed partial class ToolPaletteWindow : Window
         SelectPane(_tool, reload: true);
 
         // 淡入：先压透明再露脸，然后淡到不透明（系统 Flyout 那种"浮现"而不是"啪"一下）。
-        // ⚠️ 压透明必须在 ShowWindow/Activate **之前**：否则先闪一帧满不透明，再被我压 0 重淡，等于闪了一下。
-        _fadeEpoch++;                            // 作废还在跑的淡出（别让它回头把窗藏掉）
+        _fadeEpoch++;
         FlyoutFade.Prepare(Root);
 
         try
@@ -168,37 +151,36 @@ public sealed partial class ToolPaletteWindow : Window
         }
         catch (Exception ex)
         {
-            Core.AppLog.Exception("palette", ex, "显示工具浮窗");
+            AppLog.Exception("palette", ex, "显示工具浮窗");
         }
 
         _visible = true;
-        try { Root.Focus(FocusState.Programmatic); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:175", __ex); }     // Esc 收起
+        try { Root.Focus(FocusState.Programmatic); } catch (Exception __ex) { AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:165", __ex); }
 
         FlyoutFade.In(Root, 150);
 
-        // 里面的表该走的走起来
-        try { ClockView.Resume(); TimerView.Resume(); StopwatchView.Resume(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:180", __ex); }
+        // 里面的显示刷新走起来（全局计时/秒表本来就没停，这里只补本地刷新）
+        try { ClockView.Resume(); TimerView.Resume(); StopwatchView.Resume(); }
+        catch (Exception __ex) { AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:171", __ex); }
     }
 
-    /// <summary>
-    /// 收起来 = 藏到托盘（托盘里那个"常用工具"图标一直在，点一下就回来）。
-    /// </summary>
+    /// <summary>收起来 = 藏到托盘（倒计时/秒表不停，继续在全局服务里走）。</summary>
     private void Collapse()
     {
         if (!_visible) return;
         _visible = false;
         SavePosition();
 
-        // 收起 = 没人看：停掉里面的表，顺手把内存还给系统
-        try { ClockView.Pause(); TimerView.Pause(); StopwatchView.Pause(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:193", __ex); }
+        // 停掉本地显示刷新，省电；全局计时状态原样留着
+        try { ClockView.Pause(); TimerView.Pause(); StopwatchView.Pause(); }
+        catch (Exception __ex) { AppLog.Swallow("ToolPaletteWindow", "Views/ToolPaletteWindow.xaml.cs:185", __ex); }
 
-        // 先淡出，播完再藏 —— 别"啪"一下消失（系统 Flyout 收起也是淡出）
         var epoch = ++_fadeEpoch;
         FlyoutFade.Out(Root, 150, () =>
         {
-            if (epoch != _fadeEpoch) return;             // 淡出期间又点开了：别把刚显示的窗藏掉
+            if (epoch != _fadeEpoch) return;
             try { ShowWindow(WindowNative.GetWindowHandle(this), SW_HIDE); }
-            catch (Exception ex) { Core.AppLog.Warn("palette", "收起工具浮窗失败：" + ex.Message); }
+            catch (Exception ex) { AppLog.Warn("palette", "收起工具浮窗失败：" + ex.Message); }
 
             MemoryTrimmer.Trim();
         });
@@ -206,11 +188,6 @@ public sealed partial class ToolPaletteWindow : Window
 
     // ── 四个工具的切换 ───────────────────────────────────────
 
-    /// <summary>
-    /// 切到某个工具：把 Pivot 选中项对过去（Pivot 自己会滚到可见）再放内容。
-    /// ⚠️ 切换时要把 _syncing 置起来：Pivot 的选中变化会反过来触发 SelectionChanged，
-    ///    不挡住就会跟着再跑一遍 SelectPane（存档会被多写一次）。
-    /// </summary>
     private void SelectPane(string tool, bool reload)
     {
         PanePick.Visibility = tool == "pick-number" ? Visibility.Visible : Visibility.Collapsed;
@@ -218,41 +195,54 @@ public sealed partial class ToolPaletteWindow : Window
         PaneStopwatch.Visibility = tool == "stopwatch" ? Visibility.Visible : Visibility.Collapsed;
         PaneClock.Visibility = tool == "clock" ? Visibility.Visible : Visibility.Collapsed;
 
+        HeaderTitle.Text = tool switch
+        {
+            "timer" => "课堂计时",
+            "stopwatch" => "秒表计时",
+            "clock" => "全屏时钟",
+            _ => "随机抽号",
+        };
+
         // 只记内存不落盘：切一次页写一遍设置文件是切换卡顿的一半原因；存档统一在收起时落
         App.Settings.Current.PaletteTool = tool;
 
         if (reload && tool == "pick-number") PickView.Reload();
+        if (reload && tool == "clock") ClockView.Reload();
 
-        SyncPivotToTool();
+        SyncRailToTool();
     }
 
-    /// <summary>按 _tool 把 SelectorBar 的选中项拨过去（代码切页时用；用户点击时不用调）。</summary>
-    private void SyncPivotToTool()
+    private void SyncRailToTool()
     {
         var item = _tool switch
         {
-            "pick-number" => PivotPick,
-            "timer" => PivotTimer,
-            "stopwatch" => PivotStopwatch,
-            _ => PivotClock,
+            "pick-number" => RailPick,
+            "timer" => RailTimer,
+            "stopwatch" => RailStopwatch,
+            _ => RailClock,
         };
 
-        // ⚠️ 必须转成 SelectorBarItem 再比：SelectedItem 是 object，直接 `!=` 会走引用比较（CS0252）
-        var current = ToolPivot.SelectedItem as SelectorBarItem;
-        if (current != item)
+        if (!ReferenceEquals(RailNav.SelectedItem, item))
         {
-            _syncingPivot = true;
-            try { ToolPivot.SelectedItem = item; }
-            finally { _syncingPivot = false; }
+            _syncingRail = true;
+            try { RailNav.SelectedItem = item; }
+            finally { _syncingRail = false; }
         }
     }
 
-    private void ToolPivot_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void RailNav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (_syncingPivot || !_pivotLoaded) return;   // 加载前（含自动选第一项那一下）别把 _tool 冲掉
-        if (ToolPivot.SelectedItem is not SelectorBarItem item) return;
-        if (item.Tag is not string tag || tag == _tool) return;
+        if (args.IsSettingsInvoked) return;
+        if (args.InvokedItemContainer?.Tag is not string tag) return;
 
+        if (tag == "about")
+        {
+            HidePalette();
+            App.MainWindow?.OpenAbout();
+            return;
+        }
+
+        if (_syncingRail || tag == _tool) return;
         _tool = tag;
         SelectPane(tag, reload: true);
     }

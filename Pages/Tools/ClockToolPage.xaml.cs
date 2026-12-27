@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,13 +14,14 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.System;
+using WinRT.Interop;
 
 namespace ClassSoftwareHub.Desktop.Pages.Tools;
 
 /// <summary>
 /// 全屏时钟（对齐网页版 tools/ClockTool.vue）：
-/// 蒙版/材质（无 · 白 · 黑 · 亚克力 · 云母）、背景底色、文字颜色、5 种时间字体、字号缩放、12 小时制、
-/// 拖放设背景、全屏窗口、对时入口。
+/// 蒙版/材质（无 · 白 · 黑 · 亚克力）、背景底色、文字颜色、5 种时间字体、字号缩放、12 小时制、
+/// 拖放设背景、全屏窗口、对时入口。左上是当前屏幕比例的预览矩形 + 压边全屏按钮，左下是表格样外观预设。
 /// </summary>
 public sealed partial class ClockToolPage : Page
 {
@@ -31,9 +34,11 @@ public sealed partial class ClockToolPage : Page
     /// </summary>
     private const int MaxPresets = 5;
 
-    /// <summary>卡片尺寸（不用大：预览 + 名字 + 两颗按钮，能一眼认出来就行）。</summary>
-    private const double PresetCardWidth = 150;
-    private const double PresetPreviewHeight = 84;
+    /// <summary>预设表格里缩略图列的宽高（按当前屏幕比例算高）。</summary>
+    private const double PresetThumbWidth = 96;
+
+    /// <summary>当前电脑屏幕宽高比（默认 16:9，Loaded 后按真实显示器刷新）。</summary>
+    private double _screenRatio = 16.0 / 9.0;
 
     private readonly ClockSettings _settings = new();
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
@@ -53,9 +58,11 @@ public sealed partial class ClockToolPage : Page
     public ClockToolPage()
     {
         InitializeComponent();
-
-        // 两侧留白 / 标题行上的滚轮也转给设置区（见 Core/WheelRelay.cs）
-        Core.WheelRelay.Attach(this, RootScroll);
+        ApplySplit();
+        BodyHost.SizeChanged += (_, _) => ApplySplit();
+        PageScroll.SizeChanged += (_, _) => ApplySplit();
+        Loaded += (_, _) => DetectScreenRatio();
+        // 整页单一原生 ScrollViewer，滚轮交给系统处理，不做转发
 
         // 先把上次的样子读回来（记忆），再铺控件初值。
         // ⚠️ 2026-09-28（Nick）：「每次启动遵循上次」——上次在用某套预设，就按**那套预设**铺；
@@ -90,12 +97,9 @@ public sealed partial class ClockToolPage : Page
         FontBox.SelectionChanged += (_, _) => { if (_ready) { _settings.FontFamily = ClockRender.FontFamilies[Math.Max(0, FontBox.SelectedIndex)]; Apply(); } };
         VeilSlider.ValueChanged += (_, _) => { if (_ready) { _settings.VeilStrength = VeilSlider.Value; Apply(); } };
         ScaleSlider.ValueChanged += (_, _) => { if (_ready) { _settings.Scale = ScaleSlider.Value; Apply(); } };
-        ShowSecondsBox.Checked += (_, _) => { if (_ready) { _settings.ShowSeconds = true; Apply(); } };
-        ShowSecondsBox.Unchecked += (_, _) => { if (_ready) { _settings.ShowSeconds = false; Apply(); } };
-        ShowDateBox.Checked += (_, _) => { if (_ready) { _settings.ShowDate = true; Apply(); } };
-        ShowDateBox.Unchecked += (_, _) => { if (_ready) { _settings.ShowDate = false; Apply(); } };
-        Hour12Box.Checked += (_, _) => { if (_ready) { _settings.Hour12 = true; Apply(); } };
-        Hour12Box.Unchecked += (_, _) => { if (_ready) { _settings.Hour12 = false; Apply(); } };
+        ShowSecondsBox.Toggled += ShowContent_Toggled;
+        ShowDateBox.Toggled += ShowContent_Toggled;
+        Hour12Box.Toggled += ShowContent_Toggled;
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(250);
@@ -124,6 +128,59 @@ public sealed partial class ClockToolPage : Page
         _timer.Start();
     }
 
+    private void ApplySplit()
+    {
+        Core.ResponsiveSplit.Apply(
+            BodyHost, SplitGrid, DisplayHost, RootScroll,
+            DisplayRow, SettingsRow, DisplayCol, SettingsCol,
+            wideSettingsMinWidth: 400, wideSplitMinHeight: 480);
+
+        var narrow = BodyHost.ActualWidth > 0 && BodyHost.ActualWidth < Core.ResponsiveSplit.SingleColumnBelow;
+        OuterGrid.MinHeight = narrow || PageScroll.ViewportHeight <= 0
+            ? 0
+            : Math.Max(0, PageScroll.ViewportHeight - 80);
+    }
+
+    /// <summary>取当前电脑屏幕的真实宽高比，用于预览矩形（不是硬写 16:9）。</summary>
+    private void DetectScreenRatio()
+    {
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(App.MainWindow!);
+            var area = DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd), DisplayAreaFallback.Primary);
+            if (area is not null && area.OuterBounds.Height > 0)
+                _screenRatio = (double)area.OuterBounds.Width / area.OuterBounds.Height;
+        }
+        catch { /* 取不到就保持 16:9 */ }
+        StageHost_SizeChanged(this, null);
+        RefreshPresets();
+    }
+
+    /// <summary>预览矩形按当前屏幕比例定高，字号与全屏窗口用同一套占比公式。</summary>
+    private void StageHost_SizeChanged(object sender, SizeChangedEventArgs? e)
+    {
+        var width = e?.NewSize.Width ?? StageHost.ActualWidth;
+        if (width > 0 && _screenRatio > 0)
+            StageHost.Height = width / _screenRatio;
+        LayoutStage();
+    }
+
+    private void LayoutStage()
+    {
+        var w = StageHost.ActualWidth;
+        var h = StageHost.Height > 0 ? StageHost.Height : StageHost.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+
+        var baseSize = (_settings.ShowSeconds ? Math.Min(w * 0.22, h * 0.34) : Math.Min(w * 0.30, h * 0.46))
+                       * _settings.Scale;
+        if (baseSize <= 1) return;
+
+        TimeText.FontSize = baseSize;
+        SecText.FontSize = baseSize * 0.5;
+        SecText.Margin = new Thickness(0, 0, 0, baseSize * 0.18);
+        DateText.FontSize = Math.Max(10, Math.Min(w * 0.024, h * 0.04) * _settings.Scale);
+    }
+
     /// <summary>把时钟丢到工具浮窗里跑。</summary>
     private void OpenPalette_Click(object sender, RoutedEventArgs e)
         => Views.ToolPaletteWindow.ShowTool("clock");
@@ -147,10 +204,9 @@ public sealed partial class ClockToolPage : Page
         SecText.FontFamily = faceFont;
         DateText.FontFamily = faceFont;
 
-        TimeText.FontSize = 64 * _settings.Scale;
-        SecText.FontSize = 30 * _settings.Scale;
-        DateText.FontSize = 14 * _settings.Scale;
+        LayoutStage();
 
+        _settings.Veil = ClockRender.NormalizeVeil(_settings.Veil);
         VeilStrengthPanel.Visibility = _settings.Veil == ClockVeil.None ? Visibility.Collapsed : Visibility.Visible;
         VeilStrengthLabel.Text = $"{Math.Round(_settings.VeilStrength)}%";
         ScaleLabel.Text = $"{Math.Round(_settings.Scale * 100)}%";
@@ -316,6 +372,7 @@ public sealed partial class ClockToolPage : Page
         _ready = false;   // 这段里改控件会触发 SelectionChanged / ValueChanged，别让它反过来再 Apply 一次
         try
         {
+            _settings.Veil = ClockRender.NormalizeVeil(_settings.Veil);
             VeilBox.SelectedIndex = (int)_settings.Veil;
             ToneBox.SelectedIndex = (int)_settings.Tone;
             InkBox.SelectedIndex = (int)_settings.Ink;
@@ -325,9 +382,9 @@ public sealed partial class ClockToolPage : Page
             FontBox.SelectedIndex = fontIndex < 0 ? 1 : fontIndex;
             VeilSlider.Value = _settings.VeilStrength;
             ScaleSlider.Value = _settings.Scale;
-            ShowSecondsBox.IsChecked = _settings.ShowSeconds;
-            ShowDateBox.IsChecked = _settings.ShowDate;
-            Hour12Box.IsChecked = _settings.Hour12;
+            ShowSecondsBox.IsOn = _settings.ShowSeconds;
+            ShowDateBox.IsOn = _settings.ShowDate;
+            Hour12Box.IsOn = _settings.Hour12;
         }
         finally { _ready = wasReady; }
     }
@@ -355,7 +412,7 @@ public sealed partial class ClockToolPage : Page
 
     private void RefreshPresets()
     {
-        PresetHost.Items.Clear();
+        PresetTable.Children.Clear();
 
         if (_presets.Count == 0)
         {
@@ -365,122 +422,123 @@ public sealed partial class ClockToolPage : Page
 
         PresetHint.Text = _activePreset.Length > 0
             ? $"正在使用「{_activePreset}」· 已存 {_presets.Count} / {MaxPresets} 套。修改任一项外观后将转为自定义外观。"
-            : $"已存 {_presets.Count} / {MaxPresets} 套。单击卡片上的「套用」立即应用，应用后仍可继续调整。";
+            : $"已存 {_presets.Count} / {MaxPresets} 套。单击「套用」立即应用，应用后仍可继续调整。";
 
-        foreach (var preset in _presets) PresetHost.Items.Add(BuildPresetCard(preset));
+        foreach (var preset in _presets) PresetTable.Children.Add(BuildPresetRow(preset));
     }
 
     /// <summary>
-    /// 一张预设卡：上半是**这套外观实际画出来的样子**（底色 · 背景图 · 蒙版 · 字色 · 字体 · 字号），
-    /// 下半是名字 + 「套用」「删除」。卡不大（150 宽），一眼认出是哪套。
+    /// 表格样的一行预设：缩略图（当前屏幕比例） / 名称与摘要 / 套用 / 删除。
+    /// 缩略图用与上方大预览同一套 ClockRender，所见即全屏所得。
     /// </summary>
-    private FrameworkElement BuildPresetCard(ClockPreset preset)
+    private FrameworkElement BuildPresetRow(ClockPreset preset)
     {
         var ps = preset.ToSettings();
         var active = string.Equals(preset.Name, _activePreset, StringComparison.OrdinalIgnoreCase);
         var hasPhoto = !string.IsNullOrWhiteSpace(ps.BackgroundImagePath);
+        var thumbHeight = PresetThumbWidth / _screenRatio;
 
-        // ── 预览：跟右边大预览同一套渲染（ClockRender），所以它长什么样、全屏就是什么样 ──
-        var preview = new Grid { Height = PresetPreviewHeight };
+        var preview = new Grid { Width = PresetThumbWidth, Height = thumbHeight };
         preview.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(6),
             Background = hasPhoto
-                ? PhotoBrushOf(ps.BackgroundImagePath, ClockRender.BaseBrush(ps, Dark), decodeWidth: 320)
+                ? PhotoBrushOf(ps.BackgroundImagePath, ClockRender.BaseBrush(ps, Dark), decodeWidth: 240)
                 : ClockRender.BaseBrush(ps, Dark),
         });
-        preview.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Background = ClockRender.VeilBrush(ps),
-        });
+        preview.Children.Add(new Border { Background = ClockRender.VeilBrush(ps) });
 
         var face = new SolidColorBrush(ClockRender.FaceColor(ps, Dark, hasPhoto));
         var font = new FontFamily(ClockRender.NormalizeFont(ps.FontFamily));
-
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-        var hourBlock = new TextBlock
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
+        var hour = new TextBlock
         {
             Text = "10:24",
-            FontSize = Math.Clamp(26 * ps.Scale, 13, 38),
+            FontSize = Math.Clamp(14 * ps.Scale, 9, 20),
             FontWeight = FontWeights.Bold,
             FontFamily = font,
             Foreground = face,
         };
-        // 卡片是"这套预设长什么样"的样板，得跟真身同一个字宽规则，否则缩略图上 `1` 的比例是假的
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(hourBlock, FontNumeralAlignment.Tabular);
-        line.Children.Add(hourBlock);
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(hour, FontNumeralAlignment.Tabular);
+        line.Children.Add(hour);
         if (ps.ShowSeconds)
         {
-            var secBlock = new TextBlock
+            var sec = new TextBlock
             {
                 Text = ":08",
-                FontSize = Math.Clamp(12 * ps.Scale, 8, 17),
-                FontWeight = FontWeights.SemiBold,
-                Opacity = 0.85,
+                FontSize = Math.Clamp(7 * ps.Scale, 6, 11),
                 FontFamily = font,
                 Foreground = face,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 3),
+                Margin = new Thickness(0, 0, 0, 2),
             };
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(secBlock, FontNumeralAlignment.Tabular);
-            line.Children.Add(secBlock);
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(sec, FontNumeralAlignment.Tabular);
+            line.Children.Add(sec);
         }
-
-        var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
-        center.Children.Add(line);
-        if (ps.ShowDate)
-            center.Children.Add(new TextBlock
-            {
-                Text = DateTime.Now.ToString("M/d"),
-                FontSize = 9.5,
-                Opacity = 0.85,
-                FontFamily = font,
-                Foreground = face,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-        preview.Children.Add(center);
-
-        var content = new StackPanel { Spacing = 6 };
-        content.Children.Add(new Border
+        preview.Children.Add(new StackPanel
         {
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            BorderBrush = Res("CardStrokeColorDefaultBrush"),
-            Child = preview,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { line },
         });
 
-        content.Children.Add(new TextBlock
+        var nameColumn = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        nameColumn.Children.Add(new TextBlock
         {
-            Text = preset.Name,
+            Text = preset.Name + (active ? "  ·  使用中" : ""),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        actions.Children.Add(CardButton("套用", $"套用预设「{preset.Name}」", preset, ApplyPreset_Click));
-        actions.Children.Add(CardButton("删除", $"删除预设「{preset.Name}」", preset, DeletePreset_Click));
-        content.Children.Add(actions);
-
-        var card = new Border
+        nameColumn.Children.Add(new TextBlock
         {
-            Width = PresetCardWidth,
-            Padding = new Thickness(6),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1),
-            BorderBrush = active
-                ? new SolidColorBrush(Accent())
-                : Res("CardStrokeColorDefaultBrush"),
-            Background = Res("CardBackgroundFillColorDefaultBrush"),
-            Child = content,
-        };
+            Text = preset.Summary(),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Services.ThemeBrush.Get(this, "TextFillColorSecondaryBrush"),
+        });
 
-        // 名字给无障碍和自动化测试看（卡片本身不是按钮，光看 UIA 树认不出哪张是哪套）
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card,
-            active ? $"预设卡片「{preset.Name}」（使用中）" : $"预设卡片「{preset.Name}」");
-        ToolTipService.SetToolTip(card, preset.Summary());
-        return card;
+        var row = new Grid
+        {
+            ColumnSpacing = 12,
+            Padding = new Thickness(0, 8, 0, 8),
+            BorderBrush = Res("DividerStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+        };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PresetThumbWidth) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var thumbBorder = new Border
+        {
+            CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1),
+            BorderBrush = active ? new SolidColorBrush(Accent()) : Res("CardStrokeColorDefaultBrush"),
+            Child = preview,
+        };
+        var apply = CardButton("套用", $"套用预设「{preset.Name}」", preset, ApplyPreset_Click);
+        var remove = CardButton("删除", $"删除预设「{preset.Name}」", preset, DeletePreset_Click);
+        Grid.SetColumn(thumbBorder, 0);
+        Grid.SetColumn(nameColumn, 1);
+        Grid.SetColumn(apply, 2);
+        Grid.SetColumn(remove, 3);
+        row.Children.Add(thumbBorder);
+        row.Children.Add(nameColumn);
+        row.Children.Add(apply);
+        row.Children.Add(remove);
+
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row,
+            active ? $"预设「{preset.Name}」（使用中）" : $"预设「{preset.Name}」");
+        return row;
+    }
+
+    private void ShowContent_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.ShowSeconds = ShowSecondsBox.IsOn;
+        _settings.ShowDate = ShowDateBox.IsOn;
+        _settings.Hour12 = Hour12Box.IsOn;
+        Apply();
     }
 
     private Button CardButton(string label, string automationName, ClockPreset preset, RoutedEventHandler handler)
@@ -489,9 +547,7 @@ public sealed partial class ClockToolPage : Page
         {
             Content = label,
             Tag = preset,
-            MinWidth = 0,
-            Padding = new Thickness(10, 4, 10, 4),
-            FontSize = 12,
+            MinWidth = 72,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, automationName);
         b.Click += handler;

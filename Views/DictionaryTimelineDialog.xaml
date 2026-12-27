@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.DictionaryTimelineDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClassSoftwareHub.Desktop.Views"
+    Title="按时间查看"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!--
+      历史记录 / 收藏夹详情共用弹窗（2026-12-27）：
+      · SemanticZoom：放大看逐条单词，缩小看日期分组；
+      · AnnotatedScrollBar：滑轨标出日期，悬停提示日期，点击直接滚到那一天；
+      · CalendarDatePicker：自选日期定位。
+      点任意一条即把单词带回去查询并关闭弹窗。
+    -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">780</x:Double>
+        <CollectionViewSource x:Key="GroupsSource" IsSourceGrouped="True" />
+    </ContentDialog.Resources>
+
+    <Grid MinWidth="700" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="12">
+            <TextBlock x:Name="SubtitleText" FontSize="13"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       VerticalAlignment="Center" />
+            <CalendarDatePicker x:Name="DatePicker" Width="190" HorizontalAlignment="Right"
+                                PlaceholderText="选择日期定位"
+                                DateChanged="DatePicker_DateChanged" />
+        </Grid>
+
+        <Grid Grid.Row="1" MinHeight="360" MaxHeight="480" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <SemanticZoom x:Name="Zoom" IsZoomOutButtonEnabled="True">
+                <SemanticZoom.ZoomedInView>
+                    <ListView x:Name="DetailList"
+                              ItemsSource="{Binding Source={StaticResource GroupsSource}}"
+                              SelectionMode="None" IsItemClickEnabled="True"
+                              ItemClick="DetailList_ItemClick"
+                              ScrollViewer.IsVerticalScrollChainingEnabled="False">
+                        <ListView.GroupStyle>
+                            <GroupStyle HidesIfEmpty="True">
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Header}" FontSize="15" FontWeight="SemiBold"
+                                                   Margin="4,10,4,6" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="10" Padding="4,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Word}" FontSize="16" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FolderLabel}" FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding TimeLabel}" FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </SemanticZoom.ZoomedInView>
+
+                <SemanticZoom.ZoomedOutView>
+                    <GridView ItemsSource="{Binding Source={StaticResource GroupsSource}, Path=CollectionGroups}"
+                              SelectionMode="None" Padding="8,12"
+                              ScrollViewer.IsVerticalScrollChainingEnabled="False">
+                        <GridView.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="4" Padding="14,10"
+                                        Background="{ThemeResource ControlFillColorDefaultBrush}">
+                                    <TextBlock Text="{Binding Group.Header}" FontSize="16" FontWeight="SemiBold" />
+                                </Border>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </SemanticZoom.ZoomedOutView>
+            </SemanticZoom>
+
+            <AnnotatedScrollBar x:Name="TimeBar" Grid.Column="1"
+                                DetailLabelRequested="TimeBar_DetailLabelRequested"
+                                Scrolling="TimeBar_Scrolling" />
+        </Grid>
+    </Grid>
+</ContentDialog>

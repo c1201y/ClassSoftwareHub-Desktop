@@ -27,10 +27,11 @@ public static class UsbPortReminder
             if (!App.Settings.Current.UsbPortReminderEnabled) return;
 
             var loc = UsbPortPositions.Parse(App.Settings.Current.UsbPortPosition);
-            UsbPortGlowOverlay.Show(loc.Edge, loc.Ratio);
 
+            // 先定位提醒窗，再建流光层：流光最后置顶，位于提醒窗之上（2026-12-26）
             _tip ??= new UsbPortWarningWindow();
             _tip.ShowAt(loc.Edge, loc.Ratio);
+            UsbPortGlowOverlay.Show(loc.Edge, loc.Ratio);
         }
         catch (Exception ex)
         {

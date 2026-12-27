@@ -32,6 +32,8 @@ public sealed partial class MiniPickNumber : UserControl
     private int _ticks;
     private bool _ready;
     private bool _updating;      // 正在刷新提示（里面的夹取会触发 ValueChanged，要忽略掉）
+    private bool _lastNoRepeat;  // 与工具页共用按轮记录：识别「不重复」切换作为分轮界限
+    private PickNumberHistory _history = new();
 
     public MiniPickNumber()
     {
@@ -105,6 +107,10 @@ public sealed partial class MiniPickNumber : UserControl
         _usedNames.Clear();
         _usedNames.AddRange(cfg.UsedNames);
         _rosterSource = cfg.RosterSource;
+        _lastNoRepeat = NoRepeat;
+        _history = PickNumberHistory.Load();
+        _history.EnsureCurrent(NoRepeat, "打开工具");
+        _history.Save();
 
         SyncPoolMode();
         RefreshHints();
@@ -123,7 +129,9 @@ public sealed partial class MiniPickNumber : UserControl
     {
         var roster = UseRoster;
         ToNumberBox.Visibility = roster ? Visibility.Collapsed : Visibility.Visible;
-        RosterInfoText.Visibility = roster ? Visibility.Visible : Visibility.Collapsed;
+        // 名单模式只保留「抽取个数」，其余设置收起
+        RosterInfoText.Visibility = Visibility.Collapsed;
+        NoRepeatBox.Visibility = roster ? Visibility.Collapsed : Visibility.Visible;
         // 抽取个数两种模式共用同一个框，只是上限不同（RefreshHints 里按模式夹）
 
         if (roster)
@@ -134,7 +142,7 @@ public sealed partial class MiniPickNumber : UserControl
         if (_lastRoster is bool prev && prev != roster)
         {
             ResultText.Text = "—";
-            ResultText.FontSize = 64;
+            ResultText.FontSize = 72;
             ResultText.Opacity = 1;
         }
         _lastRoster = roster;
@@ -143,6 +151,12 @@ public sealed partial class MiniPickNumber : UserControl
     private void OnSettingChanged()
     {
         if (!_ready || _updating) return;      // _updating：刷新提示时改 Maximum 会夹取 Value，别让它再回头存一遍
+        if (NoRepeat != _lastNoRepeat)
+        {
+            _lastNoRepeat = NoRepeat;
+            _history.StartNext(NoRepeat, NoRepeat ? "切换为不重复" : "切换为重复");
+            _history.Save();
+        }
         Save();
         RefreshHints();
     }
@@ -281,6 +295,7 @@ public sealed partial class MiniPickNumber : UserControl
 
             _pendingNames = picked;
             _ticks = 0;
+            if (!PickNumberConfig.Load().AnimationEnabled) { FinishDraw(); return; }
             DrawButton.IsEnabled = false;
             DrawButton.Content = "抽取中";
             _roll.Start();
@@ -314,9 +329,36 @@ public sealed partial class MiniPickNumber : UserControl
 
         _pending = final;
         _ticks = 0;
+        if (!PickNumberConfig.Load().AnimationEnabled) { FinishDraw(); return; }
         DrawButton.IsEnabled = false;
         DrawButton.Content = "抽取中";
         _roll.Start();
+    }
+
+    private void FinishDraw()
+    {
+        var roster = UseRoster;
+        DrawButton.IsEnabled = true;
+        DrawButton.Content = WantCount > 1 ? $"抽取 {WantCount} 个" : "抽取";
+
+        if (roster)
+        {
+            ShowNames(_pendingNames, rolling: false);
+            if (NoRepeat) _usedNames.AddRange(_pendingNames);
+        }
+        else
+        {
+            ShowNumbers(_pending, rolling: false);
+            if (NoRepeat) _used.AddRange(_pending);
+        }
+
+        var values = roster ? string.Join("、", _pendingNames) : string.Join("、", _pending);
+        var pool = roster ? $"名单（{_roster.Count} 人）" : $"{Lo} ~ {Hi}";
+        _history.AddDraw(NoRepeat, "打开工具", pool, values, roster ? _pendingNames.Count : _pending.Count);
+        _history.Save();
+
+        if (NoRepeat) Save();
+        RefreshHints();
     }
 
     private void RollTick()
@@ -327,22 +369,7 @@ public sealed partial class MiniPickNumber : UserControl
         if (_ticks >= RollTicks)
         {
             _roll.Stop();
-            DrawButton.IsEnabled = true;
-            DrawButton.Content = WantCount > 1 ? $"抽取 {WantCount} 个" : "抽取";
-
-            if (roster)
-            {
-                ShowNames(_pendingNames, rolling: false);
-                if (NoRepeat) _usedNames.AddRange(_pendingNames);
-            }
-            else
-            {
-                ShowNumbers(_pending, rolling: false);
-                if (NoRepeat) _used.AddRange(_pending);
-            }
-
-            if (NoRepeat) Save();
-            RefreshHints();
+            FinishDraw();
             return;
         }
 
@@ -366,11 +393,11 @@ public sealed partial class MiniPickNumber : UserControl
         ResultText.Text = string.Join("  ", numbers);
         ResultText.FontSize = numbers.Count switch
         {
-            <= 1 => 64,
-            2 => 46,
-            <= 4 => 36,
-            <= 8 => 28,
-            _ => 22,
+            <= 1 => 72,
+            2 => 54,
+            <= 4 => 42,
+            <= 8 => 32,
+            _ => 24,
         };
         ResultText.Opacity = rolling ? 0.72 : 1;
     }
@@ -381,11 +408,11 @@ public sealed partial class MiniPickNumber : UserControl
         ResultText.Text = string.Join("  ", names);
         ResultText.FontSize = names.Count switch
         {
-            <= 1 => 44,
-            2 => 36,
-            <= 4 => 30,
-            <= 8 => 24,
-            _ => 18,
+            <= 1 => 56,
+            2 => 44,
+            <= 4 => 36,
+            <= 8 => 28,
+            _ => 22,
         };
         ResultText.Opacity = rolling ? 0.72 : 1;
     }
@@ -394,9 +421,11 @@ public sealed partial class MiniPickNumber : UserControl
     {
         _used.Clear();
         _usedNames.Clear();
+        _history.StartNext(NoRepeat, "重置记录");
+        _history.Save();
         Save();
         RefreshHints();
-        HintText.Text = "已重置抽取记录";
+        HintText.Text = "已重置记录，开始新一轮";
     }
 
     private void Save()
@@ -412,6 +441,7 @@ public sealed partial class MiniPickNumber : UserControl
             Roster = _roster,
             UsedNames = _usedNames,
             RosterSource = _rosterSource,
+            AnimationEnabled = PickNumberConfig.Load().AnimationEnabled,
         }.Save();
     }
 }

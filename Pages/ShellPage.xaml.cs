@@ -494,6 +494,9 @@ public sealed partial class ShellPage : UserControl
     public void SetIcon(Microsoft.UI.Xaml.Media.ImageSource? source)
         => AppTitleBar.IconSource = source is null ? null : new ImageIconSource { ImageSource = source };
 
+    /// <summary>供主窗口启动画面监听首屏页面就绪（2026-12-26）。</summary>
+    internal Microsoft.UI.Xaml.Controls.Frame ShellContentFrame => ContentFrame;
+
     
     public void Init()
     {
@@ -652,13 +655,20 @@ public sealed partial class ShellPage : UserControl
     
     public void NavigateToTool(Type pageType, object? parameter, bool viaList = true)
     {
+        var def = ToolCatalog.All.FirstOrDefault(t => t.Page == pageType);
+        // 前瞻功能关闭时工具页整体隐藏（2026-12-26）：--tool= 入口同样不得打开
+        if (def is not null && !ToolCatalog.IsAvailable(def))
+        {
+            NavigateTag("home");
+            return;
+        }
+
         SelectTag("tools");
         if (viaList && ContentFrame.CurrentSourcePageType != typeof(ToolsPage))
             NavigateFrame(typeof(ToolsPage));
 
         
         
-        var def = ToolCatalog.All.FirstOrDefault(t => t.Page == pageType);
         if (def is not null && ToolCarrier.RequestFor(def.WebToolId, pageType, parameter) is { } request)
         {
             NavigateFrame(typeof(ToolHostPage), request);
@@ -733,6 +743,15 @@ public sealed partial class ShellPage : UserControl
 
         if (toolDef?.Page is not null)
         {
+            // 前瞻功能关闭时工具页整体隐藏（2026-12-26）：深链 / 旧入口 / 搜索结果一律回首页
+            if (!ToolCatalog.IsAvailable(toolDef))
+            {
+                CurrentTag = "home";
+                SelectTag("home");
+                NavigateFrame(HomePageType);
+                return;
+            }
+
             
             
             

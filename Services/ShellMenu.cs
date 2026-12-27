@@ -47,7 +47,7 @@ public static class ShellMenu
             {
                 new("PickColor", "图片取色", "--color"),
                 new("QrShare", "生成二维码", "--qr"),
-                new("Hash", "校验编码", "--hash"),
+                new("Hash", "校验哈希", "--hash"),
             }),
 
         // 文件夹
@@ -379,7 +379,10 @@ public static class ShellMenu
 
             // 两处都要看：右键菜单 + .md 的 ProgID。
             // 只看前者的话，从没有文件关联的旧版本升上来会一直以为"已经对好了"，ProgID 永远写不进去。
-            return PointsToExe(exe, @"Software\Classes\ClassSoftwareHub\shell\QrShare\command")
+            // ⛔ 2026-11-30 起子项挂在父键自己的 shell 下，旧版跨键路径 Software\Classes\ClassSoftwareHub\shell\...
+            //    已在 Remove() 中删除，别再拿它做判断。
+            return PointsToExe(exe, @"Software\Classes\*\shell\ClassSoftwareHub\shell\QrShare\command")
+                && PointsToExe(exe, @"Software\Classes\Directory\shell\ClassSoftwareHub.Folder\shell\GhostClean\command")
                 && PointsToExe(exe, $@"Software\Classes\{MarkdownProgId}\shell\open\command");
         }
         catch

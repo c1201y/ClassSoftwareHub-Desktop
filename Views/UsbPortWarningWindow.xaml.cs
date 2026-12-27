@@ -116,14 +116,6 @@ public sealed partial class UsbPortWarningWindow : Window
             _chrome.AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
         }
 
-        // 流光层也是置顶的分层窗口：每次弹出后把提醒抬到流光上面，别让光盖住文字
-        try
-        {
-            _ = SetWindowPos(_chrome.Hwnd, new IntPtr(-1), 0, 0, 0, 0,
-                0x0001 | 0x0002 | 0x0010);
-        }
-        catch { }
-
         PlayIn(edge);
 
         _autoTimer.Interval = TimeSpan.FromMilliseconds(AutoHideMs);
@@ -317,6 +309,4 @@ public sealed partial class UsbPortWarningWindow : Window
         UsbPortReminder.Dismiss();
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
 }

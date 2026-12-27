@@ -26,7 +26,7 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="16,0,140,0" Background="Transparent">
-            <TextBlock Text="编码 / 哈希校验" FontSize="12" Opacity="0.7" VerticalAlignment="Center" />
+            <TextBlock Text="文件哈希校验" FontSize="12" Opacity="0.7" VerticalAlignment="Center" />
         </Grid>
 
         <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Padding="20,4,20,20" VerticalScrollBarVisibility="Auto">

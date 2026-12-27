@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.VersionHistoryDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="版本记录"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!-- 本机运行过的版本记录弹窗；与「从仓库回滚」分开，底部只有「关闭」。 -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">680</x:Double>
+        <Style x:Key="DialogCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <ScrollViewer x:Name="ListScroll" MinWidth="560" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="ListPanel" Spacing="4" />
+    </ScrollViewer>
+</ContentDialog>

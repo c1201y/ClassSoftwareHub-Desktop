@@ -472,6 +472,7 @@ public sealed partial class WelcomePageV2 : Page
                     _heroSourceHeight = bmp.PixelHeight;
                 }
                 LayoutHeroArt();
+                App.NotifyFirstScreenReady();
             };
             HeroArt.Source = bmp;
             LayoutHeroArt();
@@ -766,7 +767,7 @@ public sealed partial class WelcomePageV2 : Page
 
         foreach (var tool in ToolCatalog.All)
         {
-            if (tool.Page is null || tool.WindowType is not null || tool.Hidden) continue;
+            if (tool.Page is null || tool.WindowType is not null || !ToolCatalog.IsAvailable(tool)) continue;
             if (!seen.Add(tool.Id)) continue;
 
             var desc = tool.Desc;

@@ -34,7 +34,7 @@ public sealed partial class QrCodeToolPage : Page
     }
 
     /// <summary>
-    /// 放进独立小窗时用紧凑版式：窗口标题栏已经写着「二维码分享」，页面里就不再重复一遍大标题，
+    /// 放进独立小窗时用紧凑版式：窗口标题栏已经写着「QR 局域网传输」，页面里就不再重复一遍大标题，
     /// 上下留白也收掉，让 620 高的小窗一屏能放下（2026-11-27）。
     /// </summary>
     public void UseCompactLayout()

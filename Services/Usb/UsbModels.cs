@@ -97,9 +97,14 @@ public sealed class UsbRecentFile
     public string Category { get; init; } = "";
 
     public long SizeBytes { get; init; }
+
+    /// <summary>文件本身的最后修改时间。</summary>
     public DateTime Modified { get; init; }
+
+    /// <summary>最近活动时间（修改 / 创建 / 重命名等，列表排序与显示用）。</summary>
+    public DateTime ActivityTime { get; init; }
 
     public string SizeText => UsbDevice.FormatSize(SizeBytes);
 
-    public string ModifiedText => Modified.ToString("yyyy-MM-dd HH:mm");
+    public string ModifiedText => ActivityTime.ToString("yyyy-MM-dd HH:mm");
 }

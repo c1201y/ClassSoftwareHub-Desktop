@@ -27,9 +27,9 @@
             <StackPanel Grid.Column="1" MaxWidth="960" Spacing="14">
 
                 <StackPanel x:Name="TitleBlock" Spacing="4">
-                    <TextBlock Text="二维码分享" FontSize="28" FontWeight="Bold" />
+                    <TextBlock Text="QR 局域网传输" FontSize="28" FontWeight="Bold" />
                     <TextBlock FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
-                               Text="粘贴链接或选择一个文件，生成后手机扫码即可打开或下载。" />
+                               Text="输入链接或选择本机文件生成二维码，同一局域网内手机扫码即可打开或下载。" />
                 </StackPanel>
 
                 <Grid ColumnSpacing="24">

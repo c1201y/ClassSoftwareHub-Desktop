@@ -152,6 +152,7 @@
                 <ComboBox x:Name="BackdropCombo" MinWidth="170" SelectionChanged="Backdrop_SelectionChanged">
                     <ComboBoxItem Content="亚克力（半透明）" Tag="acrylic" />
                     <ComboBoxItem Content="云母（更接近系统窗口）" Tag="mica" />
+                    <ComboBoxItem Content="磨砂玻璃（柔和通透）" Tag="frosted" />
                     <ComboBoxItem Content="纯色（最省性能）" Tag="solid" />
                 </ComboBox>
             </controls:SettingsCard>

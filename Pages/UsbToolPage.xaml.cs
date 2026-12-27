@@ -16,7 +16,7 @@ using Windows.Foundation;
 namespace ClassSoftwareHub.Desktop.Pages;
 
 /// <summary>
-/// 「U盘工具」页（2026-12-26 三改）：仅保留设置 + USB 接口位置选择。
+/// 「U 盘工具」页（2026-12-26 三改）：仅保留设置 + USB 接口位置选择。
 /// 插入 U 盘时的设备信息、最近文档与安全弹出都在各设备的浮窗（<see cref="Views.UsbArrivalFlyoutWindow"/>）里；
 /// 端口防撞提醒的流光与卡片则从本页选定的接口位置弹出。
 /// </summary>

@@ -37,7 +37,7 @@ public static class ClassroomTimer
     private static bool _running;
     private static bool _finished;
 
-    /// <summary>每 100ms 一次（仅用于页面刷新大数字与进度条）。</summary>
+    /// <summary>每 33ms 一次（约 30 fps，页面显示毫秒）。</summary>
     public static event Action? Tick;
 
     /// <summary>到点瞬间（页面若还在，用它开始闪烁；不在时只响铃）。</summary>
@@ -156,7 +156,7 @@ public static class ClassroomTimer
         if (queue is null) return;      // 没有 UI 线程（理论上不会）就只当个状态容器
 
         _tick = queue.CreateTimer();
-        _tick.Interval = TimeSpan.FromMilliseconds(100);
+        _tick.Interval = TimeSpan.FromMilliseconds(33);
         _tick.IsRepeating = true;
         _tick.Tick += (_, _) => OnTick();
     }

@@ -48,7 +48,6 @@ public sealed class TrayIcon : IDisposable
     private const uint DBT_DEVICEARRIVAL = 0x8000;
     private const uint DBT_DEVICEREMOVECOMPLETE = 0x8004;
     private const uint DBT_DEVTYP_VOLUME = 0x0002;
-    private const uint DEVICE_NOTIFY_WINDOW_HANDLE = 0x00000000;
 
     private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     private const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_INFO = 0x10;
@@ -200,12 +199,6 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     private static extern bool KillTimer(IntPtr hWnd, UIntPtr nIDEvent);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "RegisterDeviceNotificationW")]
-    private static extern IntPtr RegisterDeviceNotification(IntPtr hRecipient, ref DEV_BROADCAST_VOLUME notificationFilter, uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnregisterDeviceNotification(IntPtr handle);
-
     // 托盘自动重试：开机自启时 explorer 可能还没就绪，第一次 NIM_ADD 会失败。
     // 原实现失败后整场会话都不会再挂图标，用户就只剩任务管理器一个入口（2026-11-27 加）。
     private const uint RetryTimerId = 1;
@@ -223,7 +216,6 @@ public sealed class TrayIcon : IDisposable
     private string _tip = "ClassSoftwareHub";
     private bool _added;
     private bool _disposed;
-    private IntPtr _deviceNotify = IntPtr.Zero;
 
     public bool IsReady => _added;
 
@@ -269,8 +261,8 @@ public sealed class TrayIcon : IDisposable
                 return false;
             }
 
-            RegisterVolumeNotification();
-
+            // 卷到达 / 移除（DBT_DEVTYP_VOLUME）由系统广播给所有顶层窗口，不需要也不能用
+            // RegisterDeviceNotification 登记（对卷类型调用会返回 ERROR_INVALID_DATA）。
             var ok = AddIcon();
             if (!ok) BeginRetry();
             return ok;
@@ -279,31 +271,6 @@ public sealed class TrayIcon : IDisposable
         {
             Log("Setup 异常: " + ex);
             return false;
-        }
-    }
-
-    /// <summary>
-    /// 在托盘消息窗口上登记卷到达 / 移除通知（U 盘插拔提示用）。
-    /// 失败不影响托盘本身，只记日志。
-    /// </summary>
-    private void RegisterVolumeNotification()
-    {
-        try
-        {
-            if (_hwnd == IntPtr.Zero || _deviceNotify != IntPtr.Zero) return;
-
-            var filter = new DEV_BROADCAST_VOLUME
-            {
-                dbcv_size = (uint)Marshal.SizeOf<DEV_BROADCAST_VOLUME>(),
-                dbcv_devicetype = DBT_DEVTYP_VOLUME,
-            };
-            _deviceNotify = RegisterDeviceNotification(_hwnd, ref filter, DEVICE_NOTIFY_WINDOW_HANDLE);
-            if (_deviceNotify == IntPtr.Zero)
-                Log($"登记卷插拔通知失败: {Marshal.GetLastWin32Error()}");
-        }
-        catch (Exception ex)
-        {
-            Log("登记卷插拔通知异常: " + ex.Message);
         }
     }
 
@@ -614,11 +581,6 @@ public sealed class TrayIcon : IDisposable
                 };
                 Shell_NotifyIcon(NIM_DELETE, ref data);
                 _added = false;
-            }
-            if (_deviceNotify != IntPtr.Zero)
-            {
-                UnregisterDeviceNotification(_deviceNotify);
-                _deviceNotify = IntPtr.Zero;
             }
             if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
             UnregisterClass(_className, GetModuleHandle(null));

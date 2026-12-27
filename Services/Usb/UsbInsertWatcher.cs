@@ -34,13 +34,18 @@ public static class UsbInsertWatcher
     {
         if (letters.Length == 0) return;
 
+        AppLog.Info("usb", $"卷{(arrived ? "到达" : "移除")}通知：{string.Join("、", letters)}");
+
         if (!arrived)
         {
             RunOnUi(() => UsbArrivalFlyoutWindow.HideForRemoval(letters));
             return;
         }
 
-        _ = HandleArrivalAsync(letters);
+        // 一次广播可能带多个盘符（同时插入两块 U 盘 / 多分区）：每个盘符单独解析，
+        // 别把第二块盘当成第一块设备的附庸丢掉。同一设备的多个分区由 Show 按设备去重。
+        foreach (var letter in letters)
+            _ = HandleArrivalAsync(new[] { letter });
     }
 
     private static void RunOnUi(Action action)
@@ -73,8 +78,12 @@ public static class UsbInsertWatcher
                     await Task.Delay(MountRetryDelayMs, cts.Token).ConfigureAwait(false);
             }
 
-            // 不是 USB 存储（读卡器空槽、光驱、虚拟盘等）：不弹浮窗
-            if (device is null) return;
+            // 不是 USB 存储（读卡器空槽、光驱、虚拟盘等），或卷还没有真正挂上：不弹浮窗
+            if (device is null)
+            {
+                AppLog.Info("usb", $"卷 {string.Join("、", letters)} 未识别到 USB 存储设备（可能未分配盘符或未挂载）");
+                return;
+            }
 
             var settings = App.Settings.Current;
             if (!settings.UsbFlyoutEnabled)

@@ -115,7 +115,7 @@ public sealed partial class HashCheckWindow : Window
         {
             var hwnd = WindowNative.GetWindowHandle(this);
             _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd));
-            _appWindow.Title = "编码 / 哈希校验";
+            _appWindow.Title = "文件哈希校验";
 
             if (_appWindow.Presenter is OverlappedPresenter p)
             {

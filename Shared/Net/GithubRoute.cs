@@ -42,6 +42,15 @@ public static class GithubRoutes
 /// </summary>
 public sealed record DownloadCandidate(string Url, string? Referer, string? ApiKey = null)
 {
+    /// <summary>
+    /// 直连某个固定 IP（连接层替换 DNS 结果，TLS SNI 与 Host 仍用原域名）。
+    /// 网页 / 接口 / 静态资源走的「IP 上游」候选用它；下载链路为空表示按原地址解析。
+    /// </summary>
+    public string? PinIp { get; init; }
+
+    /// <summary>3xx 是否交给调用方处理（网页请求要给浏览器原样回 302，不能自己跟掉）。</summary>
+    public bool FollowRedirects { get; init; } = true;
+
     public static DownloadCandidate Direct(string url) => new(url, null);
 
     /// <summary>

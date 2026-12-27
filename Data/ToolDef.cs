@@ -60,6 +60,12 @@ public sealed class ToolDef
     /// <summary>暂时隐藏：仍留在工具表与路由里，但不进导航与搜索，深链仍可打开。</summary>
     public bool Hidden { get; init; }
 
+    /// <summary>
+    /// 所属的前瞻功能开关（<see cref="Services.FeatureGateKeys"/>，2026-12-26 加）。
+    /// 非空时：该开关关闭，这个工具就像隐藏一样不进导航 / 搜索，深链也回首页。
+    /// </summary>
+    public string? GateKey { get; init; }
+
     public override string ToString() => Name;
 }
 
@@ -100,9 +106,9 @@ public static class ToolCatalog
         },
         new ToolDef
         {
-            Id = "encoding", Name = "编码 / 哈希工具",
+            Id = "encoding", Name = "文件哈希校验",
             Group = ToolGroup.Utility,
-            Desc = "校验文件：拖入即得 MD5 / SHA-1 / SHA-256 / SHA-512，可粘贴官方值自动核对；也可做 Base64、URL 编解码。",
+            Desc = "拖入文件即得 MD5 / SHA-1 / SHA-256 / SHA-512，粘贴官方值自动核对。",
             Glyph = "\uE943", Page = typeof(EncodingToolPage)
         },
         new ToolDef
@@ -114,10 +120,11 @@ public static class ToolCatalog
         },
         new ToolDef
         {
-            Id = "qrcode", Name = "二维码生成器",
+            Id = "qrcode", Name = "QR 局域网传输",
             Group = ToolGroup.Utility,
-            Desc = "把文本、链接或文件生成二维码；可设置有效期并保存图片。",
-            Glyph = "\uE8FE", Page = typeof(QrCodeToolPage)
+            Desc = "把链接或本机文件生成二维码，同一局域网内手机扫码即可打开或下载。",
+            // 二维码字形走 IconGlyph.Qr：Win11 显示标准二维码图标（ED14），Win10 退到 E8B3。
+            Glyph = Core.IconGlyph.Qr, Page = typeof(QrCodeToolPage)
         },
         new ToolDef
         {
@@ -271,11 +278,31 @@ public static class ToolCatalog
         // 2026-12-25：U 盘工具（仅设置；插入时的浮窗展示设备信息、最近文档与安全弹出）。
         new ToolDef
         {
-            Id = "usb-tool", Name = "U盘工具",
+            Id = "usb-tool", Name = "U 盘工具",
             Group = ToolGroup.System,
             Desc = "设置插入 U 盘时显示的贴边气泡浮窗，以及是否列出最近修改的文档。",
             Glyph = "\uE88E", Page = typeof(ClassSoftwareHub.Desktop.Pages.UsbToolPage)
         },
+        // 2026-12-26：GitHub 本地加速（v1.3 清单 06–11；前瞻功能「本地反代」开启时才出现）。
+        new ToolDef
+        {
+            Id = "localproxy", Name = "GitHub 本地加速",
+            Group = ToolGroup.System,
+            Desc = "通过本机中转加速 GitHub 下载，可选软件加速或全局加速。",
+            Glyph = "\uE774", Page = typeof(ClassSoftwareHub.Desktop.Pages.LocalProxyPage),
+            GateKey = Services.FeatureGateKeys.LocalProxy
+        },
         // 2026-11-21 Nick 要求取消：单词默写整块移除（页面文件同时删除）。
     };
+
+    /// <summary>
+    /// 工具当前是否可用：没被 Hidden 且所属前瞻功能开关（如有）已开启。
+    /// 导航、搜索、首页推荐与实际路由共用这一处判断（2026-12-26）。
+    /// </summary>
+    public static bool IsAvailable(ToolDef tool)
+    {
+        if (tool.Hidden) return false;
+        if (!string.IsNullOrEmpty(tool.GateKey) && !Services.FeatureGate.IsEnabled(tool.GateKey)) return false;
+        return true;
+    }
 }

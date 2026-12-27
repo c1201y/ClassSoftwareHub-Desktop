@@ -83,6 +83,35 @@ public sealed class LocalProxyMetrics
         lock (_gate) _buckets.Clear();
     }
 
+    /// <summary>全部桶的合计（页面「流量统计」卡片用）。</summary>
+    public sealed record Totals(
+        long Requests, long Success, long Failure, long Bytes,
+        long Retries, long CircuitBreaker, long DirectFallbacks,
+        double AvgFirstByteMs, double AvgTotalMs);
+
+    public Totals GetTotals()
+    {
+        lock (_gate)
+        {
+            long requests = 0, success = 0, failure = 0, bytes = 0, retries = 0, breaker = 0, fallback = 0, firstSum = 0, totalSum = 0;
+            foreach (var bucket in _buckets.Values)
+            {
+                requests += bucket.Requests;
+                success += bucket.Success;
+                failure += bucket.Failure;
+                bytes += bucket.Bytes;
+                retries += bucket.Retries;
+                breaker += bucket.CircuitBreaker;
+                fallback += bucket.DirectFallbacks;
+                firstSum += bucket.FirstByteMs;
+                totalSum += bucket.TotalMs;
+            }
+            var avgFirst = success > 0 ? firstSum / (double)success : 0;
+            var avgTotal = success > 0 ? totalSum / (double)success : 0;
+            return new Totals(requests, success, failure, bytes, retries, breaker, fallback, avgFirst, avgTotal);
+        }
+    }
+
     public string Export()
     {
         var sb = new StringBuilder();

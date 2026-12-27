@@ -788,7 +788,7 @@ public sealed partial class DetailPage : Page
         }
         catch (Exception ex)
         {
-            Core.AppLog.Exception("detail", ex, "跳到「编码 / 哈希工具」的文件模式");
+            Core.AppLog.Exception("detail", ex, "跳到「文件哈希校验」的文件模式");
         }
     }
 

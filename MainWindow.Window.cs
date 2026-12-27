@@ -600,7 +600,15 @@ public sealed partial class MainWindow
     private void ApplyBackdrop(string kind)
     {
         kind = string.IsNullOrWhiteSpace(kind) ? "mica" : kind.Trim().ToLowerInvariant();
+        Services.FrostedGlassBackdrop.Remove(this);
         var applied = false;
+
+        if (kind == "frosted")
+        {
+            Services.FrostedGlassBackdrop.Apply(this, RootGrid);
+            _settings.Current.Backdrop = kind;
+            return;
+        }
 
         try
         {

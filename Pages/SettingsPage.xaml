@@ -146,9 +146,10 @@
                             <FontIcon Glyph="&#xE81E;" />
                         </controls:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="BackdropCombo" MinWidth="170" SelectionChanged="BackdropChoice_SelectionChanged">
-                            <ComboBoxItem Content="亚克力（半透明）" Tag="acrylic" />
-                            <ComboBoxItem Content="云母（更接近系统窗口）" Tag="mica" />
-                            <ComboBoxItem Content="纯色（最省性能）" Tag="solid" />
+                            <ComboBoxItem Content="亚克力" Tag="acrylic" />
+                            <ComboBoxItem Content="云母" Tag="mica" />
+                            <ComboBoxItem Content="磨砂玻璃" Tag="frosted" />
+                            <ComboBoxItem Content="纯色" Tag="solid" />
                         </ComboBox>
                     </controls:SettingsCard>
 
@@ -167,7 +168,7 @@
                     <controls:SettingsCard Header="资源管理器集成">
                         <controls:SettingsCard.Description>
                             <TextBlock TextWrapping="Wrap"
-                                       Text="右键菜单可直接对文件取色、生成二维码、校验编码；.md 文件还会出现在「打开方式」与「默认应用」里。" />
+                                       Text="右键菜单可直接对文件取色、生成二维码、校验哈希；.md 文件还会出现在「打开方式」与「默认应用」里。" />
                         </controls:SettingsCard.Description>
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE712;" />
@@ -179,7 +180,7 @@
                     <controls:SettingsCard x:Name="ClassicMenuCard" Header="Windows 11 经典右键菜单">
                         <controls:SettingsCard.Description>
                             <TextBlock TextWrapping="Wrap"
-                                       Text="Windows 11 的新菜单只接受打包并签名的扩展，本程序的菜单项只能收进「显示更多选项」。打开后整个右键菜单回到 Windows 10 样式，菜单项直接可见。" />
+                                       Text="Windows 11 的新菜单只接受打包并签名的扩展，本程序的菜单项只能收进「显示更多选项」。打开后回退到 Windows 10 样式，部分新版系统可能不生效。" />
                         </controls:SettingsCard.Description>
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE946;" />
@@ -253,15 +254,6 @@
                                       Toggled="TraySwitch_Toggled" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="显示器适配"
-                                           Description="当前显示器的缩放、分辨率与显示模式，跨屏拖动后自动刷新。">
-                        <controls:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE7F4;" />
-                        </controls:SettingsCard.HeaderIcon>
-                        <TextBlock x:Name="DisplayInfoText" TextWrapping="Wrap"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </controls:SettingsCard>
                 </StackPanel>
 
                 
@@ -366,27 +358,6 @@
 
                 
                 
-
-                <TextBlock Text="查阅单词" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
-                <StackPanel Spacing="4">
-
-                    <controls:SettingsCard Header="词典源优先级" Description="先查本地，未收录再联网。">
-                        <controls:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE8F1;" />
-                        </controls:SettingsCard.HeaderIcon>
-
-                        
-
-                        <ComboBox x:Name="DictSourceCombo" MinWidth="128"
-                                  SelectionChanged="DictSource_SelectionChanged">
-                            <ComboBoxItem Content="离线优先" Tag="offline-first" />
-                            <ComboBoxItem Content="在线优先" Tag="online-first" />
-                            <ComboBoxItem Content="仅离线" Tag="offline-only" />
-                            <ComboBoxItem Content="仅在线" Tag="online-only" />
-                        </ComboBox>
-                    </controls:SettingsCard>
-
-                </StackPanel>
 
                 
                 
@@ -520,41 +491,13 @@
                     </controls:SettingsCard>
 
                     
-                    <controls:SettingsExpander x:Name="LogExpander" Header="本地日志"
-                                               Description="可展开查看，也可删除某一次。"
-                                               IsExpanded="False"
-                                               Expanded="Log_Expanded">
-                        <controls:SettingsExpander.HeaderIcon>
+                    <controls:SettingsCard x:Name="LocalLogsCard" Header="本地日志"
+                                           Description="查看每次运行留下的日志。"
+                                           IsClickEnabled="True" Click="OpenLocalLogsDialog_Click">
+                        <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE7C3;" />
-                        </controls:SettingsExpander.HeaderIcon>
-                        <controls:SettingsExpander.Items>
-                            <controls:SettingsCard Header="日志目录">
-                                <controls:SettingsCard.Description>
-                                    <StackPanel Spacing="6" Margin="0,4,0,0">
-                                        <TextBlock x:Name="LogDirText" TextWrapping="Wrap"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock x:Name="LogSummaryText" TextWrapping="Wrap"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="打开日志目录" Click="OpenLogDir_Click" />
-                                        </StackPanel>
-                                        <StackPanel x:Name="LogList" Spacing="6" />
-                                        
-                                        <StackPanel x:Name="LogPager" Orientation="Horizontal" Spacing="8"
-                                                    Margin="0,4,0,0" Visibility="Collapsed">
-                                            <Button x:Name="LogPrevButton" Content="上一页" Click="LogPrev_Click" />
-                                            <TextBlock x:Name="LogPageText" VerticalAlignment="Center"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Button x:Name="LogNextButton" Content="下一页" Click="LogNext_Click" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </controls:SettingsCard.Description>
-                            </controls:SettingsCard>
-                        </controls:SettingsExpander.Items>
-                    </controls:SettingsExpander>
+                        </controls:SettingsCard.HeaderIcon>
+                    </controls:SettingsCard>
 
                 </StackPanel>
 
@@ -564,31 +507,12 @@
                 <TextBlock Text="软件内容" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,8" />
                 <StackPanel Spacing="4">
 
-                    <controls:SettingsCard x:Name="ContentCard" Header="软件内容">
+                    <controls:SettingsCard x:Name="ContentCard" Header="软件内容"
+                                           Description="查看软件清单与内容来源。"
+                                           IsClickEnabled="True" Click="OpenContentDialog_Click">
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8B7;" />
                         </controls:SettingsCard.HeaderIcon>
-                        <controls:SettingsCard.Description>
-                            <StackPanel Spacing="6" Margin="0,4,0,0">
-                                <TextBlock Text="每次启动自动获取最新清单。"
-                                           TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock x:Name="ContentSummary" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="ContentSource" TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock x:Name="ContentIssues" TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                                    <Button Content="重新读取内容" Click="ReloadContent_Click" />
-                                    <Button Content="从网络获取" Click="SyncContent_Click" />
-                                    <Button Content="打开内容目录" Click="OpenContentDir_Click" />
-                                </StackPanel>
-                            </StackPanel>
-                        </controls:SettingsCard.Description>
                     </controls:SettingsCard>
 
                     
@@ -596,21 +520,21 @@
 
 
 
-                    <controls:SettingsCard Header="GitHub 下载体验优化">
+                    <controls:SettingsCard>
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE945;" />
                         </controls:SettingsCard.HeaderIcon>
-                        <controls:SettingsCard.Description>
-                            <StackPanel Spacing="6" Margin="0,4,0,0">
-                                <TextBlock Text="仅影响 GitHub 来源，官网直链不受影响。"
-                                           TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock x:Name="GithubRouteHint" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <controls:SettingsCard.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="GitHub 下载体验优化" VerticalAlignment="Center" />
+                                <Button Width="28" Height="28" Padding="0" MinWidth="0"
+                                        VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
+                                        Click="GithubInfo_Click"
+                                        ToolTipService.ToolTip="说明" AutomationProperties.Name="说明">
+                                    <FontIcon Glyph="&#xE946;" FontSize="14" />
+                                </Button>
                             </StackPanel>
-                        </controls:SettingsCard.Description>
+                        </controls:SettingsCard.Header>
                         <ComboBox x:Name="GithubRouteCombo" MinWidth="240"
                                   SelectionChanged="GithubRoute_SelectionChanged">
                             <ComboBoxItem Tag="auto">
@@ -640,23 +564,22 @@
 
 
 
-                    <controls:SettingsCard Header="下载文件夹">
+                    <controls:SettingsCard>
                         <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8B7;" />
                         </controls:SettingsCard.HeaderIcon>
-                        <controls:SettingsCard.Description>
-                            <StackPanel Spacing="8" Margin="0,4,0,0">
-                                <TextBlock x:Name="DownloadDirText" TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="更改文件夹…" Click="DownloadDir_Change_Click" />
-                                    <Button Content="打开文件夹" Click="DownloadDir_Open_Click" />
-                                    <Button x:Name="DownloadDirResetBtn" Content="恢复默认"
-                                            Click="DownloadDir_Reset_Click" />
-                                </StackPanel>
+                        <controls:SettingsCard.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="下载文件夹" VerticalAlignment="Center" />
+                                <Button Width="28" Height="28" Padding="0" MinWidth="0"
+                                        VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
+                                        Click="DownloadFolderInfo_Click"
+                                        ToolTipService.ToolTip="说明" AutomationProperties.Name="说明">
+                                    <FontIcon Glyph="&#xE946;" FontSize="14" />
+                                </Button>
                             </StackPanel>
-                        </controls:SettingsCard.Description>
+                        </controls:SettingsCard.Header>
+                        <Button Content="更改文件夹…" Click="DownloadDir_Change_Click" />
                     </controls:SettingsCard>
 
                 </StackPanel>
@@ -792,66 +715,21 @@
 
                     
 
-                    <controls:SettingsExpander x:Name="HistoryExpander" Header="版本记录"
-                                               Description="本机运行过哪些版本，以及可以从仓库装回的旧版本。"
-                                               IsExpanded="False"
-                                               Expanded="History_Expanded">
-                        <controls:SettingsExpander.HeaderIcon>
+                    <controls:SettingsCard Header="从仓库回滚"
+                                           Description="装回仓库里发布过的版本。"
+                                           IsClickEnabled="True" Click="OpenRollbackDialog_Click">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE72C;" />
+                        </controls:SettingsCard.HeaderIcon>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="版本记录"
+                                           Description="查看本机运行过的版本。"
+                                           IsClickEnabled="True" Click="OpenVersionHistoryDialog_Click">
+                        <controls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE81C;" />
-                        </controls:SettingsExpander.HeaderIcon>
-                        <controls:SettingsExpander.Items>
-
-                            <controls:SettingsCard Header="本机运行过的版本">
-                                <controls:SettingsCard.Description>
-                                    <StackPanel Spacing="4" Margin="0,4,0,0">
-                                        <TextBlock Text="应用每次启动都会记一条（时间为本机时间），按时间倒序。"
-                                                   TextWrapping="Wrap"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <StackPanel x:Name="LocalHistoryList" Spacing="6" />
-                                        
-                                        <StackPanel x:Name="LocalHistoryPager" Orientation="Horizontal" Spacing="8"
-                                                    Margin="0,4,0,0" Visibility="Collapsed">
-                                            <Button x:Name="LocalHistoryPrevButton" Content="上一页" Click="LocalHistoryPrev_Click" />
-                                            <TextBlock x:Name="LocalHistoryPageText" VerticalAlignment="Center"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Button x:Name="LocalHistoryNextButton" Content="下一页" Click="LocalHistoryNext_Click" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </controls:SettingsCard.Description>
-                            </controls:SettingsCard>
-
-                            <controls:SettingsCard Header="从仓库装回旧版本">
-                                <controls:SettingsCard.Description>
-                                    <StackPanel Spacing="8" Margin="0,4,0,0">
-                                        <TextBlock Text="装回旧版会覆盖程序文件，设置不受影响。"
-                                                   TextWrapping="Wrap"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button x:Name="LoadHistoryButton" Content="从仓库加载可回滚的版本"
-                                                    Click="LoadHistory_Click" />
-                                            <ProgressRing x:Name="HistoryRing" Width="20" Height="20"
-                                                          IsActive="False" Visibility="Collapsed" />
-                                        </StackPanel>
-                                        <StackPanel x:Name="HistoryList" Spacing="6" />
-                                        
-
-                                        <StackPanel x:Name="HistoryPager" Orientation="Horizontal" Spacing="8"
-                                                    Margin="0,4,0,0" Visibility="Collapsed">
-                                            <Button x:Name="HistoryPrevButton" Content="上一页" Click="HistoryPrev_Click" />
-                                            <TextBlock x:Name="HistoryPageText" VerticalAlignment="Center"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Button x:Name="HistoryNextButton" Content="下一页" Click="HistoryNext_Click" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </controls:SettingsCard.Description>
-                            </controls:SettingsCard>
-
-                        </controls:SettingsExpander.Items>
-                    </controls:SettingsExpander>
+                        </controls:SettingsCard.HeaderIcon>
+                    </controls:SettingsCard>
 
                 </StackPanel>
 

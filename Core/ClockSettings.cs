@@ -5,7 +5,7 @@ using Windows.UI;
 
 namespace ClassSoftwareHub.Desktop.Core;
 
-public enum ClockVeil { None, White, Black, Acrylic, Mica }
+public enum ClockVeil { None, White, Black, Acrylic }
 public enum ClockTone { Theme, Light, Dark }
 public enum ClockInk { Auto, White, Black }
 
@@ -57,7 +57,12 @@ public sealed class ClockSettings
 /// <summary>把设置翻译成颜色 / 画刷 / 文字（页面预览与全屏窗口共用，保证两边一致）。</summary>
 public static class ClockRender
 {
-    public static readonly string[] VeilLabels = { "无", "白色蒙版", "黑色蒙版", "亚克力（Acrylic）", "云母（Mica）" };
+    public static readonly string[] VeilLabels = { "无", "白色蒙版", "黑色蒙版", "亚克力" };
+
+    /// <summary>旧存档里存过「云母」(4)，撤掉后统一折成现在的亚克力（原云母效果）。</summary>
+    public static ClockVeil NormalizeVeil(ClockVeil veil)
+        => (int)veil == 4 ? ClockVeil.Acrylic
+           : (int)veil >= 0 && (int)veil < VeilLabels.Length ? veil : ClockVeil.None;
     public static readonly string[] ToneLabels = { "跟随应用主题", "白色", "黑色" };
     public static readonly string[] InkLabels = { "自动（跟随底色）", "白色字", "黑色字" };
 
@@ -116,20 +121,17 @@ public static class ClockRender
     public static Brush BaseBrush(ClockSettings s, bool darkTheme)
         => new SolidColorBrush(BaseColor(s.Tone, darkTheme));
 
-    /// <summary>蒙版 / 材质。亚克力、云母用 AcrylicBrush（真的会模糊底下的背景图）；资源不支持时退回半透明纯色。</summary>
+    /// <summary>蒙版 / 材质。2026-12-27 Nick：撤掉「假云母」，亚克力改用原云母那套更沉稳的深色效果。</summary>
     public static Brush VeilBrush(ClockSettings s)
     {
         var a = Math.Clamp(s.VeilStrength / 100.0, 0, 1);
-        switch (s.Veil)
+        switch (NormalizeVeil(s.Veil))
         {
             case ClockVeil.White:
                 return new SolidColorBrush(Color.FromArgb((byte)(a * 255), 255, 255, 255));
             case ClockVeil.Black:
                 return new SolidColorBrush(Color.FromArgb((byte)(a * 255), 0, 0, 0));
             case ClockVeil.Acrylic:
-                return Acrylic(Color.FromArgb(255, 255, 255, 255), Math.Clamp(0.04 + 0.28 * a, 0, 1),
-                               Color.FromArgb((byte)(255 * Math.Clamp(0.35 + a * 0.4, 0, 1)), 255, 255, 255));
-            case ClockVeil.Mica:
                 return Acrylic(Color.FromArgb(255, 12, 12, 12), Math.Clamp(0.10 + 0.55 * a, 0, 1),
                                Color.FromArgb((byte)(255 * Math.Clamp(0.45 + a * 0.45, 0, 1)), 12, 12, 12));
             default:

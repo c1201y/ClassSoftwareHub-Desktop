@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.LocalLogsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="本地日志"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!-- 本地日志弹窗：目录、每次运行的列表与删除确认都在弹窗内，底部只有「关闭」。 -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+        <Style x:Key="DialogCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <Grid>
+        <Grid x:Name="ListLayer" MinWidth="640" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="DirText" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="SummaryText" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="打开日志目录" Click="OpenDir_Click" VerticalAlignment="Center" />
+            </Grid>
+
+            <ScrollViewer x:Name="ListScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ListPanel" Spacing="4" />
+            </ScrollViewer>
+
+            <StackPanel x:Name="Pager" Grid.Row="3" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                <Button x:Name="PrevButton" Content="上一页" Click="Prev_Click" />
+                <TextBlock x:Name="PageText" VerticalAlignment="Center"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="NextButton" Content="下一页" Click="Next_Click" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel x:Name="ConfirmLayer" MinWidth="560" Spacing="14" Visibility="Collapsed">
+            <TextBlock x:Name="ConfirmText" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="确认删除" Click="ConfirmDelete_Click" Style="{ThemeResource AccentButtonStyle}" />
+                <Button Content="返回" Click="CancelDelete_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</ContentDialog>

@@ -12,7 +12,7 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarHost" Grid.Row="0" Padding="20,0,150,0" Background="Transparent">
-            <TextBlock Text="二维码分享" FontSize="12" Opacity="0.65" VerticalAlignment="Center" />
+            <TextBlock Text="QR 局域网传输" FontSize="12" Opacity="0.65" VerticalAlignment="Center" />
         </Grid>
 
         <Grid x:Name="HostRoot" Grid.Row="1" />

@@ -26,6 +26,13 @@ public static class BackdropHost
     {
         var kind = string.IsNullOrWhiteSpace(prefer) ? SettingBackdrop() : prefer!;
         kind = string.IsNullOrWhiteSpace(kind) ? "acrylic" : kind.Trim().ToLowerInvariant();
+        FrostedGlassBackdrop.Remove(win);
+
+        if (kind == "frosted")
+        {
+            FrostedGlassBackdrop.Apply(win, root);
+            return "frosted";
+        }
 
         try
         {

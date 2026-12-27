@@ -43,7 +43,7 @@ public sealed class ClockPreset
     public ClockSettings ToSettings() => new()
     {
         BackgroundImagePath = BackgroundImagePath,
-        Veil = Veil,
+        Veil = ClockRender.NormalizeVeil(Veil),
         VeilStrength = VeilStrength,
         Tone = Tone,
         Ink = Ink,
@@ -62,9 +62,9 @@ public sealed class ClockPreset
             string.IsNullOrWhiteSpace(BackgroundImagePath)
                 ? "无背景图"
                 : "背景图 " + Path.GetFileName(BackgroundImagePath),
-            Veil == ClockVeil.None
+            ClockRender.NormalizeVeil(Veil) == ClockVeil.None
                 ? "无蒙版"
-                : $"{ClockRender.VeilLabels[(int)Veil]} {Math.Round(VeilStrength)}%",
+                : $"{ClockRender.VeilLabels[(int)ClockRender.NormalizeVeil(Veil)]} {Math.Round(VeilStrength)}%",
             ClockRender.ToneLabels[(int)Tone],
             ClockRender.FontLabels[Math.Max(0, Array.IndexOf(ClockRender.FontFamilies, FontFamily))],
         };

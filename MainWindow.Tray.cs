@@ -65,7 +65,7 @@ public sealed partial class MainWindow
             _tray.MenuItems.Add(new TrayMenuItem { Text = "截屏贴图", Command = "screenshot", Glyph = "\uE722" });
             _tray.MenuItems.Add(new TrayMenuItem { Text = "自由视角", Command = "free-view", Glyph = "\uE890" });
             _tray.MenuItems.Add(new TrayMenuItem { Text = "放大镜", Command = "mag", Glyph = "\uE8A3" });
-            _tray.MenuItems.Add(new TrayMenuItem { Text = "U盘工具", Command = "usb-tool", Glyph = "\uE88E" });
+            _tray.MenuItems.Add(new TrayMenuItem { Text = "U 盘工具", Command = "usb-tool", Glyph = "\uE88E" });
             _tray.MenuItems.Add(new TrayMenuItem { Separator = true });
 
             _tray.MenuItems.Add(new TrayMenuItem { Text = "检查更新", Command = "update", Glyph = "\uE895" });

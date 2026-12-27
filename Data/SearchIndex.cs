@@ -180,7 +180,7 @@ public static class SearchIndex
         var byName = new List<SearchHit>();
         var byDesc = new List<SearchHit>();
 
-        foreach (var tool in ToolCatalog.All.Where(t => !t.Hidden))
+        foreach (var tool in ToolCatalog.All.Where(ToolCatalog.IsAvailable))
         {
             var hit = new SearchHit
             {
@@ -293,8 +293,8 @@ public static class SearchIndex
                 Keywords = "home 首页 主页 全部软件 start" },
         new() { Tag = "apps", Title = "软件下载", Desc = "浏览全部软件，可按分类筛选", Glyph = "\uE719", TopLevel = true,
                 Keywords = "apps app 软件 应用 下载 商店 分类" },
-        new() { Tag = "tools", Title = "内置工具", Desc = "计时器、抽号、取色、编码等内置小工具", Glyph = "\uE71D", TopLevel = true,
-                Keywords = "tools 工具 内置工具 小工具 计时器 二维码 取色 编码 哈希" },
+        new() { Tag = "tools", Title = "内置工具", Desc = "计时器、抽号、取色、哈希校验等内置小工具", Glyph = "\uE71D", TopLevel = true,
+                Keywords = "tools 工具 内置工具 小工具 计时器 二维码 QR 局域网传输 取色 哈希 校验" },
         new() { Tag = "sidebar", Title = "侧边布局", Desc = "调整侧边栏收起条与浮窗的外观", Glyph = "\uE8A0", TopLevel = true,
                 Keywords = "sidebar 侧边栏 收起 布局 浮窗 贴边" },
         new() { Tag = "announce", Title = "教室喊话", Desc = "接收远程喊话，也可向已配对的电脑发送", Glyph = "\uE720", TopLevel = true,

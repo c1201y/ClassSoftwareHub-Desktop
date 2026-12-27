@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,6 +13,7 @@
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <UseWinUI>true</UseWinUI>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     
@@ -27,10 +28,10 @@
 
 
 
-    <Version>1.2.5-insider1.4</Version>
+    <Version>1.2.5-insider1.5</Version>
     <AssemblyVersion>1.2.5.0</AssemblyVersion>
     <FileVersion>1.2.5.0</FileVersion>
-    <InformationalVersion>1.2.5-insider1.4</InformationalVersion>
+    <InformationalVersion>1.2.5-insider1.5</InformationalVersion>
     
 
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -84,6 +85,8 @@
     <PackageReference Include="QRCoder" Version="1.4.3" />
     
     <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <!--
@@ -113,6 +116,7 @@
   
   <ItemGroup>
     <EmbeddedResource Include="Web\shell-shim.js" />
+    <EmbeddedResource Include="Assets\ProxyRules\github-rules.json" />
     <EmbeddedResource Include="Assets\AppIcon-512.png" />
     <EmbeddedResource Include="Assets\StoreLogo.png" />
     <EmbeddedResource Include="Assets\AppIcon.ico" />
@@ -129,6 +133,7 @@
     
 
     <EmbeddedResource Include="Assets\dv1.2.png" />
+    <EmbeddedResource Include="Assets\launch.png" />
     <EmbeddedResource Include="Assets\SponsorCode.png" />
     
 

@@ -118,10 +118,14 @@ public static class NavLayout
     
     
     
-    public static IReadOnlyList<NavPlaceable> Tools { get; } =
+    /// <summary>
+    /// 工具页导航项（实时计算）：受前瞻功能开关控制的工具在开关关闭时不出现（2026-12-26）。
+    /// ⛔ 不要缓存成静态只读字段，否则开关切换后导航不刷新。
+    /// </summary>
+    public static IReadOnlyList<NavPlaceable> Tools =>
         ToolCatalog.All
             .Where(t => !t.Standalone)
-            .Where(t => !t.Hidden)
+            .Where(ToolCatalog.IsAvailable)
             // 窗口型工具不进导航与工具页（2026-12-05）：点了不切页面，夹在页面列表里显得空。
             // 入口统一走侧边栏 / 托盘 / 右键；搜索仍能命中（SearchIndex 直接读 ToolCatalog）。
             .Where(t => t.WindowType is null)
@@ -137,8 +141,7 @@ public static class NavLayout
             })
             .ToList();
 
-    
-    public static IReadOnlyList<NavPlaceable> All { get; } = Pages.Concat(Tools).ToList();
+    public static IReadOnlyList<NavPlaceable> All => Pages.Concat(Tools).ToList();
 
     
     public static NavPlaceable? Find(string? tag)

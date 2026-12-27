@@ -122,7 +122,6 @@ public static class UsbDeviceService
         var errors = new List<string>();
         var handles = new List<IntPtr>();
         var lockFailed = false;
-        var accessDenied = false;
         var allMediaEjected = true;
         var anyVolumeOpened = false;
 
@@ -142,7 +141,7 @@ public static class UsbDeviceService
                     allMediaEjected = false;
                     if (openError == UsbNative.ERROR_ACCESS_DENIED)
                     {
-                        accessDenied = true;
+                        // 打开卷被拒：多半是卷正被别的程序独占 / 过滤驱动拦截，同样按「被占用」处理
                         lockFailed = true;
                     }
                     else if (openError is 2 or 3)
@@ -163,9 +162,10 @@ public static class UsbDeviceService
 
                 if (!LockVolumeWithRetry(handle, out var lockError))
                 {
+                    // ⚠ FSCTL_LOCK_VOLUME 返回 5（拒绝访问）表示卷上还有别的打开文件句柄（含本进程自己），
+                    //   不是权限不足；不能据此提示「以管理员身份重试」。
                     lockFailed = true;
                     allMediaEjected = false;
-                    if (lockError == UsbNative.ERROR_ACCESS_DENIED) accessDenied = true;
                     errors.Add($"{volume.Letter}: 加锁失败（{lockError}）");
                     continue;
                 }
@@ -179,7 +179,6 @@ public static class UsbDeviceService
                 {
                     var ejectError = Marshal.GetLastWin32Error();
                     allMediaEjected = false;
-                    if (ejectError == UsbNative.ERROR_ACCESS_DENIED) accessDenied = true;
                     errors.Add($"{volume.Letter}: 弹出介质失败（{ejectError}）");
                 }
             }
@@ -192,17 +191,6 @@ public static class UsbDeviceService
         if (lockFailed)
         {
             var occupants = UsbOccupancy.Find(device);
-            if (accessDenied && occupants.Count == 0)
-            {
-                return new UsbEjectResult
-                {
-                    Status = UsbEjectStatus.AccessDenied,
-                    Message = "系统拒绝了弹出操作。请以管理员身份重新打开本应用后再试。",
-                    Occupants = occupants,
-                    Technical = string.Join("；", errors),
-                };
-            }
-
             return new UsbEjectResult
             {
                 Status = UsbEjectStatus.Occupied,

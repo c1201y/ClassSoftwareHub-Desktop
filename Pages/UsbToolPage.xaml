@@ -7,7 +7,7 @@
     xmlns:controls="using:CommunityToolkit.WinUI.Controls">
 
     <!--
-      U盘工具（2026-12-25 二改）：本页只放设置，不再展示设备列表与最近文档。
+      U 盘工具（2026-12-25 二改）：本页只放设置，不再展示设备列表与最近文档。
       真正的入口是插入 U 盘时右下角弹出的浮窗（Views/UsbArrivalFlyoutWindow）。
       版式照母版：ScrollViewer > Grid Margin 24,36,24,44 > 三列 24/*/24 > StackPanel MaxWidth 960。
     -->
@@ -22,7 +22,7 @@
             <StackPanel Grid.Column="1" MaxWidth="960" Spacing="4">
 
                 <StackPanel Spacing="6" Margin="0,0,0,20">
-                    <TextBlock Text="U盘工具" FontSize="28" FontWeight="Bold" />
+                    <TextBlock Text="U 盘工具" FontSize="28" FontWeight="Bold" />
                     <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap"
                                Text="插入 U 盘时在屏幕边缘显示气泡与操作卡片。" />
                 </StackPanel>

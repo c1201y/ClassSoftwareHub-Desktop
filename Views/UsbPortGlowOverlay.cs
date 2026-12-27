@@ -179,6 +179,8 @@ public static class UsbPortGlowOverlay
 
             RenderFrame(0);
             ShowWindow(_hwnd, SwShowNoActivate);
+            // 流光层在防撞提醒之上：提醒窗也是置顶窗，这里把流光抬到最上层
+            BringToTop();
         }
         catch (Exception ex)
         {
@@ -244,6 +246,20 @@ public static class UsbPortGlowOverlay
             return false;
         }
         return true;
+    }
+
+    /// <summary>把流光窗口提到所有置顶窗之上（含防撞提醒），避免被提醒卡片挡住。</summary>
+    private static void BringToTop()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        try
+        {
+            _ = SetWindowPos(_hwnd, HwndTopmost, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Swallow("UsbPortGlowOverlay", "Views/UsbPortGlowOverlay.cs:BringToTop", ex);
+        }
     }
 
     private static void EnsureWindowClass()
@@ -571,6 +587,9 @@ public static class UsbPortGlowOverlay
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hWnd);

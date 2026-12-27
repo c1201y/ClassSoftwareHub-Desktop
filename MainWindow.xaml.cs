@@ -105,6 +105,9 @@ public sealed partial class MainWindow : Window
             ?.Trim();
         Activated += OnFirstActivated;
 
+        // 独立启动画面：主窗口在背后静默预加载，首屏就绪后再显示（2026-12-26 二改）
+        HookLaunchCompletion();
+
         _ = BootAsync();
 
         
@@ -120,6 +123,73 @@ public sealed partial class MainWindow : Window
         if (!_shellPending) return;
         _shellPending = false;
         NativeShell.Init();
+    }
+
+    // ── 独立启动画面与主窗口的交接（2026-12-26 二改）─────────────────────────
+    // 启动画面由 Services.LaunchSplash 在 Program.Main 最早期单独建窗显示；
+    // 本窗口此时不 Activate，在背后完成 Shell / 首页 / 横幅加载，
+    // 等 App.FirstScreenReady（或首屏 Loaded 兜底）再撤启动画面、亮出已就绪的主窗口。
+    // 不等联网软件清单，离线打开不会卡住；6 秒硬上限防止加载异常时主窗口一直不出现。
+
+    private bool _launchDismissed;
+
+    private void HookLaunchCompletion()
+    {
+        if (!LaunchSplash.IsShowing) return;
+
+        App.FirstScreenReady += OnFirstScreenReady;
+        HookLaunchFallback();
+        _ = Task.Delay(6000).ContinueWith(_ => DispatcherQueue.TryEnqueue(DismissLaunchSplash));
+    }
+
+    private void HookLaunchFallback()
+    {
+        void ScheduleFallback()
+        {
+            _ = Task.Delay(900).ContinueWith(_ => DispatcherQueue.TryEnqueue(DismissLaunchSplash));
+        }
+
+        var frame = NativeShell.ShellContentFrame;
+        if (frame.Content is FrameworkElement current)
+        {
+            if (current.IsLoaded) ScheduleFallback();
+            else current.Loaded += (_, _) => ScheduleFallback();
+            return;
+        }
+
+        void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+        {
+            frame.Navigated -= OnNavigated;
+            if (e.Content is FrameworkElement element && !element.IsLoaded)
+                element.Loaded += (_, _) => ScheduleFallback();
+            else
+                ScheduleFallback();
+        }
+        frame.Navigated += OnNavigated;
+    }
+
+    private void OnFirstScreenReady() => DispatcherQueue.TryEnqueue(DismissLaunchSplash);
+
+    private void DismissLaunchSplash()
+    {
+        if (_launchDismissed) return;
+        _launchDismissed = true;
+        App.FirstScreenReady -= OnFirstScreenReady;
+
+        LaunchSplash.Dismiss();
+        LaunchSplash.Diag("主窗口首屏就绪，交接完成");
+
+        if (!App.ActivateOnSplashDismiss) return;
+        try
+        {
+            Activate();
+            if (App.FlushChangelogOnSplashDismiss)
+                FlushPendingChangelogNow();
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("startup", "启动画面结束后显示主窗口失败：" + ex.Message);
+        }
     }
 
     private void OnFirstActivated(object sender, WindowActivatedEventArgs args)
@@ -243,6 +313,8 @@ public sealed partial class MainWindow : Window
             ReleaseFirstFrameHooks();
 
             Core.AppLog.Info("startup", $"主窗口首帧就绪（{how}）→ 挂工具侧边栏");
+            // 独立启动画面在首帧真正渲染完成时撤出，随后亮出已加载好的主窗口
+            DispatcherQueue?.TryEnqueue(DismissLaunchSplash);
             StartToolSidebar();
 
             
@@ -490,8 +562,30 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>打开应用主界面的「关于」页（常用工具窗口 Rail 底部关于按钮的入口）。</summary>
+    public void OpenAbout()
+    {
+        try
+        {
+            ShowFromTray();
+            Shell.NavigateTo("about");
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Exception("shell", ex, "打开关于页");
+        }
+    }
+
     public void RestartApp()
     {
+        // 托盘命令可能来自托盘的独立消息线程：收拢到 UI 线程再走，
+        // 这样释放单实例互斥量（必须由当初 WaitOne 的线程释放）才不会失败。
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(RestartApp);
+            return;
+        }
+
         var exe = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exe))
         {
@@ -501,20 +595,30 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            
-            var psi = new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 4 >nul & start \"\" \"{exe}\"")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WindowStyle = ProcessWindowStyle.Hidden,
-            };
+            // 按 AGENTS.md §10.1：交给常驻外壳 explorer.exe 拉起新实例，父进程是 explorer，
+            // 旧实例退出/收尾时带不走新实例。
+            // 拉起前先交出单实例互斥量：不然新实例会赶在旧实例退完前启动，
+            // 被判定成「已有实例」唤醒旧进程后自己退出，表现成重启无声失败。
+            App.ReleaseInstanceLock();
 
+            var psi = new ProcessStartInfo("explorer.exe")
+            {
+                Arguments = $"\"{exe}\"",
+                UseShellExecute = false,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(exe) ?? "",
+            };
             Process.Start(psi);
-            Core.AppLog.Info("exit", "已安排重启：约 2 秒后拉起新实例");
+            Core.AppLog.Info("exit", "已通过 explorer 安排重启新实例");
         }
         catch (Exception ex)
         {
-            
+            // 没安排成功就别退：把单实例锁收回来继续用当前实例。
+            try
+            {
+                var mutex = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName, out _);
+                try { mutex.WaitOne(0, false); } catch (AbandonedMutexException) { }
+            }
+            catch { }
             Core.AppLog.Fail("exit", ex, "安排重启失败，本次不退出");
             return;
         }
@@ -635,18 +739,22 @@ public sealed partial class MainWindow : Window
         Core.AppLog.Info("exit", "窗口已全部请求关闭");
 
         try { Application.Current.Exit(); }
-        catch { Environment.Exit(0); }
-        Core.AppLog.Info("exit", "Application.Exit() 已返回（若进程仍在 = 消息循环没退）");
+        catch { }
+        Core.AppLog.Info("exit", "Application.Exit() 已返回，主动结束进程");
 
-        
-        
+        // 先挂硬退兜底，再主动结束进程：
+        // ⚠️ 让 WinUI 走完自己的析构链时，Microsoft.UI.Xaml.dll 会在进程收尾阶段
+        //    稳定 0xc0000005（崩溃事件日志每次退出/重启都有一条）；同时 ProcessExit /
+        //    终结器拖延也会让单实例 Mutex 迟迟不释放，新实例被挡下。这里直接退出最干净。
         new System.Threading.Thread(() =>
         {
             System.Threading.Thread.Sleep(1500);
             Core.AppLog.Info("exit", "1.5 秒后进程仍在 -> 硬退兜底");
-            Environment.Exit(0);
+            try { Process.GetCurrentProcess().Kill(); } catch { Environment.Exit(0); }
         })
         { IsBackground = true, Name = "csh-exit-watchdog" }.Start();
+
+        Environment.Exit(0);
     }
 
 }

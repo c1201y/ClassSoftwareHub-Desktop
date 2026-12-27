@@ -34,7 +34,6 @@ public sealed partial class SettingsPage : Page
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _recordTimer;
 
     private bool _loading = true;
-    private bool _contentBusy;
 
     // 功能开关（2026-12-19，v1.3 开发清单 01）：设置页只留入口卡片，各项开关在 FeatureGateDialog 里。
     
@@ -50,20 +49,7 @@ public sealed partial class SettingsPage : Page
     private const int ListPageSize = 10;
 
     private int _cachePage = 1;
-    private int _logPage = 1;
     private int _installerPage = 1;
-    private int _localHistoryPage = 1;
-    private int _historyPage = 1;
-
-    
-    
-    
-    
-    
-    private IReadOnlyList<UpdateRelease>? _historyReleases;
-
-    
-    private string? _historyNote;
 
     public SettingsPage()
     {
@@ -88,6 +74,8 @@ public sealed partial class SettingsPage : Page
         };
         await dialog.ShowAsync();
         RefreshFeatureGates();
+        // 前瞻功能开关会改变导航项（如 GitHub 本地加速 仅在开启时出现），关窗后重建导航
+        App.MainWindow?.Shell.ReloadNavLayout();
     }
 
     
@@ -160,7 +148,7 @@ public sealed partial class SettingsPage : Page
             "hotkeys" or "hotkey" or "keys" => HotkeyExpander,
             "hubai" or "ai" => HubAiCard,
             "cache" => CacheExpander,
-            "logs" or "log" => LogExpander,
+            "logs" or "log" => LocalLogsCard,
             "content" => ContentCard,
             "update" or "updates" or "version" => UpdateSectionHeader,
             "about" => AboutVersion,
@@ -227,7 +215,8 @@ public sealed partial class SettingsPage : Page
         BackdropCombo.SelectedIndex = s.Backdrop switch
         {
             "mica" => 1,
-            "solid" => 2,
+            "frosted" => 2,
+            "solid" => 3,
             _ => 0
         };
         AiTemplateCombo.SelectedIndex = s.HubAiTemplate switch
@@ -251,7 +240,6 @@ public sealed partial class SettingsPage : Page
         HotkeysSwitch.IsOn = s.HotkeysEnabled;
         UpdateHotkeyButtons();
         UpdateHotkeyStatus();
-        RefreshDisplayInfo();
 
         ThemeCombo.SelectedIndex = s.Theme switch
         {
@@ -265,17 +253,6 @@ public sealed partial class SettingsPage : Page
         {
             Services.GithubRoutes.SelfHosted => 1,
             Services.GithubRoutes.Official => 2,
-            _ => 0,
-        };
-        UpdateGithubRouteHint();
-        RefreshDownloadFolder();
-
-        
-        DictSourceCombo.SelectedIndex = Core.Dictionary.DictSourceModes.Normalize(s.DictionarySource) switch
-        {
-            Core.Dictionary.DictSourceModes.OnlineFirst => 1,
-            Core.Dictionary.DictSourceModes.OfflineOnly => 2,
-            Core.Dictionary.DictSourceModes.OnlineOnly => 3,
             _ => 0,
         };
 
@@ -316,7 +293,6 @@ public sealed partial class SettingsPage : Page
 
         
         
-        HistoryExpander.IsExpanded = false;
         InstallerExpander.IsExpanded = false;
         CacheExpander.IsExpanded = false;
 
@@ -330,7 +306,6 @@ public sealed partial class SettingsPage : Page
             RootScroll.ChangeView(null, 0, null, true);
 
             
-            HistoryExpander.IsExpanded = false;
             InstallerExpander.IsExpanded = false;
         };
         _settleTimer.Start();
@@ -350,25 +325,11 @@ public sealed partial class SettingsPage : Page
             DispatcherQueue.TryEnqueue(OnContentChanged);
             return;
         }
-        if (_contentBusy) return;
         RefreshContentInfo();
     }
 
     private void RefreshContentInfo()
     {
-        var c = App.Content;
-        ContentSummary.Text = c.HasData
-            ? $"{c.Apps.Count} 个软件 · {c.Categories.Count} 个分类" +
-              (c.ContentVersion.Length > 0 ? $" · 内容版本 {c.ContentVersion}" : "")
-            : (c.IsSyncing ? "正在获取软件清单…" : "还没有获取到内容 —— 需要联网。");
-
-        ContentSource.Text = $"内容来源：{c.SourceLabel}\n{c.Source}";
-
-        ContentIssues.Text = c.Issues.Count > 0
-            ? $"有 {c.Issues.Count} 条解析提示：" + string.Join("；", c.Issues.Take(3).Select(i => i.File + " — " + i.Message))
-            : "";
-        ContentIssues.Visibility = c.Issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
         AboutApp.Text = ShellConfig.AppName;
         AboutVersion.Text = ShellConfig.VersionPrefix + ShellConfig.DisplayVersion;
 
@@ -521,8 +482,8 @@ public sealed partial class SettingsPage : Page
             XamlRoot = XamlRoot,
             Title = "重启资源管理器",
             Content = "菜单样式已切换，重启资源管理器后生效。桌面会闪一下，正在打开的文件夹窗口会被关闭。",
-            PrimaryButtonText = "立即重启",
-            CloseButtonText = "稍后",
+            PrimaryButtonText = "确认重启",
+            CloseButtonText = "暂不重启",
             DefaultButton = ContentDialogButton.Primary,
         };
 
@@ -530,50 +491,14 @@ public sealed partial class SettingsPage : Page
             Services.ShellMenu.RestartExplorer();
     }
 
-    private void ReloadContent_Click(object sender, RoutedEventArgs e)
+    private async void OpenContentDialog_Click(object sender, RoutedEventArgs e)
     {
-        App.Content.Load();
-        RefreshContentInfo();
-    }
-
-    
-    private async void SyncContent_Click(object sender, RoutedEventArgs e)
-    {
-        if (_contentBusy) return;
-        _contentBusy = true;
-
-        ContentSource.Text = "正在从网络获取…";
-        try
+        var dialog = new Views.ContentInfoDialog
         {
-            var result = await Services.ContentUpdater.SyncAsync(
-                new Progress<string>(text => ContentSource.Text = text));
-
-            if (result.Updated) App.Content.Load();
-
-            ContentIssues.Text = result.Message;
-            ContentIssues.Visibility = Visibility.Visible;
-            RefreshContentInfo();
-        }
-        catch (Exception ex)
-        {
-            ContentIssues.Text = "同步失败：" + ex.Message;
-            ContentIssues.Visibility = Visibility.Visible;
-        }
-        finally
-        {
-            _contentBusy = false;
-        }
-    }
-
-    private void OpenContentDir_Click(object sender, RoutedEventArgs e)    {
-        try
-        {
-            var dir = App.Content.Source;
-            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) dir = AppPaths.DataDir;
-            Directory.CreateDirectory(dir);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:622", __ex); }
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
     
@@ -603,7 +528,32 @@ public sealed partial class SettingsPage : Page
 
         
         Services.GithubRoute.InvalidateCache();
-        UpdateGithubRouteHint();
+    }
+
+    private async void GithubInfo_Click(object sender, RoutedEventArgs e)
+    {
+        var current = Services.GithubRoute.Current;
+        var routeHint = current switch
+        {
+            Services.GithubRoutes.SelfHosted =>
+                "自建加速服务：向社区自建节点换取限时签名链接后中转下载，国内网络下更稳；"
+                + "签名取不到时自动改用公益镜像，均不可用再回落 GitHub 源。",
+            Services.GithubRoutes.Official =>
+                "GitHub 源：直接访问 github.com，不作任何改写（国内网络环境中速率可能偏低或中断）。",
+            _ =>
+                "自动：下载前并行探测自建节点、各条公益镜像与 GitHub 源的速率，择快者使用；"
+                + "首选不可用时自动换下一条。探测结果保留 8 分钟。",
+        };
+
+        var dialog = new Views.SettingsInfoDialog(
+            "GitHub 下载体验优化",
+            "仅影响 GitHub 来源，官网直链不受影响。",
+            routeHint)
+        {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
     
@@ -612,21 +562,14 @@ public sealed partial class SettingsPage : Page
     
     
     
-    private void RefreshDownloadFolder()
+    private async void DownloadFolderInfo_Click(object sender, RoutedEventArgs e)
     {
-        var custom = App.Settings.Current.DownloadFolder;
-        var resolved = Services.DownloadService.SaveDir;
-
-        if (string.IsNullOrWhiteSpace(custom))
-            DownloadDirText.Text = "系统下载文件夹：" + resolved;
-        else if (string.Equals(custom, resolved, StringComparison.OrdinalIgnoreCase))
-            DownloadDirText.Text = resolved;
-        else
-            
-            
-            DownloadDirText.Text = "原设定的文件夹当前不可用，已改用：" + resolved;
-
-        DownloadDirResetBtn.IsEnabled = !string.IsNullOrWhiteSpace(custom);
+        var dialog = new Views.DownloadFolderDialog
+        {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
     private async void DownloadDir_Change_Click(object sender, RoutedEventArgs e)
@@ -636,17 +579,6 @@ public sealed partial class SettingsPage : Page
 
         App.Settings.Current.DownloadFolder = picked;
         App.Settings.Save();
-        RefreshDownloadFolder();
-    }
-
-    private void DownloadDir_Open_Click(object sender, RoutedEventArgs e)
-        => Services.DownloadService.OpenDownloadsFolder();
-
-    private void DownloadDir_Reset_Click(object sender, RoutedEventArgs e)
-    {
-        App.Settings.Current.DownloadFolder = "";
-        App.Settings.Save();
-        RefreshDownloadFolder();
     }
 
     
@@ -672,35 +604,6 @@ public sealed partial class SettingsPage : Page
     }
 
     
-
-    private void DictSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading) return;
-        if (DictSourceCombo.SelectedItem is not ComboBoxItem item || item.Tag is not string mode) return;
-
-        App.Settings.Current.DictionarySource = Core.Dictionary.DictSourceModes.Normalize(mode);
-        App.Settings.Save();
-    }
-
-    
-    
-    
-    private void UpdateGithubRouteHint()
-    {
-        var current = Services.GithubRoute.Current;
-
-        GithubRouteHint.Text = current switch
-        {
-            Services.GithubRoutes.SelfHosted =>
-                "自建加速服务：向社区自建节点换取限时签名链接后中转下载，国内网络下更稳；"
-                + "签名取不到时自动改用公益镜像，均不可用再回落 GitHub 源。",
-            Services.GithubRoutes.Official =>
-                "GitHub 源：直接访问 github.com，不作任何改写（国内网络环境中速率可能偏低或中断）。",
-            _ =>
-                "自动：下载前并行探测自建节点、各条公益镜像与 GitHub 源的速率，择快者使用；"
-                + "首选不可用时自动换下一条。探测结果保留 8 分钟。",
-        };
-    }
 
     
 
@@ -856,204 +759,43 @@ public sealed partial class SettingsPage : Page
     
     
     
-    private void History_Expanded(object sender, EventArgs args)
+    private async void OpenRollbackDialog_Click(object sender, RoutedEventArgs e)
     {
-        _localHistoryPage = 1;          
-        LoadLocalHistory();
-    }
-
-    private void LocalHistoryPrev_Click(object sender, RoutedEventArgs args)
-    {
-        _localHistoryPage--;
-        LoadLocalHistory();
-    }
-
-    private void LocalHistoryNext_Click(object sender, RoutedEventArgs args)
-    {
-        _localHistoryPage++;
-        LoadLocalHistory();
-    }
-
-    
-    private void LoadLocalHistory()
-    {
-        var records = Services.VersionHistory.Load();
-        if (records.Count == 0)
-        {
-            LocalHistoryList.Children.Clear();
-            LocalHistoryPager.Visibility = Visibility.Collapsed;
-            LocalHistoryList.Children.Add(new TextBlock
+        Views.RollbackDialog? dialog = null;
+        dialog = new Views.RollbackDialog(
+            _updater,
+            UpdateChannels.Parse(App.Settings.Current.UpdateChannel),
+            async release =>
             {
-                Text = "本机还没有版本记录（这次启动就会记下第一条）。",
-                FontSize = 12,
-                Opacity = 0.7,
-                TextWrapping = TextWrapping.Wrap,
-            });
-            return;
-        }
-
-        _localHistoryPage = RenderPagedList(LocalHistoryList, records, _localHistoryPage, LocalHistoryRow,
-                                            LocalHistoryPager, LocalHistoryPageText,
-                                            LocalHistoryPrevButton, LocalHistoryNextButton);
+                dialog?.Hide();
+                await RollbackAsync(release);
+            })
+        {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
-    
-    private static StackPanel LocalHistoryRow(Services.VersionRecord record)
+    private async void OpenVersionHistoryDialog_Click(object sender, RoutedEventArgs e)
     {
-        var current = Core.ShellConfig.ShellVersion;
-        var isCurrent = string.Equals(record.Version, current, StringComparison.OrdinalIgnoreCase);
-        var channel = record.Channel.Length > 0 ? $"  [{record.Channel}]" : "";
-
-        var row = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
-        row.Children.Add(new TextBlock
+        var dialog = new Views.VersionHistoryDialog
         {
-            Text = Services.VersionHistory.Display(record) + channel + (isCurrent ? "  ·  当前版本" : ""),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        row.Children.Add(new TextBlock
-        {
-            Text = $"首次运行 {record.FirstSeen:yyyy-MM-dd HH:mm} · 最近一次 {record.LastSeen:yyyy-MM-dd HH:mm}",
-            FontSize = 12,
-            Opacity = 0.65,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        return row;
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
     
 
-    private void HistoryPrev_Click(object sender, RoutedEventArgs args)
-    {
-        _historyPage--;
-        RenderHistoryPage();
-    }
-
-    private void HistoryNext_Click(object sender, RoutedEventArgs args)
-    {
-        _historyPage++;
-        RenderHistoryPage();
-    }
 
     
     
     
     
-    private void RenderHistoryPage()
-    {
-        var releases = _historyReleases;
 
-        HistoryList.Children.Clear();
 
-        if (releases is null || releases.Count == 0)
-        {
-            HistoryPager.Visibility = Visibility.Collapsed;
-            HistoryList.Children.Add(new TextBlock
-            {
-                Text = _updater.Source.IsConfigured ? "没查到版本（仓库里还没发过 Release）。" : "还没配置更新仓库地址。",
-                FontSize = 12,
-                Opacity = 0.7,
-                TextWrapping = TextWrapping.Wrap,
-            });
-            return;
-        }
-
-        _historyPage = RenderPagedList(HistoryList, releases, _historyPage, HistoryRow,
-                                       HistoryPager, HistoryPageText, HistoryPrevButton, HistoryNextButton);
-
-        
-        
-        if (_historyNote is { Length: > 0 })
-        {
-            HistoryList.Children.Add(new TextBlock
-            {
-                Text = _historyNote,
-                FontSize = 12,
-                Opacity = 0.6,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 8, 0, 0),
-            });
-        }
-    }
-
-    private async void LoadHistory_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updateBusy) return;
-        _updateBusy = true;
-        LoadHistoryButton.IsEnabled = false;
-        HistoryRing.Visibility = Visibility.Visible;
-        HistoryRing.IsActive = true;
-        HistoryList.Children.Clear();
-        HistoryPager.Visibility = Visibility.Collapsed;
-
-        try
-        {
-            var rollbackChannel = UpdateChannels.Parse(App.Settings.Current.UpdateChannel);
-
-            _historyNote = rollbackChannel == UpdateChannel.Stable
-                ? "当前是稳定通道，只列正式版；想看 Insider 版（Beta）就先在上面把更新通道切成 Insider 再加载。"
-                : null;
-
-            _historyReleases = await _updater.GetHistoryAsync(rollbackChannel, 20);
-            _historyPage = 1;                     
-            RenderHistoryPage();
-        }
-        catch (Exception ex)
-        {
-            _historyReleases = null;
-            _historyNote = null;
-            HistoryPager.Visibility = Visibility.Collapsed;
-            HistoryList.Children.Clear();
-            HistoryList.Children.Add(new TextBlock
-            {
-                Text = "加载失败：" + ex.Message,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
-        finally
-        {
-            _updateBusy = false;
-            LoadHistoryButton.IsEnabled = true;
-            HistoryRing.IsActive = false;
-            HistoryRing.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    private Grid HistoryRow(UpdateRelease release)
-    {
-        var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var date = release.PublishedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "";
-        var size = release.Primary?.SizeText ?? "";
-        var badge = release.Prerelease ? "Insider" : "正式版";
-
-        var info = new StackPanel { Spacing = 2 };
-        info.Children.Add(new TextBlock
-        {
-            Text = $"{release.Tag}   [{badge}]",
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        info.Children.Add(new TextBlock
-        {
-            Text = string.Join(" · ", new[] { date, size }.Where(s => s.Length > 0)),
-            FontSize = 12,
-            Opacity = 0.65,
-        });
-
-        var install = new Button { Content = "装这个", VerticalAlignment = VerticalAlignment.Center };
-        install.Click += async (_, _) => await RollbackAsync(release);
-        ToolTipService.SetToolTip(install, "安装这个版本（覆盖当前程序，设置和内容不会丢）");
-
-        Grid.SetColumn(info, 0);
-        Grid.SetColumn(install, 1);
-        row.Children.Add(info);
-        row.Children.Add(install);
-        return row;
-    }
 
     private async Task RollbackAsync(UpdateRelease release)
     {
@@ -1061,11 +803,11 @@ public sealed partial class SettingsPage : Page
         {
                 RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
             XamlRoot = XamlRoot,
-            Title = "回滚到这个版本？",
+            Title = "确认回滚",
             Content = $"将要安装 {release.Tag}（{(release.Prerelease ? "Insider" : "正式版")}）。\n" +
-                      "会覆盖当前程序文件；你的设置和软件内容不会丢。",
-            PrimaryButtonText = "安装",
-            CloseButtonText = "取消",
+                      "会覆盖当前程序文件；本机设置与软件内容不受影响。",
+            PrimaryButtonText = "确认安装",
+            CloseButtonText = "暂不安装",
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
@@ -1523,20 +1265,6 @@ public sealed partial class SettingsPage : Page
     }
 
     
-    private void RefreshDisplayInfo()
-    {
-        var window = App.MainWindow;
-        if (window is null)
-        {
-            DisplayInfoText.Text = "未获取到显示器信息";
-            return;
-        }
-
-        Services.DisplayCapabilities.Refresh(window);
-        DisplayInfoText.Text = Services.DisplayCapabilities.Current.Summary;
-    }
-
-    
     
     
 
@@ -1924,144 +1652,19 @@ public sealed partial class SettingsPage : Page
         {
             try { Services.LogHome.Clean(target); }
             catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:1967", __ex); }
-        }).ContinueWith(_ =>
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (LogExpander.IsExpanded) RefreshLogList();
-            });
         });
     }
 
-    private void Log_Expanded(object sender, EventArgs args)
+    private async void OpenLocalLogsDialog_Click(object sender, RoutedEventArgs e)
     {
-        _logPage = 1;                   
-        RefreshLogList();
-    }
-
-    private void LogPrev_Click(object sender, RoutedEventArgs args)
-    {
-        _logPage--;
-        RefreshLogList();
-    }
-
-    private void LogNext_Click(object sender, RoutedEventArgs args)
-    {
-        _logPage++;
-        RefreshLogList();
-    }
-
-    private void OpenLogDir_Click(object sender, RoutedEventArgs args)
-    {
-        try
+        var dialog = new Views.LocalLogsDialog
         {
-            System.IO.Directory.CreateDirectory(Services.LogHome.Root);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Services.LogHome.Root}\"") { UseShellExecute = true });
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:2002", __ex); }
-    }
-
-    private void RefreshLogList()
-    {
-        var items = Services.LogHome.Scan();
-        var (bytes, files) = Services.LogHome.Measure();
-
-        LogDirText.Text = $"存放位置：{Services.LogHome.Root}";
-        LogSummaryText.Text = items.Count == 0
-            ? "还没有日志目录（应用启动时会自动建立）。"
-            : $"共 {items.Count} 次运行 · {FormatSize(bytes)} · {files} 个文件";
-
-        _logPage = RenderPagedList(LogList, items, _logPage, BuildLogRow,
-                                   LogPager, LogPageText, LogPrevButton, LogNextButton);
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
     }
 
     
-    private StackPanel BuildLogRow(Services.LogSessionInfo s)
-    {
-        var title = s.IsLegacy
-            ? "升级前的历史日志"
-            : $"{s.StartedLocal:yyyy-MM-dd HH:mm:ss} 那次运行";
 
-        var meta = $"{FormatSize(s.Bytes)}　·　{s.FileCount} 个文件"
-                   + (s.IsLegacy ? "　·　旧版按模块分的日志，已归档" : "")
-                   + (s.IsCurrent ? "　·　当前正在运行" : "");
-
-        var name = new TextBlock
-        {
-            Text = title,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        };
-        var sub = new TextBlock
-        {
-            Text = meta,
-            FontSize = 12,
-            Opacity = 0.65,
-            TextWrapping = TextWrapping.Wrap,
-        };
-
-        var open = new Button { Content = "打开" };
-        ToolTipService.SetToolTip(open, "在文件资源管理器中打开这次运行的日志目录。");
-        open.Click += (_, _) =>
-        {
-            try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{s.FullPath}\"") { UseShellExecute = true }); }
-            catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsPage", "Pages/SettingsPage.xaml.cs:2049", __ex); }
-        };
-
-        var del = new Button { Content = "删除" };
-        if (s.IsCurrent)
-        {
-            del.IsEnabled = false;
-            ToolTipService.SetToolTip(del, "当前正在运行的那份日志，不能删除。");
-        }
-        else
-        {
-            ToolTipService.SetToolTip(del, "删掉这次运行留下的全部日志。");
-            del.Click += async (_, _) => await DeleteLogSessionAsync(s);
-        }
-
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        actions.Children.Add(open);
-        actions.Children.Add(del);
-
-        var left = new StackPanel { Spacing = 2 };
-        left.Children.Add(name);
-        left.Children.Add(sub);
-
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        left.VerticalAlignment = VerticalAlignment.Center;
-        actions.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(left, 0);
-        Grid.SetColumn(actions, 1);
-        grid.Children.Add(left);
-        grid.Children.Add(actions);
-
-        return new StackPanel { Spacing = 0, Children = { grid } };
-    }
-
-    private async Task DeleteLogSessionAsync(Services.LogSessionInfo s)
-    {
-        var confirm = new ContentDialog
-        {
-                RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-            XamlRoot = this.XamlRoot,
-            Title = "删除日志",
-            Content = $"删除「{s.StartedLocal:yyyy-MM-dd HH:mm:ss}」这次运行的日志？\n\n"
-                      + $"{FormatSize(s.Bytes)}、{s.FileCount} 个文件，删掉就找不回来了。",
-            PrimaryButtonText = "删除",
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
-
-        Services.LogHome.TryDelete(s.Name);
-        RefreshLogList();
-    }
 }

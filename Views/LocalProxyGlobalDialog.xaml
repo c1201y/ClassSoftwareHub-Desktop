@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ClassSoftwareHub.Desktop.Views.LocalProxyGlobalDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="启用全局加速"
+    PrimaryButtonText="授权并启用"
+    CloseButtonText="关闭"
+    DefaultButton="Close"
+    CornerRadius="8">
+
+    <!--
+      全局加速确认弹窗（2026-12-26 加）：唯一的动作是「安装并启用」；关闭不做任何改动。
+      说明只讲会发生什么，不讲实现细节（实现细节在页面标题旁的 ⓘ 里）。
+    -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">520</x:Double>
+        <Style x:Key="DialogButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+    </ContentDialog.Resources>
+
+    <StackPanel Spacing="8">
+        <TextBlock TextWrapping="Wrap"
+                   Text="全局加速会让本机浏览器等程序访问 GitHub 时都走加速，启用时需要确认一次系统授权。" />
+        <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.65"
+                   Text="只影响 GitHub 相关域名；切回软件加速或关闭功能时自动停止并还原。" />
+    </StackPanel>
+</ContentDialog>

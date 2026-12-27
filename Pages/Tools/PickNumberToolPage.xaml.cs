@@ -34,6 +34,7 @@ public sealed partial class PickNumberToolPage : Page
     private readonly List<int> _used = new();
     private List<int> _pending = new();
     private int _ticks;
+    private bool _animationEnabled = true;
     private bool _ready;
     private bool _updating;   // 正在刷提示（里面会把 CountBox.Maximum 往下夹，可能连带夹到 Value，要忽略掉）
 
@@ -44,14 +45,16 @@ public sealed partial class PickNumberToolPage : Page
     private string _rosterSource = "";   // 导入时的文件名，只用来显示
     private int _savedMode;              // 从存档读出来的模式，铺完控件才生效
     private string _groupText = "";      // 最近一次分组结果的纯文本（给「复制结果」用）
+    private bool _lastNoRepeat;          // 用于识别「不重复」切换，作为分轮界限
+    private PickNumberHistory _history = new();
 
     public PickNumberToolPage()
     {
         InitializeComponent();
-
-        // 两侧留白 / 标题行上的滚轮也转给内容区（见 Core/WheelRelay.cs）：
-        // 抽取 / 分组两个滚动区互斥，指针压在哪个就转给哪个。
-        Core.WheelRelay.Attach(this, DrawView, GroupView);
+        ApplySplit();
+        BodyHost.SizeChanged += (_, _) => ApplySplit();
+        PageScroll.SizeChanged += (_, _) => ApplySplit();
+        // 整页单一原生 ScrollViewer，滚轮交给系统处理，不做转发
 
         _rollTimer = DispatcherQueue.CreateTimer();
         _rollTimer.Interval = TimeSpan.FromMilliseconds(65);
@@ -65,6 +68,9 @@ public sealed partial class PickNumberToolPage : Page
         GroupModeBox.SelectedIndex = 0;
 
         LoadConfig();
+        _history = PickNumberHistory.Load();
+        _history.EnsureCurrent(NoRepeat, "打开工具");
+        _history.Save();
 
         // 抽取对象：两条 Checked 已经挂在 XAML 上（PoolMode_Changed），这里只按存档恢复选中。
         // ⚠️ IsChecked 不能在 XAML 里写 True —— 见 App.xaml 里 CshModeCardStyle 的注释。
@@ -90,10 +96,24 @@ public sealed partial class PickNumberToolPage : Page
         SyncGroupModeHeader();
     }
 
-    /// <summary>「按组数」/「按人数」切换时，同步旁边那个数字框的标题与提示。</summary>
+    private void ApplySplit()
+    {
+        Core.ResponsiveSplit.Apply(
+            BodyHost, SplitGrid, DisplayHost, SettingsScroll,
+            DisplayRow, SettingsRow, DisplayCol, SettingsCol,
+            wideSplitMinHeight: 420);
+
+        // 宽窗时让内容撑满可视高度，底部居中主操作固定在屏幕底部（切换模式/设置不位移）
+        var narrow = BodyHost.ActualWidth > 0 && BodyHost.ActualWidth < Core.ResponsiveSplit.SingleColumnBelow;
+        OuterGrid.MinHeight = narrow || PageScroll.ViewportHeight <= 0
+            ? 0
+            : Math.Max(0, PageScroll.ViewportHeight - 80);
+    }
+
+    /// <summary>「按组数」/「按人数」切换时，同步设置卡片的标题与提示（标题在卡片上，不在 NumberBox 上）。</summary>
     private void SyncGroupModeHeader()
     {
-        GroupValueBox.Header = GroupModeBox.SelectedIndex <= 0 ? "组数" : "每组人数";
+        GroupValueCard.Header = GroupModeBox.SelectedIndex <= 0 ? "组数" : "每组人数";
         RefreshGroupRangeHint();
     }
 
@@ -105,13 +125,13 @@ public sealed partial class PickNumberToolPage : Page
             var total = _roster.Count;
             GroupRangeHint.Text = total > 0
                 ? $"抽取池：导入的名单，共 {total} 人。"
-                : "抽取池：尚未导入名单，请在上方导入。";
+                : "抽取池：尚未导入名单，请在右侧导入。";
             return;
         }
 
         GroupRangeHint.Text = PoolSize > 0
             ? $"抽取池：{Lo} ~ {Hi}，共 {PoolSize} 个号码。"
-            : "抽取池：请先在上方填写有效的号码范围。";
+            : "抽取池：请先在右侧填写有效的号码范围。";
     }
 
     /// <summary>把这个工具丢到工具浮窗里跑（浮窗和这一页共用同一个抽号存档）。</summary>
@@ -122,17 +142,24 @@ public sealed partial class PickNumberToolPage : Page
     private void TaskBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         => SyncTask();
 
-    /// <summary>按「功能」切换左右两块视图。两块共用上面的「抽取对象」设置。</summary>
+    /// <summary>按「功能」切换左右两块视图。底部固定主操作始终留在同一位置，只换文案与动作。</summary>
     private void SyncTask()
     {
         var draw = (TaskBar.SelectedItem?.Tag as string) != "group";
         DrawView.Visibility = draw ? Visibility.Visible : Visibility.Collapsed;
         GroupView.Visibility = draw ? Visibility.Collapsed : Visibility.Visible;
+        DrawSettingsPanel.Visibility = draw ? Visibility.Visible : Visibility.Collapsed;
+        GroupSettingsPanel.Visibility = draw ? Visibility.Collapsed : Visibility.Visible;
 
-        // ⚠️ 只在已经挂进视觉树之后才 ChangeView：构造函数里控件还没进树，
-        //    那时调等于"在布局过程中请求滚动"，WinUI 会判成 Layout cycle。
-        var view = draw ? DrawView : GroupView;
-        if (view.IsLoaded) view.ChangeView(0, 0, null);
+        if (DrawButton.IsEnabled)
+            DrawButton.Content = draw ? "开始抽号" : "开始分组";
+    }
+
+    /// <summary>底部固定主操作：按当前功能分派到抽号或分组。</summary>
+    private void MainAction_Click(object sender, RoutedEventArgs e)
+    {
+        if ((TaskBar.SelectedItem?.Tag as string) == "group") Group_Click(sender, e);
+        else Draw_Click(sender, e);
     }
 
     // ══════════ 抽取对象：号码范围 / 名单 ══════════
@@ -252,6 +279,15 @@ public sealed partial class PickNumberToolPage : Page
     private void OnSettingChanged()
     {
         if (!_ready || _updating) return;   // _updating：刷提示时改 Maximum 会夹取 Value，别让它再回头存一遍
+
+        // 「不重复」开关切换就开新一轮：从重复切到不重复，单独算一轮不重复记录
+        if (NoRepeat != _lastNoRepeat)
+        {
+            _lastNoRepeat = NoRepeat;
+            _history.StartNext(NoRepeat, NoRepeat ? "切换为不重复" : "切换为重复");
+            _history.Save();
+        }
+
         SaveConfig();
         RefreshHints();
     }
@@ -285,8 +321,7 @@ public sealed partial class PickNumberToolPage : Page
         // 参数行右侧那句状态 —— 就在起止框旁边，不用去别处找
         PoolStatusText.Text = PoolSize > 0 ? PoolStatus(PoolSize, UsedInRange, "个号") : "请填写有效的号码范围（如 1 ~ 50）";
 
-        UsedRow.Visibility = _used.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UsedText.Text = _used.Count > 0 ? $"已抽取 {_used.Count} 个：{Head(_used.Select(n => n.ToString()))}" : "";
+        RefreshUsedSummary();
         RefreshGroupRangeHint();
     }
 
@@ -300,9 +335,18 @@ public sealed partial class PickNumberToolPage : Page
             ? "名单是空的 · 可先单击「示例名单」看一份现成的"
             : PoolStatus(total, used, "人");
 
-        UsedRow.Visibility = used > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UsedText.Text = used > 0 ? $"已抽取 {used} 人：{Head(_usedNames)}" : "";
+        RefreshUsedSummary();
         RefreshGroupRangeHint();
+    }
+
+    /// <summary>「已抽取」入口的说明：按轮汇总，点开弹窗看时间与明细。</summary>
+    private void RefreshUsedSummary()
+    {
+        var rounds = _history.Rounds;
+        var draws = rounds.Sum(r => r.Draws.Count);
+        UsedText.Text = draws == 0
+            ? "暂无记录 · 点击查看抽号记录"
+            : $"共 {rounds.Count} 轮 · {draws} 次抽号 · 点击查看时间与明细";
     }
 
     /// <summary>
@@ -314,7 +358,7 @@ public sealed partial class PickNumberToolPage : Page
         if (!NoRepeat) return $"共 {size} {unit}";
         var remain = Math.Max(0, size - used);
         return remain == 0
-            ? $"共 {size} {unit} · 已抽完，如需重新抽取请单击「重置记录」"
+            ? $"共 {size} {unit} · 已抽完，可在「已抽取」中重置记录开始新一轮"
             : $"共 {size} {unit} · 已抽 {used} · 剩 {remain}";
     }
 
@@ -365,7 +409,7 @@ public sealed partial class PickNumberToolPage : Page
         if (k > size) { ShowError($"单次最多抽取 {size} 个号"); return; }
         if (NoRepeat && UsedInRange + k > size)
         {
-            ShowError("范围内号码不足，请单击「重置记录」后重新抽取");
+            ShowError("范围内号码不足，请在「已抽取」中重置记录开始新一轮");
             return;
         }
 
@@ -374,6 +418,7 @@ public sealed partial class PickNumberToolPage : Page
 
         _pending = final;
         _ticks = 0;
+        if (!_animationEnabled) { FinishDraw(); return; }
         DrawButton.IsEnabled = false;
         DrawButton.Content = "抽号中";
         _rollTimer.Start();
@@ -383,7 +428,7 @@ public sealed partial class PickNumberToolPage : Page
     {
         var k = WantCount;
         var total = _roster.Count;
-        if (total == 0) { ShowError("名单是空的，请单击上方的「导入名单」；不清楚格式可先单击「示例名单」。"); return; }
+        if (total == 0) { ShowError("名单是空的，请单击右侧的「导入名单」；不清楚格式可先单击「示例名单」。"); return; }
         if (k > total) { ShowError($"名单共 {total} 人，单次最多抽取 {total} 个"); return; }
 
         List<string> available;
@@ -393,7 +438,7 @@ public sealed partial class PickNumberToolPage : Page
             available = _roster.Where(n => !usedSet.Contains(n)).ToList();
             if (available.Count < k)
             {
-                ShowError("名单中未抽取的人数不足，请单击「重置记录」后重新抽取");
+                ShowError("名单中未抽取的人数不足，请在「已抽取」中重置记录开始新一轮");
                 return;
             }
         }
@@ -405,6 +450,7 @@ public sealed partial class PickNumberToolPage : Page
         Shuffle(available);
         _pendingNames = available.Take(k).ToList();
         _ticks = 0;
+        if (!_animationEnabled) { FinishDraw(); return; }
         DrawButton.IsEnabled = false;
         DrawButton.Content = "抽号中";
         _rollTimer.Start();
@@ -428,19 +474,7 @@ public sealed partial class PickNumberToolPage : Page
         if (_ticks >= RollTicks)
         {
             _rollTimer.Stop();
-            DrawButton.IsEnabled = true;
-            DrawButton.Content = "开始抽号";
-
-            if (roster) ShowNames(_pendingNames, rolling: false);
-            else ShowResult(_pending, rolling: false);
-
-            if (NoRepeat)
-            {
-                if (roster) _usedNames.AddRange(_pendingNames);
-                else _used.AddRange(_pending);
-                SaveConfig();
-                RefreshHints();
-            }
+            FinishDraw();
             return;
         }
 
@@ -454,6 +488,43 @@ public sealed partial class PickNumberToolPage : Page
         {
             ShowResult(Enumerable.Range(0, _pending.Count).Select(_ => Lo + RandInt(PoolSize)).ToList(), rolling: true);
         }
+    }
+
+    /// <summary>动画结束（或关闭动画时直接出结果）：落定结果、回写不重复记录与按轮历史。</summary>
+    private void FinishDraw()
+    {
+        var roster = UseRoster;
+        DrawButton.IsEnabled = true;
+        DrawButton.Content = (TaskBar.SelectedItem?.Tag as string) == "group" ? "开始分组" : "开始抽号";
+
+        if (roster) ShowNames(_pendingNames, rolling: false);
+        else ShowResult(_pending, rolling: false);
+
+        var values = roster ? string.Join("、", _pendingNames) : string.Join("、", _pending);
+        var pool = roster
+            ? $"名单（{_roster.Count} 人）"
+            : $"{Lo} ~ {Hi}";
+        _history.AddDraw(NoRepeat, "打开工具", pool, values, roster ? _pendingNames.Count : _pending.Count);
+        _history.Save();
+
+        if (NoRepeat)
+        {
+            if (roster) _usedNames.AddRange(_pendingNames);
+            else _used.AddRange(_pending);
+            SaveConfig();
+            RefreshHints();
+        }
+        else
+        {
+            RefreshUsedSummary();
+        }
+    }
+
+    private void Animation_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _animationEnabled = AnimationSwitch.IsOn;
+        SaveConfig();
     }
 
     /// <summary>号码结果的基准字号（2026-10-02 结果区改成整页舞台后定的，抽出来的号是这一页的主角）。</summary>
@@ -500,8 +571,8 @@ public sealed partial class PickNumberToolPage : Page
     {
         if (texts.Count == 0) return;
 
-        // 舞台实际可用宽度；首帧之前拿不到（ActualWidth=0），按 960 页宽减去内外边距估一个。
-        var stage = ResultHost.ActualWidth > 0 ? ResultHost.ActualWidth : 872;
+        // 舞台实际可用宽度；首帧之前拿不到（ActualWidth=0），按左栏（约 3/5）的常见宽度估一个。
+        var stage = ResultHost.ActualWidth > 0 ? ResultHost.ActualWidth : 640;
 
         // 一行最多摆几个：结果少的时候给每个留足地方，多了才收。
         var perRow = texts.Count switch
@@ -566,9 +637,23 @@ public sealed partial class PickNumberToolPage : Page
     {
         _used.Clear();
         _usedNames.Clear();
+        // 重置记录就是每一轮的分界：结束上一轮，按当前「不重复」状态开新一轮
+        _history.StartNext(NoRepeat, "重置记录");
+        _history.Save();
         SaveConfig();
         RefreshHints();
-        Toast.Text = "已重置抽号记录";
+        Toast.Text = "已重置记录，开始新一轮";
+    }
+
+    private async void OpenHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Views.PickNumberHistoryDialog(() => ResetUsed_Click(this, new RoutedEventArgs()))
+        {
+            RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
+        RefreshUsedSummary();
     }
 
     // ══════════ 公平性自检 ══════════
@@ -857,10 +942,13 @@ public sealed partial class PickNumberToolPage : Page
     {
         var cfg = PickNumberConfig.Load();
 
+        _animationEnabled = cfg.AnimationEnabled;
+        AnimationSwitch.IsOn = _animationEnabled;
         FromBox.Value = cfg.From;
         ToBox.Value = cfg.To;
         CountBox.Value = cfg.Count;
         NoRepeatBox.IsChecked = cfg.NoRepeat;
+        _lastNoRepeat = cfg.NoRepeat;
         _used.Clear();
         _used.AddRange(cfg.Used);
 
@@ -886,6 +974,7 @@ public sealed partial class PickNumberToolPage : Page
             Roster = _roster,
             UsedNames = _usedNames,
             RosterSource = _rosterSource,
+            AnimationEnabled = _animationEnabled,
         }.Save();
     }
 

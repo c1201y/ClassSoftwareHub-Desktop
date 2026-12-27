@@ -32,7 +32,7 @@ public static class ShellConfig
     
     
     
-    public const string ShellVersion = "1.2.5-insider1.4";
+    public const string ShellVersion = "1.2.5-insider1.5";
 
     
     public static bool IsInsider =>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ClassSoftwareHub.Desktop.Core.Dictionary;
 
 namespace ClassSoftwareHub.Desktop.Services;
 
@@ -600,8 +601,6 @@ public sealed class AppSettings
     
     
     
-    public bool TimerUseClockBackground { get; set; }
-
     
 
     
@@ -617,6 +616,27 @@ public sealed class AppSettings
     
     
     public string GithubDownloadRoute { get; set; } = GithubRoutes.Official;
+
+    /// <summary>
+    /// GitHub 本地加速的运行开关（页面最上面的总开关，2026-12-26 与前瞻功能开关分离）：
+    /// 仅本次运行有效，程序启动与退出时都会复位为关闭；页面与导航项是否出现仍由前瞻功能开关决定。
+    /// </summary>
+    public bool LocalProxyEnabled { get; set; }
+
+    /// <summary>
+    /// GitHub 本地加速的加速模式（2026-12-26 会话态）：<c>software</c>（默认）/ <c>global</c>。
+    /// 不跨启动保留，实际运行模式由 <c>LocalProxyService.Mode</c> 统一归一化为软件加速或全局加速。
+    /// </summary>
+    public string LocalProxyMode { get; set; } = "software";
+
+    /// <summary>
+    /// 全局加速开启前，本机是否原本设置了自动代理脚本（AutoConfigURL）。
+    /// 与 <see cref="LocalProxyAutoConfigBackup"/> 一起用于关闭全局加速 / 异常退出后的还原。
+    /// </summary>
+    public bool LocalProxyAutoConfigBackupValid { get; set; }
+
+    /// <summary>全局加速开启前本机原有的自动代理脚本地址（原样保存，关闭时写回）。</summary>
+    public string LocalProxyAutoConfigBackup { get; set; } = "";
 
     
     
@@ -721,6 +741,12 @@ public sealed class AppSettings
 
     
     public List<string> DictionaryHistory { get; set; } = new();
+
+    /// <summary>查询历史的时间戳（ISO 文本），与 DictionaryHistory 按索引一一对应；旧存档缺项按当前时间补齐。</summary>
+    public List<string> DictionaryHistoryAt { get; set; } = new();
+
+    /// <summary>单词收藏夹树（默认收藏夹 + 用户自建一级/二级夹，带收藏日期）。</summary>
+    public DictionaryFavoritesRoot DictionaryFavorites { get; set; } = new();
 
     // Markdown 工具编辑区字体（2026-11-28）：空串表示用默认族名，字号 0 表示默认。
     public string MarkdownEditorFont { get; set; } = "";
