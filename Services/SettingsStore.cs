@@ -54,6 +54,12 @@ public sealed class AppSettings
     
     public bool CloseToTray { get; set; } = true;
 
+    /// <summary>
+    /// 启动时显示启动画面（2026-12-27 加，默认开）。关闭后启动流程不变，改加载空白占位图，
+    /// 屏幕上看不到启动画面。
+    /// </summary>
+    public bool LaunchSplashEnabled { get; set; } = true;
+
     
     
     

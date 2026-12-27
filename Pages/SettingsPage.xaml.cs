@@ -230,6 +230,7 @@ public sealed partial class SettingsPage : Page
         AutoStartSwitch.IsOn = s.AutoStart;
         MinimizeSwitch.IsOn = s.MinimizeOnStart;
         TraySwitch.IsOn = s.CloseToTray;
+        SplashSwitch.IsOn = s.LaunchSplashEnabled;
         ShellMenuSwitch.IsOn = s.ShellMenuEnabled;
         RefreshFeatureGates();
 
@@ -433,6 +434,13 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         App.MainWindow?.SetCloseToTray(TraySwitch.IsOn);
+    }
+
+    private void SplashSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Settings.Current.LaunchSplashEnabled = SplashSwitch.IsOn;
+        App.Settings.Save();
     }
 
     private void ShellMenuSwitch_Toggled(object sender, RoutedEventArgs e)

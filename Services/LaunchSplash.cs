@@ -43,8 +43,14 @@ public static class LaunchSplash
         try
         {
             var asm = Assembly.GetExecutingAssembly();
+            // 设置里关掉启动画面时，只换一张 1×1 透明空白图 —— 流程不变，屏幕上什么都看不到。
+            // ⚠️ 此时 App.Settings 还没 Load（那在 App.OnLaunched 里），所以直接读存档里的字段。
+            var enabled = ReadSplashEnabled();
+            var suffix = enabled ? ".launch.png" : ".launch-blank.png";
+            Diag("启动画面开关=" + enabled);
             var name = asm.GetManifestResourceNames()
-                .FirstOrDefault(n => n.EndsWith("launch.png", StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            Diag("资源=" + (name ?? "(null)"));
             if (name is null) return;
             using var stream = asm.GetManifestResourceStream(name);
             if (stream is null) return;
@@ -130,6 +136,29 @@ public static class LaunchSplash
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 读 settings.json 里的「启动画面」开关（缺字段 / 读不出来都按开处理）。
+    /// 不直接用 App.Settings：那道 Load 在 App.OnLaunched 里，比这里晚。
+    /// </summary>
+    private static bool ReadSplashEnabled()
+    {
+        try
+        {
+            var path = App.Settings.FilePath;
+            if (!File.Exists(path)) return true;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty(nameof(AppSettings.LaunchSplashEnabled), out var value)
+                && (value.ValueKind == System.Text.Json.JsonValueKind.True
+                    || value.ValueKind == System.Text.Json.JsonValueKind.False))
+                return value.GetBoolean();
+            return true;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     internal static void Diag(string message)

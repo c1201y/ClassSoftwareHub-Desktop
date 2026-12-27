@@ -25,38 +25,30 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 自绘标题栏（SetTitleBar 就是这一块，整条都能拖，触屏也能拖） -->
-        <Grid x:Name="AppTitleBar" Height="32" Padding="14,0,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE71D;" FontSize="13" />
-                <TextBlock Text="常用工具" FontSize="12" VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- 原生 NavigationView + 自定义 Rail 导轨 -->
-        <NavigationView x:Name="RailNav" Grid.Row="1"
+        <!-- 原生 NavigationView + 自定义 Rail 导轨：占满整个窗口高度，导轨底色一路铺到顶（2026-12-27） -->
+        <NavigationView x:Name="RailNav" Grid.Row="0" Grid.RowSpan="2"
                         Style="{StaticResource NavigationViewStoreStyle}"
                         PaneDisplayMode="Left"
                         ItemInvoked="RailNav_ItemInvoked">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="RailPick" Tag="pick-number" Content="随机抽号">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE716;" FontSize="20" />
+                        <FontIcon Glyph="&#xE716;" FontSize="18" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="RailTimer" Tag="timer" Content="课堂计时">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE781;" FontSize="20" />
+                        <FontIcon Glyph="&#xE781;" FontSize="18" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="RailStopwatch" Tag="stopwatch" Content="秒表计时">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE916;" FontSize="20" />
+                        <FontIcon Glyph="&#xE916;" FontSize="18" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="RailClock" Tag="clock" Content="全屏时钟">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE7AD;" FontSize="20" />
+                        <FontIcon Glyph="&#xE7AD;" FontSize="18" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
@@ -65,12 +57,12 @@
             <NavigationView.FooterMenuItems>
                 <NavigationViewItem x:Name="RailAbout" Tag="about" Content="关于">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE946;" FontSize="20" />
+                        <FontIcon Glyph="&#xE946;" FontSize="18" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
-            <Grid Padding="18,8,18,16" RowSpacing="10">
+            <Grid Padding="18,40,18,16" RowSpacing="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -107,5 +99,14 @@
                 </Grid>
             </Grid>
         </NavigationView>
+
+        <!-- 自绘标题栏：只叠在内容区上方（左边让出导轨，导轨里的项才点得到），透明底整条可拖，文字跟内容标题对齐 -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Height="32" Margin="80,0,0,0" Padding="18,0,0,0"
+              Background="Transparent" Canvas.ZIndex="2">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE71D;" FontSize="13" />
+                <TextBlock Text="常用工具" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

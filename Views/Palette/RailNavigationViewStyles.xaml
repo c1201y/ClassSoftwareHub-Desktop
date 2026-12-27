@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:core="using:ClassSoftwareHub.Desktop.Core"
                    >
 
     <ResourceDictionary.ThemeDictionaries>
@@ -697,17 +698,18 @@
                         <Grid x:Name="PresenterContentRootGrid">
                             <!--  Wrap SelectionIndicator in a panel so that its offset is 0,0 - this enables the offset animation.  -->
                             <!--  TODO: There's flicking issue of the indicator, having a 0.1 Margin and setting UseLayoutRounding to False is a temp solution.  -->
-                            <Border Margin="0.1,16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" UseLayoutRounding="False">
+                            <Border Margin="0.1,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" UseLayoutRounding="False">
                                 <Rectangle x:Name="SelectionIndicator" Width="4" Height="24" Fill="{ThemeResource NavigationViewSelectionIndicatorForeground}" Opacity="0.0" RadiusX="2" RadiusY="2" />
                             </Border>
 
-                            <Grid x:Name="ContentGrid" MinHeight="{ThemeResource RailNavigationViewItemOnLeftMinHeight}" RowSpacing="6">
+                            <Grid x:Name="ContentGrid" MinHeight="{ThemeResource RailNavigationViewItemOnLeftMinHeight}">
                                 <!--  Store: Added Grid.RowDefinitions & Removed Grid.ColumnDefinitions  -->
+                                <!-- 2026-12-27：图标行改 Auto（原来 * 行在 68 高里只剩 ~12dip，18 号图标底部被裁） -->
                                 <Grid.RowDefinitions>
-                                    <RowDefinition />
-                                    <RowDefinition />
+                                    <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
                                 <!--<Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -717,7 +719,7 @@
 
                                 <!--  Store: Removed  -->
                                 <!--<Border x:Name="IconColumn" Width="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.LatestIconColumnWidth}">-->
-                                <ContentPresenter x:Name="Icon" Grid.Row="1" Height="20" Margin="{ThemeResource NavigationViewItemOnLeftIconBoxMargin}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" AnimatedIcon.State="Normal" Content="{TemplateBinding Icon}" Foreground="{ThemeResource RailNavigationIconForegroundBrush}" />
+                                <ContentPresenter x:Name="Icon" Grid.Row="1" Height="22" Margin="{ThemeResource NavigationViewItemOnLeftIconBoxMargin}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" core:ImplicitOffsetAnimation.Enable="True" AnimatedIcon.State="Normal" Content="{TemplateBinding Icon}" Foreground="{ThemeResource RailNavigationIconForegroundBrush}" />
                                 <!--</Border>-->
 
                                 <Viewbox x:Name="UnselectedIconBox" Grid.Row="1" Height="20" Margin="{ThemeResource NavigationViewItemOnLeftIconBoxMargin}" Visibility="Collapsed">
@@ -727,7 +729,7 @@
 
                                     <ContentPresenter x:Name="SelectedIcon" Foreground="{ThemeResource NavigationViewSelectionIndicatorForeground}" />
                                 </Viewbox>
-                                <Viewbox Grid.Row="2" Margin="{ThemeResource RailNavigationViewItemContentPresenterMargin}" StretchDirection="DownOnly">
+                                <Viewbox Grid.Row="2" Margin="0,6,0,0" StretchDirection="DownOnly">
                                     <TextBlock x:Name="ContentPresenter" HorizontalAlignment="Center" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="2" Text="{TemplateBinding Content}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
                                 </Viewbox>
 
