@@ -25,13 +25,13 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.5"
+   #define DesktopVersion "1.2.6"
 #endif
 
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
 ; 同一个版本出两份安装包：
 ;   · 含运行时（默认）  —— 自包含 .NET 与 Windows App SDK，新机器直接能跑，体积大
-;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时与 Windows App Runtime，
+;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时、ASP.NET Core 运行时与 Windows App Runtime，
 ;                          给老用户升级用，体积小得多
 ; 用法（两组参数分开传）：
 ;   ISCC installer\ClassSoftwareHub.iss
@@ -353,7 +353,7 @@ end;
 /// ⚠️ 不查注册表：.NET 5+ 的 sharedfx 在部分机器上根本不写 SSE 键（本机就没有），
 ///    查键会误判成"没装"。
 /// </summary>
-function HasDotNet10Desktop(): Boolean;
+function HasDotNet10SharedFx(const FxName: String): Boolean;
 var
   Roots: array[0..1] of String;
   I: Integer;
@@ -361,8 +361,8 @@ var
 begin
   Result := False;
 
-  Roots[0] := ExpandConstant('{sd}\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App');
-  Roots[1] := ExpandConstant('{localappdata}\Microsoft\dotnet\shared\Microsoft.WindowsDesktop.App');
+  Roots[0] := ExpandConstant('{sd}\Program Files\dotnet\shared\' + FxName);
+  Roots[1] := ExpandConstant('{localappdata}\Microsoft\dotnet\shared\' + FxName);
 
   for I := 0 to 1 do
   begin
@@ -381,6 +381,21 @@ begin
       end;
     end;
   end;
+end;
+
+function HasDotNet10Desktop(): Boolean;
+begin
+  Result := HasDotNet10SharedFx('Microsoft.WindowsDesktop.App');
+end;
+
+/// <summary>
+/// 机器上有没有 .NET 10 ASP.NET Core 运行时（2026-12-27 补）。
+/// 全局加速引入 Yarp 后，瘦包的 runtimeconfig.json 同时要求 Microsoft.AspNetCore.App 10.0.0，
+/// 只装桌面运行时的机器装完瘦包会弹英文缺 .NET 提示。
+/// </summary>
+function HasDotNet10AspNetCore(): Boolean;
+begin
+  Result := HasDotNet10SharedFx('Microsoft.AspNetCore.App');
 end;
 
 /// <summary>
@@ -677,13 +692,15 @@ begin
     Exit;
   end;
 
-  // ── 1.5 瘦包前置检查（2026-12-06；2026-12-13 补齐检测项）────────────
-  // 不含运行时的包要靠机器上已有的三样东西，缺一样装完就是打不开。
+  // ── 1.5 瘦包前置检查（2026-12-06；2026-12-13 补齐检测项，12-27 补 ASP.NET Core）────────────
+  // 不含运行时的包要靠机器上已有的四样东西，缺一样装完就是打不开。
   // 与其装完弹一个英文的 .NET / Windows App Runtime 报错（用户看不懂，还以为软件坏了），不如在这里一次说全。
   #ifdef Slim
   Missing := '';
   if not HasDotNet10Desktop() then
     Missing := Missing + #13#10 + '· .NET 10 桌面运行时';
+  if not HasDotNet10AspNetCore() then
+    Missing := Missing + #13#10 + '· .NET 10 ASP.NET Core 运行时';
   if not HasWindowsAppRuntime() then
     Missing := Missing + #13#10 + '· Windows App Runtime 2.5 或更高';
   if not HasVcRuntime() then

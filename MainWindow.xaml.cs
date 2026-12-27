@@ -91,7 +91,10 @@ public sealed partial class MainWindow : Window
         _ = SyncContentAsync();
 
         
-        _startMinimized = Core.NetAudit.Requested
+        // 自动更新后的托盘重启（App.OnLaunched 在构造本窗口前已消费标记）同样收进托盘，
+        // 否则首帧后窗口自己露出来、更新日志也会跟着弹（2026-12-27 补）。
+        _startMinimized = App.RelaunchedToTray
+            || Core.NetAudit.Requested
             || Environment.GetCommandLineArgs()
                 .Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         

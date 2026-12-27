@@ -19,18 +19,23 @@ public sealed class RuntimeReport
     public RuntimeReport(
         bool desktopRuntime,
         string desktopRuntimeVersion,
+        bool aspNetCoreRuntime,
+        string aspNetCoreRuntimeVersion,
         bool windowsAppRuntime,
         string windowsAppRuntimeVersion,
         bool vcRuntime)
     {
         DesktopRuntime = desktopRuntime;
         DesktopRuntimeVersion = desktopRuntimeVersion;
+        AspNetCoreRuntime = aspNetCoreRuntime;
+        AspNetCoreRuntimeVersion = aspNetCoreRuntimeVersion;
         WindowsAppRuntime = windowsAppRuntime;
         WindowsAppRuntimeVersion = windowsAppRuntimeVersion;
         VcRuntime = vcRuntime;
 
         var missing = new List<string>();
         if (!desktopRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " 桌面运行时");
+        if (!aspNetCoreRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " ASP.NET Core 运行时");
         if (!windowsAppRuntime) missing.Add("Windows App Runtime " + RuntimeProbe.MinAppRuntime + " 或更高");
         if (!vcRuntime) missing.Add("Microsoft Visual C++ 运行库（x64）");
 
@@ -40,11 +45,13 @@ public sealed class RuntimeReport
 
     public bool DesktopRuntime { get; }
     public string DesktopRuntimeVersion { get; }
+    public bool AspNetCoreRuntime { get; }
+    public string AspNetCoreRuntimeVersion { get; }
     public bool WindowsAppRuntime { get; }
     public string WindowsAppRuntimeVersion { get; }
     public bool VcRuntime { get; }
 
-    /// <summary>三项齐了才算能跑。</summary>
+    /// <summary>四项齐了才算能跑。</summary>
     public bool Ready { get; }
 
     /// <summary>缺什么，顿号分隔；能跑时为空串。</summary>
@@ -55,7 +62,7 @@ public sealed class RuntimeReport
     {
         if (Ready)
         {
-            return $".NET {DesktopRuntimeVersion}　Windows App Runtime {WindowsAppRuntimeVersion}　VC++ 已装";
+            return $".NET {DesktopRuntimeVersion}　ASP.NET Core {AspNetCoreRuntimeVersion}　Windows App Runtime {WindowsAppRuntimeVersion}　VC++ 已装";
         }
 
         return "缺少：" + Missing;
@@ -66,10 +73,12 @@ public sealed class RuntimeReport
 /// 运行环境探测（表2-5，2026-12-13）：**这台机器现在到底能不能跑框架依赖版的 CSH**。
 ///
 /// <para>
-/// 三项齐全才算能跑：
+/// 四项齐全才算能跑：
 /// ① <b>.NET 桌面运行时</b>（不是只有 .NET Core 运行时 —— WinUI 3 要 WindowsDesktop）；
-/// ② <b>Windows App Runtime</b>（框架依赖时不随包附带，系统里没有或低于 2.5 就找不到 WinUI DLL）；
-/// ③ <b>VC++ 运行库 x64</b>（Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1，缺了连错误框都不出）。
+/// ② <b>ASP.NET Core 运行时</b>（2026-12-27 全局加速引入 Yarp 后，瘦包的 runtimeconfig.json
+///    同时要求 Microsoft.AspNetCore.App 10.0.0；只装桌面运行时的机器会弹英文缺 .NET 提示）；
+/// ③ <b>Windows App Runtime</b>（框架依赖时不随包附带，系统里没有或低于 2.5 就找不到 WinUI DLL）；
+/// ④ <b>VC++ 运行库 x64</b>（Windows App SDK 的 native DLL 依赖 VCRUNTIME140_1，缺了连错误框都不出）。
 /// </para>
 /// <para>
 /// ⚠️ ② 的取舍（2026-12-24）：13:37 曾整体删掉 ②，因为部分机器按包仓库扫注册表误报「未安装」，
@@ -90,7 +99,7 @@ public static class RuntimeProbe
     /// <summary>Windows App Runtime 的最低版本（BUILDING.md 的瘦包口径：2.5+）。</summary>
     public static readonly Version MinAppRuntime = new(2, 5);
 
-    /// <summary>三项全查：更新器选瘦包用这份。</summary>
+    /// <summary>四项全查：更新器选瘦包用这份。</summary>
     public static RuntimeReport Check() => Check(includeAppRuntime: true);
 
     /// <summary>
@@ -101,39 +110,47 @@ public static class RuntimeProbe
     public static RuntimeReport Check(bool includeAppRuntime)
     {
         var desktop = FindDesktopRuntime();
+        var aspNetCore = FindAspNetCoreRuntime();
         string? appRuntime = includeAppRuntime ? FindWindowsAppRuntime() : "未检查";
 
         return new RuntimeReport(
             desktop is not null, desktop ?? "未找到",
+            aspNetCore is not null, aspNetCore ?? "未找到",
             appRuntime is not null, appRuntime ?? "未找到",
             HasVcRuntime());
     }
 
-    // ── .NET 桌面运行时 ──────────────────────────────────────
+    // ── .NET 共享框架运行时 ──────────────────────────────────
+
+    /// <summary>找 .NET 桌面运行时，返回最高版本号；没有返回 <c>null</c>。</summary>
+    private static string? FindDesktopRuntime() => FindSharedFx("Microsoft.WindowsDesktop.App");
+
+    /// <summary>找 ASP.NET Core 运行时（瘦包自 insider1.5 起依赖），返回最高版本号。</summary>
+    private static string? FindAspNetCoreRuntime() => FindSharedFx("Microsoft.AspNetCore.App");
 
     /// <summary>
-    /// 找 .NET 桌面运行时，返回最高版本号；没有返回 <c>null</c>。
+    /// 按共享框架名找运行时，返回最高版本号；没有返回 <c>null</c>。
     ///
     /// <para>
     /// 三处都扫：<c>DOTNET_ROOT</c>（自定义安装）、Program Files（机器级）、
     /// LocalAppData（用户级按用户安装）。都扫不到再查官方安装器写的 sharedfx 键兜底。
     /// </para>
     /// </summary>
-    private static string? FindDesktopRuntime()
+    private static string? FindSharedFx(string fxName)
     {
         var roots = new List<string>();
 
         var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         if (!string.IsNullOrWhiteSpace(dotnetRoot))
-            roots.Add(Path.Combine(dotnetRoot!, "shared", "Microsoft.WindowsDesktop.App"));
+            roots.Add(Path.Combine(dotnetRoot!, "shared", fxName));
 
         roots.Add(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "dotnet", "shared", "Microsoft.WindowsDesktop.App"));
+            "dotnet", "shared", fxName));
 
         roots.Add(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Microsoft", "dotnet", "shared", "Microsoft.WindowsDesktop.App"));
+            "Microsoft", "dotnet", "shared", fxName));
 
         foreach (var root in roots)
         {
@@ -145,7 +162,7 @@ public static class RuntimeProbe
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(
-                @"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App");
+                @"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\" + fxName);
 
             if (key is not null)
             {

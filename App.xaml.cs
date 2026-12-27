@@ -1201,7 +1201,10 @@ public partial class App : Application
 
         if (snipTestScroll) snipTest = true;
 
-        if (!deferForOobe && !fromShellMenu && !snipTest)
+        // ⛔ startupHidesWindow 必须参与这里的判断（2026-12-27 补）：
+        // 自动更新后的托盘重启此前只算了标志、却没拦住 Activate 与更新日志，
+        // 结果装完仍弹主界面并立刻弹更新日志。现在保持隐藏，等用户从托盘唤回时再补弹更新日志。
+        if (!deferForOobe && !fromShellMenu && !snipTest && !startupHidesWindow)
         {
             if (Services.LaunchSplash.IsShowing)
             {
@@ -1223,7 +1226,12 @@ public partial class App : Application
                 // 普通（非静默）启动：主界面一显示就补弹更新日志（2026-12-13）
                 try { MainWindow?.FlushPendingChangelogNow(); } catch { /* 弹窗失败不影响启动 */ }
             }
-        }        else if (fromShellMenu)
+        }
+        else if (relaunchedToTray)
+        {
+            Core.AppLog.Info("startup", "自动更新后的重启，主窗口保持在托盘，更新日志留待唤回时展示");
+        }
+        else if (fromShellMenu)
         {
             // 右键菜单进来的这一趟：主界面不显示，只把对应的小窗口开出来。
             Core.AppLog.Info("startup", "本次由右键菜单启动，主窗口保持隐藏");
