@@ -1,4 +1,4 @@
-# 自己编译 / 发版
+﻿# 自己编译 / 发版
 
 这份是给要改代码、自己打包的人看的。只是想用的话看 [README.md](README.md) 就行。
 
@@ -86,13 +86,7 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 
 格式：**`dv` + `主.功能.补丁` + `-insider架构.迭代`**
 
-| 段 | 含义 |
-| --- | --- |
-| `主` | 架构代次。只有整个应用的架构/技术路线发生重大变动才动 |
-| `功能` | 每叠加一块新功能涨一次 |
-| `补丁` | 小功能推送 / 小更新 / 小 bug 修复 |
-| `insider架构` | 预览线自己的架构/思路基线，性质同主版本第一位 |
-| `insider迭代` | 这条预览线上的具体更改次数 |
+<table class="mica-table"><tbody><tr><th>段</th><th>含义</th></tr><tr><td>主</td><td>架构代次。只有整个应用的架构/技术路线发生重大变动才动</td></tr><tr><td>功能</td><td>每叠加一块新功能涨一次</td></tr><tr><td>补丁</td><td>小功能推送 / 小更新 / 小 bug 修复</td></tr><tr><td>insider架构</td><td>预览线自己的架构/思路基线，性质同主版本第一位</td></tr><tr><td>insider迭代</td><td>这条预览线上的具体更改次数</td></tr></tbody></table>
 
 递增流程：做出一个能用的版本 → 发 `1.1.0-insider1.0` → 用户反馈还有问题 → 继续改成 `1.1.0-insider1.1`、`1.1.0-insider1.2`
 → 一直改到没问题 → **整个 `-insider` 后缀删掉** → 上线正式版 `1.1.0`。
@@ -189,3 +183,5 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 > 发布产物里只要还有 `content` 就**直接让 publish 报错**（2026-10-05 起）。
 > 这道闸是"宁可挡住发布，也不让内容包发出去"，所以要清就得先清。
 > 忘了清的话，安装包会白胖 450KB 左右、并让装机首启看起来"有清单" —— 掩盖真正的联网路径有没有通。
+
+
