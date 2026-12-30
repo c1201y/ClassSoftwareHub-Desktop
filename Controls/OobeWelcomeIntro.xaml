@@ -38,7 +38,7 @@
         <!-- ⛔ 品牌名是**逐字**摆的（跟中线那行同一套字宽算法）：整串 TextBlock 排版带 kerning，
              和中线上的逐字排版会差几个像素，交接时就会叠出一层双影（踩过）。 -->
         <StackPanel x:Name="FinalStack" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Image x:Name="Logo" Width="84" Height="84" Stretch="Uniform"
+            <Image x:Name="Logo" Width="150" Height="150" Stretch="Uniform"
                    HorizontalAlignment="Center" Opacity="0"
                    RenderTransformOrigin="0.5,0.5">
                 <Image.RenderTransform>

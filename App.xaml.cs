@@ -1204,9 +1204,22 @@ public partial class App : Application
         // ⛔ startupHidesWindow 必须参与这里的判断（2026-12-27 补）：
         // 自动更新后的托盘重启此前只算了标志、却没拦住 Activate 与更新日志，
         // 结果装完仍弹主界面并立刻弹更新日志。现在保持隐藏，等用户从托盘唤回时再补弹更新日志。
-        if (!deferForOobe && !fromShellMenu && !snipTest && !startupHidesWindow)
+        if (!deferForOobe && !fromShellMenu && !snipTest)
         {
-            if (Services.LaunchSplash.IsShowing)
+            if (startupHidesWindow)
+            {
+                // 隐藏启动（开机自启 --minimized、自动更新后的托盘重启、--palette 等）：
+                // 主窗口不 Activate、也不弹更新日志，但首次启动该做的事（侧边栏、面板、检查更新）
+                // 不能跟着省掉 —— 否则侧边栏要等用户手动点开主界面才出来（2026-12-29 修）。
+                try { MainWindow?.BeginHiddenStartup(); }
+                catch (Exception ex) { Core.AppLog.Warn("startup", "隐藏启动初始化失败：" + ex.Message); }
+
+                if (relaunchedToTray)
+                    Core.AppLog.Info("startup", "自动更新后的重启，主窗口保持在托盘，更新日志留待唤回时展示");
+                else
+                    Core.AppLog.Info("startup", "本次为隐藏启动（--minimized / 面板等），主窗口不亮出");
+            }
+            else if (Services.LaunchSplash.IsShowing)
             {
                 // 独立启动画面还在：主窗口先不 Activate，等首屏加载好再一起亮出
                 ActivateOnSplashDismiss = true;
@@ -1226,10 +1239,6 @@ public partial class App : Application
                 // 普通（非静默）启动：主界面一显示就补弹更新日志（2026-12-13）
                 try { MainWindow?.FlushPendingChangelogNow(); } catch { /* 弹窗失败不影响启动 */ }
             }
-        }
-        else if (relaunchedToTray)
-        {
-            Core.AppLog.Info("startup", "自动更新后的重启，主窗口保持在托盘，更新日志留待唤回时展示");
         }
         else if (fromShellMenu)
         {

@@ -20,7 +20,7 @@
                         BorderBrush="#22FFFFFF" BorderThickness="1">
                     <Grid>
                         <Image x:Name="Thumb" Stretch="Uniform" />
-                        <TextBlock x:Name="ThumbEmpty" Text="等待滚动" FontSize="11"
+                        <TextBlock x:Name="ThumbEmpty" Text="准备中" FontSize="11"
                                    Foreground="#66FFFFFF"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
@@ -28,9 +28,9 @@
 
                 <StackPanel VerticalAlignment="Center" Spacing="3" Width="196">
                     <TextBlock Text="长截屏" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFFFF" />
-                    <TextBlock Text="用滚轮上下滚动，截到想要的位置后点完成。"
+                    <TextBlock Text="自动向下滚动截取，点完成进入编辑。"
                                FontSize="11.5" Foreground="#B3FFFFFF" TextWrapping="Wrap" />
-                    <TextBlock x:Name="Counter" Text="还没开始截取" FontSize="11.5"
+                    <TextBlock x:Name="Counter" Text="正在准备…" FontSize="11.5"
                                Foreground="#8CFFFFFF" />
                 </StackPanel>
 

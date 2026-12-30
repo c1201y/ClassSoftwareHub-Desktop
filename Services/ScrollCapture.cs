@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,59 +20,80 @@ public sealed class ScrollShot
 }
 
 /// <summary>
-/// 交互式长截屏（2026-12-06 重做）。
+/// 自动长截屏（2026-12-28 重写）。
 ///
 /// <para>
-/// 跟上一版的区别是**谁在滚**：上一版由程序自己发滚轮，只能对整窗口做，
-/// 滚到哪、滚多久全由程序定 —— 那不是长截屏，是自动滚一遍。浏览器里只截到一张 16:9 就是这个原因。
-/// 这一版：用户框一块**任意区域**，之后自己用滚轮上下滚，滚到想要的尽头点「完成」。
-/// 程序只做一件事：盯着这块区域，把露出来的新内容接到长图上。
+/// 和 2026-12-06 那版（用户自己滚 + 顶部 36 行探测条）的区别：**程序自己滚、自己等稳定、自己拼**。
+/// 思路借鉴 ShareX 的 ScrollingCaptureManager（GPL-3.0，本项目同为 GPL-3.0），
+/// 但抓帧走 <see cref="ScreenCapture.Grab"/>、输入注入走 SendInput，按本项目结构重写，没有搬它的代码。
 /// </para>
 ///
 /// <para>
-/// 几个必须做对的地方（都是实测踩出来的）：
+/// 关键做法：
 /// </para>
 /// <list type="bullet">
 /// <item>
-/// **固定条带只留一份**：网页的吸顶导航、窗口的状态栏，滚动时不动。直接按重叠拼会让它们
-/// 在长图里重复出现。这里先求出「上下两端在两帧里都不动的行」，把它们排除在拼接之外。
+/// 每次滚 3 格滚轮，等画面稳定（连续两帧基本一样）再抓。用户点「完成」立刻停；
+/// 滚到页面底部（画面不再变化）自动停。
 /// </item>
 /// <item>
-/// **位移按像素差异择优**：正文有大量相似行（编号列表、表格）时，"第一个对得上"的位移常常是错的。
+/// 每帧把「内容区」（去掉左右边缘、去掉上下不动条带）**逐行算哈希**，
+/// 在所有可能位移里找「上一帧 content[s..] == 当前帧 content[..]」且不一致行数 ≤ 1.5% 的位移。
+/// 不再用 24 行采样猜位移，相似行多也不容易拼错。
 /// </item>
 /// <item>
-/// **比对要跳过滚动条、带容差**：窗口内置滚动条的滑块每帧都在动，逐字节比对永远对不上。
+/// 上下固定条带（吸顶导航 / 底部状态栏 / 滚动条）按行哈希自动识别：
+/// 顶部条带只在首屏留一份，底部条带每步按当前帧替换，只留最后一份。
 /// </item>
 /// <item>
-/// **往回滚不能重复**：用户可能滚回去再滚下来，靠"当前视口在长图里的位置"判断，
-/// 已经截过的区间不再追加。
+/// 新内容按「新增行」单独存成条带，**结束时才一次性合成**；不再每接到一屏都把整张长图复制一遍（O(n²)）。
+/// </item>
+/// <item>
+/// 高度与内存封顶：高度 ≤ 16000 px（编辑窗导出走 RenderTargetBitmap，超过 16384 有纹理上限风险），
+/// 像素总量 ≤ 256 MB。
 /// </item>
 /// </list>
+///
+/// <para>
+/// 已知局限：滚动依赖目标窗口处在前台、光标停在选区内收滚轮；部分自绘滚动 / 不响应滚轮的窗口滚不动，
+/// 此时会停在首屏并提示。具体交互后续再打磨。
+/// </para>
 /// </summary>
 public sealed class ScrollCaptureSession : IDisposable
 {
-    private const int PollMs = 90;
-    private const int ProbeRows = 36;            // 探测条高度（只看这一条判断有没有在滚）
-    private const int MinOverlap = 40;           // 相邻两屏至少要重叠这么多行才敢拼
-    private const int MaxDocHeight = 20000;      // 拼出来最高 20000 像素
+    // ── 参数 ──────────────────────────────────────────────────
+    private const int WheelNotches = 3;                 // 每次滚 3 格
+    private const int ScrollSettleMs = 220;             // 发完滚轮先等界面动起来
+    private const int SettleTimeoutMs = 1600;           // 等画面稳定最长 1.6 秒
+    private const int SettleStepMs = 70;
+    private const int InitialDelayMs = 280;             // 等框选层退场
+    private const int MaxHeightPx = 16000;              // 高度上限（导出 1:1 渲染安全线）
+    private const long MemoryBudgetBytes = 256L * 1024 * 1024;
+    private const int MinOverlapRows = 16;              // 相邻两屏至少重叠这么多行才敢拼
+    private const double SameRatioThreshold = 0.985;    // 整帧相似判定：允许 1.5% 行变化（光标闪烁、小动画）
+    private const double MatchRatioThreshold = 0.985;   // 位移匹配：允许 1.5% 行不一致
 
     private readonly int _x, _y, _w, _h;
+    private readonly IntPtr _target;
     private readonly CancellationTokenSource _cts = new();
     private readonly object _gate = new();
 
-    private ScreenFrame? _header;                // 固定页头（只留一份）
-    private ScreenFrame? _footer;                // 固定页底（只留一份）
-    private ScreenFrame? _body;                  // 内容区（长图主体）
-    private ScreenFrame? _last;                  // 上一张稳定帧（整块区域）
-
+    // 文档 = 顶部固定条带 + 主体（按段存，结束时合成） + 底部固定条带（只留一份）
+    private readonly List<byte[]> _strips = new();
+    private byte[]? _headerRows;
+    private byte[]? _footerRows;
     private int _headerH;
     private int _footerH;
-    private int _viewTop;                        // 当前视口顶在 body 里的位置
+    private int _bodyRows;
+    private bool _bandsReady;
+
     private int _appends;
-    private int _expected;                       // 上一次的位移，用来收紧搜索
+    private volatile bool _stopped;
     private string _note = "";
-    private bool _capped;
-    private bool _stopped;
+
+    // 光标：滚轮需要停在选区内；先存旧位置，结束后还回去
+    private bool _cursorSaved;
+    private POINT _savedCursor;
 
     /// <summary>有新内容进来（后台线程触发，界面自己切线程）。</summary>
     public event Action? Progress;
@@ -82,9 +104,6 @@ public sealed class ScrollCaptureSession : IDisposable
     /// <summary>整块区域抓完了，控件可以重新显示。</summary>
     public event Action? AfterGrab;
 
-    /// <summary>探测条贴哪边（控件挡住上半部分时改成贴下边）。</summary>
-    public bool ProbeAtBottom { get; set; }
-
     public int Width => _w;
     public int Height => _h;
 
@@ -94,20 +113,21 @@ public sealed class ScrollCaptureSession : IDisposable
         {
             lock (_gate)
             {
-                var total = _headerH + (_body?.Height ?? 0) + _footerH;
-                return _appends == 0
-                    ? "滚动页面，开始截取"
-                    : $"已接 {_appends} 屏 · 当前高度 {total} px";
+                if (_note.Length > 0) return _note;
+                if (_appends == 0) return "正在自动向下滚动…";
+                var total = _headerH + _bodyRows + _footerH;
+                return $"正在自动滚动 · 已接 {_appends} 屏 · 当前 {total} px";
             }
         }
     }
 
-    public ScrollCaptureSession(int x, int y, int w, int h)
+    public ScrollCaptureSession(int x, int y, int w, int h, IntPtr targetHwnd)
     {
         _x = x;
         _y = y;
         _w = w;
         _h = h;
+        _target = targetHwnd;
     }
 
     public void Start() => _ = Task.Run(LoopAsync);
@@ -120,8 +140,15 @@ public sealed class ScrollCaptureSession : IDisposable
 
         lock (_gate)
         {
-            if (_body is null) return new ScrollShot { Note = "没有截到内容" };
-            return new ScrollShot { Frame = Compose(), Appends = _appends, Note = _note };
+            if (_strips.Count == 0 || _bodyRows <= 0)
+                return new ScrollShot { Note = "没有截到内容" };
+
+            var total = _headerH + _bodyRows + _footerH;
+            var note = _note;
+            if (note.Length == 0)
+                note = _appends == 0 ? "长截屏：未滚动，仅首屏" : $"长截屏：已接 {_appends} 屏，{_w} × {total}";
+
+            return new ScrollShot { Frame = Compose(), Appends = _appends, Note = note };
         }
     }
 
@@ -129,12 +156,15 @@ public sealed class ScrollCaptureSession : IDisposable
     {
         _stopped = true;
         try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:131", __ex); }
-        lock (_gate) { _header = _footer = _body = _last = null; }
+        RestoreCursor();
+        lock (_gate) { _strips.Clear(); _headerRows = null; _footerRows = null; _bodyRows = 0; }
     }
 
     public void Dispose()
     {
+        _stopped = true;
         try { _cts.Cancel(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:137", __ex); }
+        RestoreCursor();
         try { _cts.Dispose(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:138", __ex); }
     }
 
@@ -144,287 +174,368 @@ public sealed class ScrollCaptureSession : IDisposable
     {
         try
         {
-            var first = ScreenCapture.Grab(_x, _y, _w, _h);
-            if (first is null)
+            // 等框选层真正退场，否则首帧会把遮罩拍进去
+            await Task.Delay(InitialDelayMs, _cts.Token).ConfigureAwait(false);
+
+            ActivateTarget();
+            SaveAndParkCursor();
+
+            var prev = CaptureFrame();
+            if (prev is null)
             {
-                lock (_gate) { _note = "抓取这块区域失败"; }
+                SetNote("抓取这块区域失败");
                 return;
             }
+            var prevHash = RowHashes(prev);
 
             lock (_gate)
             {
-                _last = first;
-                _body = Clone(first, 0, 0, _w, _h);
+                _strips.Clear();
+                _strips.Add(prev.Bgra);
+                _bodyRows = prev.Height;
+                _headerH = 0;
+                _footerH = 0;
+                _headerRows = null;
+                _footerRows = null;
+                _bandsReady = false;
             }
-
             Notify();
 
-            var probe = GrabProbe();
-
+            var lastShift = 0;
             while (!_stopped && !_cts.IsCancellationRequested)
             {
-                await Task.Delay(PollMs, _cts.Token).ConfigureAwait(false);
+                var cur = await ScrollOnceAndSettleAsync().ConfigureAwait(false);
+                if (cur is null)
+                {
+                    SetNote("抓取画面失败，已停止");
+                    return;
+                }
+                var curHash = RowHashes(cur);
 
-                var p = GrabProbe();
-                if (p is null) continue;
-                if (Same(p, probe)) continue;                 // 这一条没变 = 页面没在滚
+                // 滚完页面没变化 = 到底了（或这窗口根本不响应滚轮）
+                if (FramesSimilar(prevHash, curHash))
+                {
+                    SetNote(_appends == 0 ? "页面没有滚动" : "已到页面底部");
+                    return;
+                }
 
-                probe = WaitProbeStable(p);
+                bool done;
+                lock (_gate)
+                {
+                    done = Integrate(prev, prevHash, cur, curHash, ref lastShift);
+                }
+                Notify();
+                if (done) return;
 
-                BeforeGrab?.Invoke();
-                var full = ScreenCapture.Grab(_x, _y, _w, _h);
-                AfterGrab?.Invoke();
-
-                if (full is not null) Process(full);
-
-                probe = GrabProbe() ?? probe;
+                prev = cur;
+                prevHash = curHash;
             }
         }
         catch (OperationCanceledException)
         {
-            // 正常收尾
+            // 用户点完成 / 取消，正常收尾
         }
         catch (Exception ex)
         {
             ScreenCapture.Log("长截屏循环异常: " + ex);
-            lock (_gate) { _note = "长截屏中断，详见日志"; }
+            SetNote("长截屏中断，详见日志");
+        }
+        finally
+        {
+            RestoreCursor();
+            Notify();
         }
     }
 
-    /// <summary>等探测条稳定（连续两次一样），最多等 1.2 秒。</summary>
-    private ScreenFrame? WaitProbeStable(ScreenFrame prev)
+    /// <summary>发一次滚轮，等画面稳定后返回最后抓到的一帧。</summary>
+    private async Task<ScreenFrame?> ScrollOnceAndSettleAsync()
     {
-        var deadline = Environment.TickCount64 + 1200;
+        ParkCursor();
+        SendWheelDown();
+        await Task.Delay(ScrollSettleMs, _cts.Token).ConfigureAwait(false);
+
+        ScreenFrame? prevShot = null;
+        ulong[]? prevHash = null;
+        var deadline = Environment.TickCount64 + SettleTimeoutMs;
 
         while (!_stopped && Environment.TickCount64 < deadline)
         {
-            Thread.Sleep(70);
-            var cur = GrabProbe();
-            if (cur is null) continue;
-            if (Same(cur, prev)) return cur;
-            prev = cur;
+            var f = CaptureFrame();
+            if (f is not null)
+            {
+                var h = RowHashes(f);
+                if (prevHash is not null && FramesSimilar(prevHash, h))
+                    return f;                               // 连续两帧基本一致 = 动画停了
+                prevShot = f;
+                prevHash = h;
+            }
+            await Task.Delay(SettleStepMs, _cts.Token).ConfigureAwait(false);
         }
 
-        return prev;
+        return prevShot;                                // 超时用最后一帧（可能还在动，下一步拼接会兜底）
     }
 
-    private ScreenFrame? GrabProbe()
+    private ScreenFrame? CaptureFrame()
     {
-        var rows = Math.Min(ProbeRows, _h);
-        var y = ProbeAtBottom ? _y + _h - rows : _y;
-        return ScreenCapture.Grab(_x, y, _w, rows);
+        BeforeGrab?.Invoke();
+        var frame = ScreenCapture.Grab(_x, _y, _w, _h);
+        AfterGrab?.Invoke();
+        return frame;
+    }
+
+    private void SetNote(string note)
+    {
+        lock (_gate) { _note = note; _stopped = true; }
+        Notify();
     }
 
     // ── 拼接 ───────────────────────────────────────────────────
 
-    private void Process(ScreenFrame frame)
+    /// <summary>把新一帧并进长图。返回 true 表示已到上限或拼不下去，循环该停。</summary>
+    private bool Integrate(ScreenFrame prev, ulong[] prevHash, ScreenFrame cur, ulong[] curHash, ref int lastShift)
     {
-        bool changed;
-        string note;
+        var H = cur.Height;
+        var footer = CommonBand(prevHash, curHash, fromTop: false, H / 4);
 
-        lock (_gate)
+        if (!_bandsReady)
         {
-            changed = Integrate(frame, out note);
-            if (note.Length > 0) _note = note;
+            var header = CommonBand(prevHash, curHash, fromTop: true, H / 4);
+            _headerH = header;
+            _footerH = footer;
+            _headerRows = header > 0 ? CopyRows(prev, 0, header) : null;
+
+            var bodyH = H - header - footer;
+            if (bodyH <= 0)
+            {
+                _note = "选区内容太少，无法截取";
+                return true;
+            }
+
+            // 首帧按「页头 / 主体 / 页脚」拆开重新铺底
+            _strips.Clear();
+            _strips.Add(CopyRows(prev, header, bodyH));
+            _bodyRows = bodyH;
+            _footerRows = footer > 0 ? CopyRows(cur, H - footer, footer) : null;
+            _bandsReady = true;
+        }
+        else
+        {
+            // 底部条带可能后来才出现（例如滚动后才显示的底栏）：高度按本帧更新
+            _footerH = footer;
+            _footerRows = footer > 0 ? CopyRows(cur, H - footer, footer) : null;
         }
 
-        if (changed) Notify();
+        var contentH = H - _headerH - _footerH;
+        if (contentH < MinOverlapRows * 2)
+        {
+            _note = "选区内容太少，无法拼接";
+            return true;
+        }
+
+        var shift = FindShift(prevHash, curHash, _headerH, _footerH, lastShift);
+        if (shift <= 0)
+        {
+            _note = _appends == 0 ? "页面内容变化太快，无法拼接" : "后续画面无法拼接，长图可能不完整";
+            return true;
+        }
+
+        // 高度 / 内存封顶
+        var rowBudget = (int)Math.Min(int.MaxValue, Math.Min((long)MaxHeightPx, MemoryBudgetBytes / ((long)_w * 4)));
+        var bodyLimit = Math.Max(0, rowBudget - _headerH - _footerH);
+        var take = Math.Min(shift, Math.Max(0, bodyLimit - _bodyRows));
+        if (take <= 0)
+        {
+            _note = "已达到高度上限";
+            return true;
+        }
+
+        // 本帧新露出来的行：内容区最下面 shift 行
+        var rowStart = _headerH + contentH - shift;
+        _strips.Add(CopyRows(cur, rowStart, take));
+        _bodyRows += take;
+        _appends++;
+        lastShift = shift;
+
+        if (take < shift)
+        {
+            _note = "已达到高度上限";
+            return true;
+        }
+
+        _note = "";
+        return false;
     }
 
-    /// <summary>把新一帧并进长图。返回是否真的长高了。</summary>
-    private bool Integrate(ScreenFrame frame, out string note)
+    /// <summary>两帧里位置相同、内容也相同的顶端（或底端）连续行数。</summary>
+    private static int CommonBand(ulong[] a, ulong[] b, bool fromTop, int maxRows)
     {
-        note = "";
-
-        var last = _last;
-        if (last is null || _body is null)
-        {
-            _last = frame;
-            return false;
-        }
-
-        if (frame.Width != last.Width || frame.Height != last.Height)
-        {
-            _last = frame;
-            return false;
-        }
-
-        var h = frame.Height;
-
-        // 没有真的滚动（只有光标闪、动画在动）—— 不动长图
-        if (Same(last, frame))
-        {
-            _last = frame;
-            return false;
-        }
-
-        if (_headerH == 0 && _footerH == 0)
-        {
-            var hh = CommonBand(last, frame, fromTop: true);
-            var fh = CommonBand(last, frame, fromTop: false);
-
-            // 判定出固定条带后，把长图重建成"只有内容区"，页头页底各留一份。
-            // ⚠️ 这里**不能** return：body 是按 last 建的，frame 还没并进去，
-            //    直接返回会把"第一次滚动露出来的内容"整块丢掉（实测发现少了一屏）。
-            if ((hh > 0 || fh > 0) && h - hh - fh >= MinOverlap * 2)
-            {
-                _headerH = hh;
-                _footerH = fh;
-                _header = hh > 0 ? Clone(last, 0, 0, _w, hh) : null;
-                _footer = fh > 0 ? Clone(last, 0, h - fh, _w, fh) : null;
-                _body = Clone(last, 0, hh, _w, h - hh - fh);
-                _viewTop = 0;
-            }
-        }
-
-        var contentH = h - _headerH - _footerH;
-        if (contentH < MinOverlap * 2)
-        {
-            _last = frame;
-            return false;
-        }
-
-        // 往下滚（内容往上走）：last 的内容行 header+s 对上 frame 的内容行 header
-        var down = FindShift(last, frame, _headerH, contentH, _expected);
-        // 往上滚：反过来匹配
-        var up = down > 0 ? 0 : FindShift(frame, last, _headerH, contentH, _expected);
-
-        if (down <= 0 && up <= 0)
-        {
-            _last = frame;
-            return false;                      // 对不上就不动长图，避免把错位的内容拼进去
-        }
-
-        var shift = down > 0 ? down : -up;
-        var newTop = _viewTop + shift;
-        var docH = _body.Height;
-
-        // 视口完全落在已截区间内 → 只是滚回去看了看，不追加
-        if (newTop >= 0 && newTop + contentH <= docH)
-        {
-            _viewTop = newTop;
-            _expected = Math.Abs(shift);
-            _last = frame;
-            return false;
-        }
-
-        var grew = false;
-
-        if (shift > 0)
-        {
-            var need = newTop + contentH - docH;
-            if (need > 0)
-            {
-                if (docH + need > MaxDocHeight)
-                {
-                    need = Math.Max(0, MaxDocHeight - docH);
-                    _capped = true;
-                }
-
-                if (need > 0)
-                {
-                    var srcRow = contentH - need;
-                    if (srcRow < 0) need = 0;
-                    else
-                    {
-                        _body = AppendRows(_body, frame, _headerH + srcRow, need);
-                        grew = true;
-                    }
-                }
-            }
-        }
-        else if (shift < 0)
-        {
-            var need = -newTop;
-            if (need > 0)
-            {
-                if (docH + need > MaxDocHeight)
-                {
-                    need = Math.Max(0, MaxDocHeight - docH);
-                    _capped = true;
-                }
-
-                if (need > 0)
-                {
-                    _body = PrependRows(_body, frame, _headerH, need);
-                    newTop += need;
-                    grew = true;
-                }
-            }
-        }
-
-        _viewTop = Math.Max(0, newTop);
-        _expected = Math.Abs(shift);
-        _last = frame;
-
-        if (grew)
-        {
-            _appends++;
-            _note = _capped ? "已达到高度上限" : "";
-        }
-
-        return grew;
-    }
-
-    /// <summary>两帧里位置相同、内容也相同的顶端（或底端）连续行数 = 固定条带高度。</summary>
-    private int CommonBand(ScreenFrame a, ScreenFrame b, bool fromTop)
-    {
-        var limit = Math.Min(a.Height / 4, 360);
+        var H = a.Length;
+        if (H == 0 || b.Length != H) return 0;
+        var limit = Math.Min(maxRows, H / 4);
         var count = 0;
 
         for (var i = 0; i < limit; i++)
         {
-            var row = fromTop ? i : a.Height - 1 - i;
-            if (row < 0) break;
-            if (!RowSimilar(a, row, b, row)) break;
+            var row = fromTop ? i : H - 1 - i;
+            if (a[row] != b[row]) break;
             count++;
         }
 
         return count;
     }
 
+    /// <summary>
+    /// 找位移：当前帧内容区的前 r 行 == 上一帧内容区的 s+r 行（r = 0..contentH-s-1）。
+    /// 允许极小比例的不一致行（光标闪烁之类）。同分优先上次位移附近，其次保留更多重叠。
+    /// </summary>
+    private static int FindShift(ulong[] prev, ulong[] cur, int headerH, int footerH, int lastShift)
+    {
+        var H = cur.Length;
+        var contentH = H - headerH - footerH;
+        if (contentH < MinOverlapRows * 2) return 0;
+
+        var maxShift = contentH - MinOverlapRows;
+        var bestShift = 0;
+        var bestScore = 0.0;
+
+        var hasBand = lastShift > 0;
+        var bandLo = (int)(lastShift * 0.6);
+        var bandHi = (int)(lastShift * 1.5) + 4;
+
+        for (var s = 1; s <= maxShift; s++)
+        {
+            var len = contentH - s;
+            var allowed = (int)(len * (1.0 - MatchRatioThreshold));
+            var mismatch = 0;
+
+            for (var r = 0; r < len; r++)
+            {
+                if (prev[headerH + s + r] == cur[headerH + r]) continue;
+                if (++mismatch > allowed) break;
+            }
+
+            if (mismatch > allowed) continue;
+
+            var score = 1.0 - (double)mismatch / len;
+            if (score > bestScore + 1e-9)
+            {
+                bestScore = score;
+                bestShift = s;
+            }
+            else if (Math.Abs(score - bestScore) <= 1e-9)
+            {
+                var inBand = hasBand && s >= bandLo && s <= bandHi;
+                var bestInBand = hasBand && bestShift >= bandLo && bestShift <= bandHi;
+                if (inBand && !bestInBand) bestShift = s;
+                else if (inBand == bestInBand && s < bestShift) bestShift = s;
+            }
+        }
+
+        return bestScore >= MatchRatioThreshold ? bestShift : 0;
+    }
+
+    private static bool FramesSimilar(ulong[] a, ulong[] b)
+    {
+        if (a.Length != b.Length) return false;
+        if (a.Length == 0) return true;
+
+        var same = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            if (a[i] == b[i]) same++;
+        }
+
+        return (double)same / a.Length >= SameRatioThreshold;
+    }
+
+    /// <summary>逐行哈希（只算中间内容，左右各留边排除滚动条与固定侧栏）。</summary>
+    private static ulong[] RowHashes(ScreenFrame f)
+    {
+        var stride = f.Width * 4;
+        var margin = SideMargin(f.Width);
+        var innerW = Math.Max(1, f.Width - margin * 2);
+        var len = innerW * 4;
+        var hashes = new ulong[f.Height];
+        var src = f.Bgra;
+
+        for (var y = 0; y < f.Height; y++)
+        {
+            var off = y * stride + margin * 4;
+            var end = off + len;
+            var end8 = off + (len & ~7);
+            var h = 14695981039346656037UL;
+            var i = off;
+            while (i < end8)
+            {
+                h ^= System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(src.AsSpan(i, 8));
+                h *= 1099511628211UL;
+                i += 8;
+            }
+            while (i < end)
+            {
+                h ^= src[i];
+                h *= 1099511628211UL;
+                i++;
+            }
+            hashes[y] = h == 0 ? 1 : h;
+        }
+
+        return hashes;
+    }
+
+    /// <summary>左右各忽略多少物理像素：至少 40、约 5%，最多占宽四分之一（盖住滚动条与固定侧栏）。</summary>
+    private static int SideMargin(int width)
+        => Math.Clamp(width / 20, 40, Math.Max(40, width / 4));
+
+    private static byte[] CopyRows(ScreenFrame f, int startRow, int rows)
+    {
+        var stride = f.Width * 4;
+        var buf = new byte[rows * stride];
+        if (rows <= 0) return buf;
+        startRow = Math.Clamp(startRow, 0, Math.Max(0, f.Height - rows));
+        Buffer.BlockCopy(f.Bgra, startRow * stride, buf, 0, rows * stride);
+        return buf;
+    }
+
     private ScreenFrame Compose()
     {
-        var headerH = _header?.Height ?? 0;
-        var footerH = _footer?.Height ?? 0;
-        var bodyH = _body?.Height ?? 0;
-        var total = headerH + bodyH + footerH;
-
+        var headerH = _headerRows is null ? 0 : _headerH;
+        var footerH = _footerRows is null ? 0 : _footerH;
+        var total = headerH + _bodyRows + footerH;
         var stride = _w * 4;
         var bgra = new byte[Math.Max(1, total) * stride];
         var at = 0;
 
-        if (_header is not null)
+        if (_headerRows is not null)
         {
-            Buffer.BlockCopy(_header.Bgra, 0, bgra, at, headerH * stride);
-            at += headerH * stride;
+            Buffer.BlockCopy(_headerRows, 0, bgra, at, _headerRows.Length);
+            at += _headerRows.Length;
         }
 
-        if (_body is not null)
+        foreach (var strip in _strips)
         {
-            Buffer.BlockCopy(_body.Bgra, 0, bgra, at, bodyH * stride);
-            at += bodyH * stride;
+            var n = Math.Min(strip.Length, bgra.Length - at);
+            if (n <= 0) break;
+            Buffer.BlockCopy(strip, 0, bgra, at, n);
+            at += n;
         }
 
-        if (_footer is not null && at + footerH * stride <= bgra.Length)
-            Buffer.BlockCopy(_footer.Bgra, 0, bgra, at, footerH * stride);
-
-        var note = _note;
-        if (note.Length == 0)
-            note = _appends == 0 ? "长截屏：没有截到滚动内容" : $"长截屏：接了 {_appends} 屏，{_w} × {total}";
+        if (_footerRows is not null && at + _footerRows.Length <= bgra.Length)
+        {
+            Buffer.BlockCopy(_footerRows, 0, bgra, at, _footerRows.Length);
+        }
 
         return new ScreenFrame { Bgra = bgra, Width = _w, Height = total, X = _x, Y = _y };
     }
 
-    /// <summary>预览缩略图（控件显示用；不生成整张大图，免得每次拼接都卡）。</summary>
+    /// <summary>预览缩略图（控件显示用；不生成整张大图）。</summary>
     public (byte[] Bgra, int Width, int Height)? Thumbnail(int maxW = 200, int maxH = 140)
     {
         lock (_gate)
         {
-            var headerH = _header?.Height ?? 0;
-            var footerH = _footer?.Height ?? 0;
-            var bodyH = _body?.Height ?? 0;
-            var total = headerH + bodyH + footerH;
+            var headerH = _headerRows is null ? 0 : _headerH;
+            var footerH = _footerRows is null ? 0 : _footerH;
+            var total = headerH + _bodyRows + footerH;
             if (total <= 0) return null;
 
             var scale = Math.Min(maxW / (double)_w, maxH / (double)total);
@@ -438,26 +549,7 @@ public sealed class ScrollCaptureSession : IDisposable
             for (var ty = 0; ty < th; ty++)
             {
                 var gy = Math.Min(total - 1, ty * total / th);
-
-                byte[] src;
-                int srcRow;
-
-                if (gy < headerH)
-                {
-                    src = _header!.Bgra;
-                    srcRow = gy;
-                }
-                else if (gy < headerH + bodyH)
-                {
-                    src = _body!.Bgra;
-                    srcRow = gy - headerH;
-                }
-                else
-                {
-                    if (_footer is null) break;
-                    src = _footer.Bgra;
-                    srcRow = gy - headerH - bodyH;
-                }
+                if (!ResolveRow(gy, headerH, out var src, out var srcRow)) continue;
 
                 var dstRow = ty * outStride;
                 for (var tx = 0; tx < tw; tx++)
@@ -477,165 +569,167 @@ public sealed class ScrollCaptureSession : IDisposable
         }
     }
 
+    private bool ResolveRow(int gy, int headerH, out byte[] src, out int srcRow)
+    {
+        if (gy < headerH && _headerRows is not null)
+        {
+            src = _headerRows;
+            srcRow = gy;
+            return true;
+        }
+
+        var y = gy - headerH;
+        var acc = 0;
+        var stride = _w * 4;
+        foreach (var strip in _strips)
+        {
+            var hgt = strip.Length / stride;
+            if (y < acc + hgt)
+            {
+                src = strip;
+                srcRow = y - acc;
+                return true;
+            }
+            acc += hgt;
+        }
+
+        if (_footerRows is not null && y - acc >= 0 && y - acc < _footerH)
+        {
+            src = _footerRows;
+            srcRow = y - acc;
+            return true;
+        }
+
+        src = Array.Empty<byte>();
+        srcRow = 0;
+        return false;
+    }
+
     private void Notify()
     {
         try { Progress?.Invoke(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:482", __ex); }
     }
 
-    // ── 像素工具 ───────────────────────────────────────────────
+    // ── 目标窗口 / 光标 / 滚轮 ─────────────────────────────────
 
-    private static ScreenFrame AppendRows(ScreenFrame body, ScreenFrame frame, int srcRow, int rows)
+    private void ActivateTarget()
     {
-        var stride = body.Width * 4;
-        var bgra = new byte[(body.Height + rows) * stride];
-        Buffer.BlockCopy(body.Bgra, 0, bgra, 0, body.Height * stride);
-        Buffer.BlockCopy(frame.Bgra, srcRow * stride, bgra, body.Height * stride, rows * stride);
-        return new ScreenFrame { Bgra = bgra, Width = body.Width, Height = body.Height + rows, X = body.X, Y = body.Y };
-    }
-
-    private static ScreenFrame PrependRows(ScreenFrame body, ScreenFrame frame, int srcRow, int rows)
-    {
-        var stride = body.Width * 4;
-        var bgra = new byte[(body.Height + rows) * stride];
-        Buffer.BlockCopy(frame.Bgra, srcRow * stride, bgra, 0, rows * stride);
-        Buffer.BlockCopy(body.Bgra, 0, bgra, rows * stride, body.Height * stride);
-        return new ScreenFrame { Bgra = bgra, Width = body.Width, Height = body.Height + rows, X = body.X, Y = body.Y };
-    }
-
-    private static ScreenFrame Clone(ScreenFrame src, int x, int y, int w, int h)
-    {
-        var stride = src.Width * 4;
-        var outStride = w * 4;
-        var bgra = new byte[outStride * h];
-
-        for (var row = 0; row < h; row++)
-            Buffer.BlockCopy(src.Bgra, (y + row) * stride + x * 4, bgra, row * outStride, outStride);
-
-        return new ScreenFrame { Bgra = bgra, Width = w, Height = h, X = src.X + x, Y = src.Y + y };
-    }
-
-    /// <summary>两帧是否基本相同（抽行抽列比，容许 0.3% 差异）。</summary>
-    private static bool Same(ScreenFrame a, ScreenFrame b, double tolerance = 0.003)
-    {
-        if (a.Width != b.Width || a.Height != b.Height) return false;
-
-        var stride = a.Width * 4;
-        var step = Math.Max(1, a.Width / 640);
-        long diff = 0, total = 0;
-
-        for (var y = 0; y < a.Height; y += 6)
+        try
         {
-            var rowBase = y * stride;
-            for (var x = 0; x < a.Width; x += step * 2)
+            if (_target == IntPtr.Zero || !IsWindow(_target)) return;
+            if (GetForegroundWindow() == _target) return;
+
+            // 前台锁偶尔会拒绝一次，再试一次；失败也继续（滚轮会落到当前前台窗口光标处）
+            if (!SetForegroundWindow(_target))
+                SetForegroundWindow(_target);
+
+            var ok = GetForegroundWindow() == _target;
+            ScreenCapture.Log("长截屏：目标窗口激活" + (ok ? "成功" : "失败，将在当前前台窗口滚动"));
+        }
+        catch (System.Exception __ex)
+        {
+            global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:ActivateTarget", __ex);
+        }
+    }
+
+    private void SaveAndParkCursor()
+    {
+        try
+        {
+            if (_cursorSaved) return;
+            if (GetCursorPos(out var p))
             {
-                var i = rowBase + x * 4;
-                total++;
-                if (PixDiff(a.Bgra, i, b.Bgra, i)) diff++;
+                _savedCursor = p;
+                _cursorSaved = true;
             }
+            ParkCursor();
         }
-
-        return total > 0 && diff <= total * tolerance;
-    }
-
-    /// <summary>同一行在两帧里是否"看着一样"（跳过最右 24px 的滚动条，容许 1.5% 差异）。</summary>
-    private static bool RowSimilar(ScreenFrame a, int rowA, ScreenFrame b, int rowB)
-    {
-        if (rowA < 0 || rowB < 0) return false;
-        if (rowA >= a.Height || rowB >= b.Height) return false;
-        if (a.Width != b.Width) return false;
-
-        var stride = a.Width * 4;
-        var limit = Math.Max(8, a.Width - 24);
-        var ia = rowA * stride;
-        var ib = rowB * stride;
-
-        long diff = 0, total = 0;
-        for (var x = 0; x < limit; x += 2)
+        catch (System.Exception __ex)
         {
-            total++;
-            if (PixDiff(a.Bgra, ia + x * 4, b.Bgra, ib + x * 4)) diff++;
+            global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:SaveAndParkCursor", __ex);
         }
-
-        return total > 0 && diff * 1000 <= total * 15;
     }
 
-    private static bool PixDiff(byte[] pa, int ia, byte[] pb, int ib)
+    private void ParkCursor()
     {
-        if (ia + 2 >= pa.Length || ib + 2 >= pb.Length) return true;
-
-        return Math.Abs(pa[ia] - pb[ib]) > 10
-            || Math.Abs(pa[ia + 1] - pb[ib + 1]) > 10
-            || Math.Abs(pa[ia + 2] - pb[ib + 2]) > 10;
+        if (!_cursorSaved) return;
+        try { SetCursorPos(_x + _w / 2, _y + _h / 2); } catch { /* 光标挪不动不影响截取 */ }
     }
 
-    /// <summary>
-    /// 求 second 的内容相对 first 往上走了多少行（正数 = 往下滚了这么多行）。
-    /// 只比内容区（已排除固定页头页底），按**最小像素差异**择优。
-    /// </summary>
-    private static int FindShift(ScreenFrame first, ScreenFrame second, int headerH, int contentH, int expected)
+    private void RestoreCursor()
     {
-        var maxShift = contentH - MinOverlap;
-        if (maxShift <= 0) return 0;
-
-        var span = Math.Max(24, expected / 3);
-        var lo = expected > 0 ? Math.Max(1, expected - span) : 1;
-        var hi = expected > 0 ? Math.Min(maxShift, expected + span) : maxShift;
-
-        var best = Scan(first, second, headerH, contentH, lo, hi);
-        if (best > 0) return best;
-
-        return expected > 0 ? Scan(first, second, headerH, contentH, 1, maxShift) : 0;
+        if (!_cursorSaved) return;
+        _cursorSaved = false;
+        try { SetCursorPos(_savedCursor.X, _savedCursor.Y); } catch { /* 还原失败只影响光标位置 */ }
     }
 
-    private static int Scan(ScreenFrame first, ScreenFrame second, int headerH, int contentH, int lo, int hi)
+    private void SendWheelDown()
     {
-        var best = 0;
-        var bestScore = 0.004;
-
-        for (var s = lo; s <= hi; s++)
+        try
         {
-            var len = contentH - s;
-            if (len < MinOverlap) continue;
-
-            var score = Mismatch(first, headerH + s, second, headerH, len);
-            if (score > bestScore) continue;
-
-            if (score < bestScore - 1e-6 || (score <= bestScore + 1e-6 && s > best))
+            var input = new INPUT
             {
-                bestScore = score;
-                best = s;
-            }
+                type = InputMouse,
+                mi = new MOUSEINPUT
+                {
+                    mouseData = unchecked((uint)(-WheelNotches * WheelDelta)),
+                    dwFlags = MouseEventWheel,
+                },
+            };
+            SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
         }
-
-        return best;
-    }
-
-    private static double Mismatch(ScreenFrame a, int rowA, ScreenFrame b, int rowB, int len)
-    {
-        const int samples = 24;
-        var stride = a.Width * 4;
-        var limit = Math.Max(8, a.Width - 24);
-        var stepX = Math.Max(1, limit / 260);
-
-        long diff = 0, total = 0;
-
-        for (var k = 0; k < samples; k++)
+        catch (System.Exception __ex)
         {
-            var i = (int)((long)k * (len - 1) / (samples - 1));
-            var ra = rowA + i;
-            var rb = rowB + i;
-            if (ra >= a.Height || rb >= b.Height) break;
-
-            var ba = ra * stride;
-            var bb = rb * stride;
-
-            for (var x = 0; x < limit; x += stepX)
-            {
-                total++;
-                if (PixDiff(a.Bgra, ba + x * 4, b.Bgra, bb + x * 4)) diff++;
-            }
+            global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("ScrollCapture", "Services/ScrollCapture.cs:SendWheelDown", __ex);
         }
-
-        return total == 0 ? 1.0 : diff / (double)total;
     }
+
+    // ── Win32 ────────────────────────────────────────────────
+
+    private const int InputMouse = 0;
+    private const uint MouseEventWheel = 0x0800;
+    private const int WheelDelta = 120;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
 }

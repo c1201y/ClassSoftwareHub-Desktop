@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      第 12 步：完成。照 ClassIsland 的 FinishPage：三张卡横滑轮播，
+      第 12 步：完成。照 ClassIsland 的 FinishPage：四张卡横滑轮播，
       没到最后一张时「下一步」在，到最后一张换成「完成」；第一张再往回就退回上一步。
 
       每一屏都是「图标 + 标题 + 一句说明 + 应用截图」（Nick 2026-10-31 定的口径：
@@ -80,11 +80,24 @@
                             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}">
                         <Image x:Name="FinishBanner" Stretch="UniformToFill" />
                     </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="Slide4" Spacing="10" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="快捷入口" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="常用页面直达，开始后也可随时前往。" FontSize="13" Opacity="0.65"
+                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
-                                Margin="0,10,0,0">
+                                Margin="0,14,0,0">
                         <Button Content="浏览软件" Click="GoDownloads_Click" />
                         <Button Content="系统优化" Click="GoTweaks_Click" />
                         <Button Content="Hub AI 设置" Click="GoAi_Click" />
+                        <Button Content="电教指南库" Click="GoDocs_Click" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <Button Content="侧边栏布局" Click="GoSidebar_Click" />
+                        <Button Content="关于" Click="GoAbout_Click" />
+                        <Button Content="设置" Click="GoSettings_Click" />
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -96,6 +109,8 @@
                 <Ellipse x:Name="Dot2" Width="6" Height="6"
                          Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.25" />
                 <Ellipse x:Name="Dot3" Width="6" Height="6"
+                         Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.25" />
+                <Ellipse x:Name="Dot4" Width="6" Height="6"
                          Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.25" />
             </StackPanel>
         </StackPanel>

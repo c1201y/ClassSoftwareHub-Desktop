@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Views.Oobe;
@@ -358,9 +359,10 @@ public sealed partial class WelcomeWindow : Window
 
         // 分体外观与背景材质必须**先写**：SetTheme 内部会按 Backdrop 重算材质，
         // 并通过 ThemeHost.Notify 让侧边栏 / 浮窗按 SplitTheme + ExternalTheme 取色。
-        s.Backdrop = NormalizeChoice(draft.Backdrop, "mica", "mica", "acrylic", "solid");
+        s.Backdrop = NormalizeChoice(draft.Backdrop, "mica", "mica", "acrylic", "frosted", "solid");
         s.SplitTheme = draft.SplitTheme;
         s.ExternalTheme = NormalizeChoice(draft.ExternalTheme, "system", "system", "light", "dark");
+        s.LaunchSplashEnabled = draft.LaunchSplashEnabled;
 
         // 外观走主窗口的 SetTheme：它内部会 Save、重算背景材质、通知侧边栏与浮窗跟着换。
         // ⛔ 别在这儿直接写 s.Theme —— 少那两步，用户会看到"主窗口换了、侧边栏还是旧的"。
@@ -378,23 +380,15 @@ public sealed partial class WelcomeWindow : Window
         }
         AppLog.Info("oobe", "外观写入：" + theme);
 
-        // 常用工具浮窗置顶有独立入口：它要同步通知已经开着的浮窗。
-        if (shell is not null) shell.SetPaletteOnTop(draft.PaletteOnTop);
-        else s.PaletteOnTop = draft.PaletteOnTop;
-
+        // 2026-12-29：侧边栏设置精简为开关 / 放置模式 / 收起间隙 / 模块四样；
+        // 贴边、大小样式、排列、高度、长名、常驻都不再进向导（默认值见 SettingsStore，用户已有值不动）。
         s.SidebarEnabled = draft.SidebarEnabled;
-        // 贴边与常驻必须在 ApplySetting() 之前写进设置 —— 它按设置重建侧边栏实例。
-        s.SidebarPinned = draft.SidebarPinned;
-        s.SidebarLongLabels = draft.SidebarLongLabels;
         s.SidebarMode = draft.SidebarMode == "free" ? "free" : "dock";
-        s.SidebarEdge = NormalizeChoice(draft.SidebarEdge, "right", "left", "right", "both");
-        s.SidebarFreeEdge = NormalizeChoice(draft.SidebarFreeEdge, "right", "left", "right", "top", "bottom");
-        s.SidebarDensity = draft.SidebarDensity == "compact" ? "compact" : "standard";
-        s.SidebarExpandedDensity = NormalizeChoice(draft.SidebarExpandedDensity, "same", "same", "standard", "compact");
-        s.SidebarColumns = draft.SidebarColumns == 3 ? 3 : 1;
-        s.SidebarHeightRatio = Math.Clamp(draft.SidebarHeightRatio, 0.45, 0.95);
-        s.SidebarHeightAuto = draft.SidebarHeightAuto;
         s.SidebarCollapsedGap = Math.Clamp(draft.SidebarCollapsedGap, 0, 24);
+        s.SidebarModuleIds = (draft.SidebarModuleIds ?? Array.Empty<string>())
+            .Where(id => Data.SidebarModules.Find(id) is not null)
+            .Distinct()
+            .ToArray();
 
         s.ShotAutoSave = draft.ShotAutoSave;
         s.ShotSaveDir = (draft.ShotSaveDir ?? "").Trim();
@@ -414,6 +408,12 @@ public sealed partial class WelcomeWindow : Window
         s.UserDisplayName = (draft.UserDisplayName ?? "").Trim();
         s.CacheKeepCount = Math.Clamp(draft.CacheKeepCount, 1, 10);
 
+        // U 盘工具（2026-12-29）：接口位置不进向导，只放开关与气泡大小。
+        s.UsbFlyoutEnabled = draft.UsbFlyoutEnabled;
+        s.UsbRecentFilesEnabled = draft.UsbRecentFilesEnabled;
+        s.UsbBubbleSize = draft.UsbBubbleSize is "medium" or "large" ? draft.UsbBubbleSize : "small";
+        s.UsbPortReminderEnabled = draft.UsbPortReminderEnabled;
+
         App.Settings.Save();
 
         // 侧边栏开关切换后要立刻生效（平时只有侧边栏布局页做这一步）。
@@ -421,6 +421,14 @@ public sealed partial class WelcomeWindow : Window
         //    回调（Activate 主窗口）之前，用户第一次看见桌面时它已经在正确的位置上。
         try { ToolSidebarWindow.ApplySetting(); }
         catch (Exception ex) { AppLog.Warn("oobe", "侧边栏开关应用失败：" + ex.Message); }
+
+        try
+        {
+            Views.UsbArrivalFlyoutWindow.ApplyEnabled(s.UsbFlyoutEnabled);
+            Views.UsbArrivalFlyoutWindow.ApplyBubbleSize();
+            Views.UsbPortReminder.ApplyEnabled(s.UsbPortReminderEnabled);
+        }
+        catch (Exception ex) { AppLog.Warn("oobe", "U 盘工具设置应用失败：" + ex.Message); }
     }
 
     private double Scale()

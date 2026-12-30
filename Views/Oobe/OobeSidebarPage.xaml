@@ -7,16 +7,17 @@
     xmlns:controls="using:CommunityToolkit.WinUI.Controls">
 
     <!--
-      第 5 步：侧边工具栏（开关类）。
-      侧边栏和主界面是分开的两块，配置项也多（边、模式、模块、密度……），
-      这里只放"要不要显示 / 按钮怎么写"这几项；位置与尺寸各拆一页，细项仍在「侧边布局」页。
+      第 5 步：侧边栏设置（2026-12-29 精简）。
+      只留开关、放置模式、收起间隙三项；贴边、大小样式、排列、高度、置顶 / 长名 / 常驻
+      都不再进向导（默认值见 SettingsStore，用户已有设置不动，详情在应用内「侧边布局」）。
+      原第 6 步的放置模式与收起间隙并入本页，不再单独占一步。
     -->
     <Grid>
         <StackPanel x:Name="ContentRoot" Width="600"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
 
             <StackPanel Spacing="6" Margin="0,0,0,12">
-                <TextBlock Text="侧边工具栏" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="侧边栏设置" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
             </StackPanel>
 
             <controls:SettingsCard Header="屏幕边缘侧边栏"
@@ -28,31 +29,34 @@
                               Toggled="Sidebar_Toggled" />
             </controls:SettingsCard>
 
-            <controls:SettingsCard Header="常用工具窗口始终置顶"
-                                   Description="常用工具浮窗不会被其他窗口遮挡。">
+            <controls:SettingsCard Header="侧边栏放置模式">
                 <controls:SettingsCard.HeaderIcon>
-                    <FontIcon Glyph="&#xE718;" />
+                    <FontIcon Glyph="&#xE7C4;" />
                 </controls:SettingsCard.HeaderIcon>
-                <ToggleSwitch x:Name="PaletteTopSwitch" OnContent="开" OffContent="关" MinWidth="0"
-                              Toggled="PaletteTop_Toggled" />
+                <controls:SettingsCard.Description>
+                    <TextBlock x:Name="ModeHint" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </controls:SettingsCard.Description>
+                <ComboBox x:Name="ModeCombo" MinWidth="170" SelectionChanged="Mode_SelectionChanged">
+                    <ComboBoxItem Content="贴靠模式" Tag="dock" />
+                    <ComboBoxItem Content="自由模式" Tag="free" />
+                </ComboBox>
             </controls:SettingsCard>
 
-            <controls:SettingsCard x:Name="LongLabelCard" Header="按钮使用长名"
-                                   Description="最多四个字，便于辨认。">
+            <controls:SettingsCard Header="收起时离屏幕边缘"
+                                   Description="仅对收起状态生效。">
                 <controls:SettingsCard.HeaderIcon>
-                    <FontIcon Glyph="&#xE8D2;" />
+                    <FontIcon Glyph="&#xE71D;" />
                 </controls:SettingsCard.HeaderIcon>
-                <ToggleSwitch x:Name="LongLabelSwitch" OnContent="开" OffContent="关" MinWidth="0"
-                              Toggled="LongLabel_Toggled" />
-            </controls:SettingsCard>
-
-            <controls:SettingsCard x:Name="PinnedCard" Header="常驻"
-                                   Description="侧边栏展开后保持展开，不自动收起。">
-                <controls:SettingsCard.HeaderIcon>
-                    <FontIcon Glyph="&#xE840;" />
-                </controls:SettingsCard.HeaderIcon>
-                <ToggleSwitch x:Name="PinnedSwitch" OnContent="开" OffContent="关" MinWidth="0"
-                              Toggled="Pinned_Toggled" />
+                <ComboBox x:Name="GapCombo" MinWidth="170" SelectionChanged="Gap_SelectionChanged">
+                    <ComboBoxItem Content="0（紧贴边缘）" Tag="0" />
+                    <ComboBoxItem Content="2" Tag="2" />
+                    <ComboBoxItem Content="4" Tag="4" />
+                    <ComboBoxItem Content="6（默认）" Tag="6" />
+                    <ComboBoxItem Content="10" Tag="10" />
+                    <ComboBoxItem Content="16" Tag="16" />
+                </ComboBox>
             </controls:SettingsCard>
         </StackPanel>
     </Grid>

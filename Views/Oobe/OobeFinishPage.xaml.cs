@@ -9,11 +9,11 @@ using Microsoft.UI.Xaml.Media.Imaging;
 namespace ClassSoftwareHub.Desktop.Views.Oobe;
 
 /// <summary>
-/// 第 12 步：完成。内部三张卡横滑；到最后一页「下一步」换成「完成」。
+/// 第 12 步：完成。内部四张卡横滑；到最后一页「下一步」换成「完成」。
 /// </summary>
 public sealed partial class OobeFinishPage : Page
 {
-    private const int LastSlide = 2;
+    private const int LastSlide = 3;
 
     private int _slide;
 
@@ -82,7 +82,7 @@ public sealed partial class OobeFinishPage : Page
 
     private void ShowSlide(int index, bool forward, bool animate)
     {
-        var slides = new[] { Slide1, Slide2, Slide3 };
+        var slides = new[] { Slide1, Slide2, Slide3, Slide4 };
         var target = Math.Clamp(index, 0, LastSlide);
         var from = slides[Math.Clamp(_slide, 0, LastSlide)];
         var to = slides[target];
@@ -109,6 +109,7 @@ public sealed partial class OobeFinishPage : Page
         Dot1.Opacity = _slide == 0 ? 1 : 0.25;
         Dot2.Opacity = _slide == 1 ? 1 : 0.25;
         Dot3.Opacity = _slide == 2 ? 1 : 0.25;
+        Dot4.Opacity = _slide == 3 ? 1 : 0.25;
 
         OobeSession.Current?.RefreshChrome();
     }
@@ -120,6 +121,14 @@ public sealed partial class OobeFinishPage : Page
     private void GoTweaks_Click(object sender, RoutedEventArgs e) => Go("systemtweaks");
 
     private void GoAi_Click(object sender, RoutedEventArgs e) => Go("hubai-settings");
+
+    private void GoDocs_Click(object sender, RoutedEventArgs e) => Go("docs");
+
+    private void GoSidebar_Click(object sender, RoutedEventArgs e) => Go("sidebar");
+
+    private void GoAbout_Click(object sender, RoutedEventArgs e) => Go("about");
+
+    private void GoSettings_Click(object sender, RoutedEventArgs e) => Go("settings");
 
     /// <summary>
     /// 完成页的入口：先收尾（写设置 + 亮主窗口），再跳页。

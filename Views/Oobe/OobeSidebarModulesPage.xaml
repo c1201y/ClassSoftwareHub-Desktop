@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ClassSoftwareHub.Desktop.Views.Oobe.OobeSidebarModulesPage"
+    NavigationCacheMode="Required"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+
+    <!--
+      第 6 步：侧边栏模块预览（2026-12-29）。
+      不搬完整的「侧边布局」拖拽页进来：这里只列当前显示的模块，点按钮弹普通对话框用开关
+      勾选；排序留给用户进应用后的「侧边布局」页自己调。
+    -->
+    <Grid>
+        <StackPanel x:Name="ContentRoot" Width="600"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+
+            <StackPanel Spacing="6" Margin="0,0,0,12">
+                <TextBlock Text="侧边栏模块" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <controls:SettingsCard Header="侧边栏显示的模块">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE8A0;" />
+                </controls:SettingsCard.HeaderIcon>
+                <controls:SettingsCard.Description>
+                    <TextBlock TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="勾选要在侧边栏显示的模块；排序可在应用内调整。" />
+                </controls:SettingsCard.Description>
+                <Button Content="选择模块…" Click="Pick_Click" />
+            </controls:SettingsCard>
+
+            <TextBlock x:Name="SummaryText" FontSize="12.5" Opacity="0.65" TextWrapping="Wrap"
+                       Margin="8,14,8,0" TextAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</Page>

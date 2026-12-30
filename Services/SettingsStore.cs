@@ -214,7 +214,7 @@ public sealed class AppSettings
     
     
     
-    public bool SidebarLongLabels { get; set; }
+    public bool SidebarLongLabels { get; set; } = true;
 
     
     
@@ -296,7 +296,7 @@ public sealed class AppSettings
     
     
     
-    public string SidebarDensity { get; set; } = "standard";
+    public string SidebarDensity { get; set; } = "compact";
 
     
     
@@ -306,7 +306,7 @@ public sealed class AppSettings
     
     
     
-    public string SidebarExpandedDensity { get; set; } = "same";
+    public string SidebarExpandedDensity { get; set; } = "standard";
 
     
     
@@ -314,7 +314,7 @@ public sealed class AppSettings
     
     
     
-    public int SidebarColumns { get; set; } = 1;
+    public int SidebarColumns { get; set; } = 3;
 
     /// <summary>
     /// 快捷应用栏的位置：left = 工具左边一列，top = 工具上方一行。
@@ -621,7 +621,7 @@ public sealed class AppSettings
     
     
     
-    public string GithubDownloadRoute { get; set; } = GithubRoutes.Official;
+    public string GithubDownloadRoute { get; set; } = GithubRoutes.SelfHosted;
 
     /// <summary>
     /// GitHub 本地加速的运行开关（页面最上面的总开关，2026-12-26 与前瞻功能开关分离）：

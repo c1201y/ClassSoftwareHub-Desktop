@@ -156,6 +156,15 @@
                     <ComboBoxItem Content="纯色（最省性能）" Tag="solid" />
                 </ComboBox>
             </controls:SettingsCard>
+
+            <controls:SettingsCard Header="启动画面"
+                                   Description="关闭后启动程序时不再显示启动画面。">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE91B;" />
+                </controls:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="SplashSwitch" OnContent="开" OffContent="关" MinWidth="0"
+                              Toggled="Splash_Toggled" />
+            </controls:SettingsCard>
         </StackPanel>
     </Grid>
 </Page>

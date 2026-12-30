@@ -28,10 +28,10 @@
 
 
 
-    <Version>1.2.6</Version>
-    <AssemblyVersion>1.2.6.0</AssemblyVersion>
-    <FileVersion>1.2.6.0</FileVersion>
-    <InformationalVersion>1.2.6</InformationalVersion>
+    <Version>1.2.7</Version>
+    <AssemblyVersion>1.2.7.0</AssemblyVersion>
+    <FileVersion>1.2.7.0</FileVersion>
+    <InformationalVersion>1.2.7</InformationalVersion>
     
 
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -142,6 +142,7 @@
     
 
     <EmbeddedResource Include="Assets\Oobe\appearance-system.png" />
+    <EmbeddedResource Include="Assets\Oobe\oobe-welcome-logo.png" />
     <EmbeddedResource Include="Assets\Oobe\appearance-light.png" />
     <EmbeddedResource Include="Assets\Oobe\appearance-dark.png" />
     

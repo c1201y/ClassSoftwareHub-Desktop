@@ -130,6 +130,25 @@
 
             <Rectangle Width="1" Margin="6,6" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+            <!-- 缩放（2026-12-28）：默认适应窗口；Ctrl + 滚轮也可缩放 -->
+            <Button x:Name="BtZoomOut" Click="ZoomOut_Click" Padding="9,7" ToolTipService.ToolTip="缩小">
+                <FontIcon Glyph="&#xE738;" FontSize="15" />
+            </Button>
+            <TextBlock x:Name="TxtZoom" Text="100%" FontSize="12.5" MinWidth="42" VerticalAlignment="Center"
+                       TextAlignment="Center" />
+            <Button x:Name="BtZoomIn" Click="ZoomIn_Click" Padding="9,7" ToolTipService.ToolTip="放大">
+                <FontIcon Glyph="&#xE710;" FontSize="15" />
+            </Button>
+            <Button x:Name="BtZoomFit" Click="ZoomFit_Click" Padding="10,7" ToolTipService.ToolTip="适应窗口">
+                <TextBlock Text="适应" FontSize="12.5" />
+            </Button>
+
+            <Rectangle Width="1" Margin="6,6" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <Button x:Name="BtOcr" Click="Ocr_Click" Padding="11,7" ToolTipService.ToolTip="识别图中文字">
+                <TextBlock Text="识别文字" FontSize="12.5" />
+            </Button>
+
             <Button x:Name="BtCopy" Click="Copy_Click" Padding="9,7" ToolTipService.ToolTip="复制到剪贴板">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE8C8;" FontSize="15" />
@@ -155,12 +174,24 @@
         <ScrollViewer Grid.Row="2" x:Name="Scroller"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollMode="Auto" VerticalScrollMode="Auto"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Background="{ThemeResource FlyoutPresenterBackground}">
-            <Grid x:Name="CanvasHost" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Image x:Name="BaseImage" Stretch="Fill" />
-                <Canvas x:Name="InkLayer" Background="Transparent" />
-                <Border x:Name="GhostBorder" BorderThickness="1" BorderBrush="#804CC2FF"
-                        IsHitTestVisible="False" Visibility="Collapsed" />
+            <!--
+              缩放（2026-12-28）：
+                ZoomHost 负责滚动范围（宽高 = 图片 DIP × 缩放比例），
+                CanvasHost 保持原始 DIP 尺寸，只叠一个 ScaleTransform 做渲染缩放。
+                标注坐标仍按 CanvasHost 的 1:1 模型坐标走，导出前把缩放临时归 1 再渲染。
+            -->
+            <Grid x:Name="ZoomHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid x:Name="CanvasHost" HorizontalAlignment="Left" VerticalAlignment="Top" RenderTransformOrigin="0,0">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="CanvasScale" ScaleX="1" ScaleY="1" />
+                    </Grid.RenderTransform>
+                    <Image x:Name="BaseImage" Stretch="Fill" />
+                    <Canvas x:Name="InkLayer" Background="Transparent" />
+                    <Border x:Name="GhostBorder" BorderThickness="1" BorderBrush="#804CC2FF"
+                            IsHitTestVisible="False" Visibility="Collapsed" />
+                </Grid>
             </Grid>
         </ScrollViewer>
     </Grid>

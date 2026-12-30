@@ -171,7 +171,8 @@ public sealed partial class OobeWelcomeIntro : UserControl
     {
         try
         {
-            var path = EmbeddedAssets.ExtractToCache("AppIcon-512.png", "app-icon.png");
+            // 欢迎页专用图标（2026-12-29）：与各处使用的 AppIcon-512 分开，改这里不影响其他页面
+            var path = EmbeddedAssets.ExtractToCache("oobe-welcome-logo.png", "oobe-welcome-logo.png");
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 Logo.Source = new BitmapImage(new Uri(path));
         }

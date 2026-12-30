@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Views;
 using ClassSoftwareHub.Shared;
+using ClassSoftwareHub.Shared.Backend;
 
 namespace ClassSoftwareHub.Desktop.Services;
 
@@ -62,11 +64,106 @@ public static class AnnounceService
     private static string? _pairCode;
 
     /// <summary>
-    /// 本机配对码：设备指纹确定性导出的 6 位数字（FNV-1a → 取模）。
-    /// 重装 / 清空设置后不变，无需落盘、无需服务端分配（换机器才换码）。
-    /// ⚠️ 换算法只改这里，界面与服务端都不用动。
+    /// 本机配对码：一台机器固定一个 6 位数字，跨版本覆盖安装、换 Windows 账户都不变（2026-12-28）。
+    ///
+    /// <para>
+    /// 取值顺序：
+    /// <list type="number">
+    ///   <item>机器级文件 <c>%PROGRAMDATA%\ClassSoftwareHub\pair-code.txt</c> —— 全机共用，跨版本/跨账户；</item>
+    ///   <item>用户数据目录的 <c>pair-code.txt</c>（写不进 ProgramData 时的退路，正常升级也会保留）；</item>
+    ///   <item>本次启动之前就有的 <c>device-id.txt</c> → 继续用旧版公式算（老机器升级保持原配对码，不用重配）；</item>
+    ///   <item>其余（全新机器 / 数据目录被清）→ 用硬件标识 <see cref="DeviceIdentity.Value"/> 派生，
+    ///         同一台机器重装或还原后仍得到同一个码。</item>
+    /// </list>
+    /// 算出后立即写盘，之后只读不算。⛔ 改动旧公式会让已配对机器全部失联，非必要不动。
+    /// </para>
     /// </summary>
-    public static string MyPairCode => _pairCode ??= DerivePairCode(DeviceFingerprint.Value);
+    public static string MyPairCode => _pairCode ??= ResolvePairCode();
+
+    private static string ResolvePairCode()
+    {
+        foreach (var path in PairCodeFiles())
+        {
+            if (TryReadPairCode(path, out var saved)) return saved;
+        }
+
+        var legacy = TryLegacyPairCode();
+        var code = legacy ?? DerivePairCode(DeviceIdentity.Value);
+        SavePairCode(code);
+        AppLog.Step("announce", $"本机配对码已固定｜来源={(legacy is null ? "硬件标识" : "沿用旧设备指纹")}｜值={code}");
+        return code;
+    }
+
+    /// <summary>机器级在前、用户级在后；两处都放一份，机器级写不进去时（受限账户）用户级兜底。</summary>
+    private static IEnumerable<string> PairCodeFiles()
+    {
+        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (!string.IsNullOrEmpty(programData))
+            yield return Path.Combine(programData, "ClassSoftwareHub", "pair-code.txt");
+        yield return Path.Combine(AppPaths.DataDir, "pair-code.txt");
+    }
+
+    private static bool TryReadPairCode(string path, out string code)
+    {
+        code = "";
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var text = File.ReadAllText(path).Trim();
+            if (!IsValidPairCode(text)) return false;
+            code = text;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Swallow("announce", "配对码读取 " + path, ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 旧版公式：<c>DerivePairCode(DeviceFingerprint.Value)</c>。
+    /// 只在 <c>device-id.txt</c> 是本次进程启动前就存在的时候沿用 —— 本次启动才生成的文件
+    /// 说明数据目录被清过，按旧公式会随每次清空换一个新码，必须改用硬件标识。
+    /// </summary>
+    private static string? TryLegacyPairCode()
+    {
+        try
+        {
+            var idFile = Path.Combine(AppPaths.DataDir, "device-id.txt");
+            if (!File.Exists(idFile)) return null;
+
+            DateTime? started = null;
+            try { started = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime(); }
+            catch (Exception ex) { AppLog.Swallow("announce", "配对码读取进程启动时间", ex); }
+
+            if (started is not null && File.GetLastWriteTimeUtc(idFile) >= started.Value) return null;
+            return DerivePairCode(DeviceFingerprint.Value);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Swallow("announce", "配对码读取旧设备标识", ex);
+            return null;
+        }
+    }
+
+    private static void SavePairCode(string code)
+    {
+        foreach (var path in PairCodeFiles())
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(path, code);
+            }
+            catch (Exception ex)
+            {
+                // 受限账户写不了 ProgramData 属正常，用户数据目录那份会兜底
+                AppLog.Swallow("announce", "配对码保存 " + path, ex);
+            }
+        }
+    }
 
     private static string DerivePairCode(string deviceId)
     {

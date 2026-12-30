@@ -32,6 +32,7 @@ public sealed partial class OobeAppearancePage : Page
         SelectCombo(BackdropCombo, draft.Backdrop);
         SplitThemeSwitch.IsOn = draft.SplitTheme;
         SelectCombo(ExtThemeCombo, draft.ExternalTheme);
+        SplashSwitch.IsOn = draft.LaunchSplashEnabled;
         _loading = false;
 
         UpdateRings(draft.Theme);
@@ -114,6 +115,14 @@ public sealed partial class OobeAppearancePage : Page
 
         var session = OobeSession.Current;
         if (session is not null) session.Draft.ExternalTheme = theme;
+    }
+
+    private void Splash_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        var session = OobeSession.Current;
+        if (session is not null) session.Draft.LaunchSplashEnabled = SplashSwitch.IsOn;
     }
 
     /// <summary>关掉分体外观时，「外部组件外观」没有意义 —— 置灰并说明当前行为。</summary>

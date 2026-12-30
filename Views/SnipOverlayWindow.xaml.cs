@@ -967,19 +967,22 @@ public sealed partial class SnipOverlayWindow : Window
         var screenX = frame.X + px;
         var screenY = frame.Y + py;
 
-        Log($"长截屏区域：{pw}×{ph} @{screenX},{screenY}");
+        // 选区中心底下的那个窗口就是自动滚动的目标（框选层还在，枚举会跳过本进程）
+        var target = ScreenCapture.WindowHandleUnderPoint(screenX + pw / 2, screenY + ph / 2);
+
+        Log($"长截屏区域：{pw}×{ph} @{screenX},{screenY}，目标窗口=0x{target.ToInt64():X}");
         Close();
 
-        _ = StartScrollAsync(screenX, screenY, pw, ph);
+        _ = StartScrollAsync(screenX, screenY, pw, ph, target);
     }
 
-    private static async Task StartScrollAsync(int x, int y, int w, int h)
+    private static async Task StartScrollAsync(int x, int y, int w, int h, IntPtr target)
     {
         try
         {
             // 等框选层真的消失（WinUI 关窗有淡出，首帧带着遮罩会把固定条判错）
             await Task.Delay(400);
-            ScrollCaptureBar.Show(x, y, w, h);
+            ScrollCaptureBar.Show(x, y, w, h, target);
         }
         catch (Exception ex)
         {

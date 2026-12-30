@@ -34,7 +34,7 @@ public sealed partial class ScrollCaptureBar : Window
     private bool _mustHide;                        // 控制条和选区重叠 → 抓帧时要藏起来
     private bool _closing;
 
-    private ScrollCaptureBar(int x, int y, int w, int h)
+    private ScrollCaptureBar(int x, int y, int w, int h, IntPtr targetHwnd)
     {
         InitializeComponent();
 
@@ -42,7 +42,7 @@ public sealed partial class ScrollCaptureBar : Window
         _ry = y;
         _rw = w;
         _rh = h;
-        _session = new ScrollCaptureSession(x, y, w, h);
+        _session = new ScrollCaptureSession(x, y, w, h, targetHwnd);
 
         var hwnd = WindowNative.GetWindowHandle(this);
         _hwnd = hwnd;
@@ -86,14 +86,14 @@ public sealed partial class ScrollCaptureBar : Window
         };
     }
 
-    /// <summary>框选层确认区域后调它。坐标是物理像素。</summary>
-    public static void Show(int x, int y, int w, int h)
+    /// <summary>框选层确认区域后调它。坐标是物理像素；targetHwnd 是选区所在的目标窗口（可为零）。</summary>
+    public static void Show(int x, int y, int w, int h, IntPtr targetHwnd)
     {
         try
         {
             if (_instance is not null) return;
 
-            var bar = new ScrollCaptureBar(x, y, w, h);
+            var bar = new ScrollCaptureBar(x, y, w, h, targetHwnd);
             _instance = bar;
             bar.Activate();
             bar._session.Start();
@@ -151,9 +151,6 @@ public sealed partial class ScrollCaptureBar : Window
 
         // 和选区有没有重叠？重叠的话抓帧那几毫秒得把自己藏起来，否则会被截进图里
         _mustHide = bx < _rx + _rw && bx + bw > _rx && by < _ry + _rh && by + bh > _ry;
-
-        // 探测条贴在离控制条最远的那一边：控制条压住上半块时改看下边
-        _session.ProbeAtBottom = _mustHide && by < _ry + _rh / 2;
 
         AppWindow.MoveAndResize(new RectInt32(bx, by, bw, bh));
     }

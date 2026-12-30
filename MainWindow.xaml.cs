@@ -243,6 +243,43 @@ public sealed partial class MainWindow : Window
         
     }
 
+    /// <summary>
+    /// 隐藏启动（开机自启 --minimized、自动更新后的托盘重启、--palette 等）：
+    /// 主窗口不 Activate（2026-12-27 起），不会走 <see cref="OnFirstActivated"/>；
+    /// 这里把首次启动该做的事补完，否则侧边栏要等用户手动点开主界面才出来（2026-12-29 修）。
+    /// 更新日志不在此时弹，等用户从托盘唤回主界面时由 <see cref="ShowFromTray"/> 补弹。
+    /// </summary>
+    public void BeginHiddenStartup()
+    {
+        if (_firstActivated) return;
+        _firstActivated = true;
+        Activated -= OnFirstActivated;
+
+        try
+        {
+            Core.NetAudit.Mark("首屏后");
+            ApplyWindowRounding();
+
+            // 没有主窗口首帧可等：直接撤启动画面、挂侧边栏
+            LaunchSplash.Dismiss();
+            StartToolSidebar();
+            _ = PrewarmWebRuntimeAsync();
+
+            if (_startPalette) Views.ToolPaletteWindow.ShowTool();
+            if (_startWindow is { Length: > 0 } windowId) ShowSidebarWindowById(windowId);
+
+            _ = CheckUpdateOnStartupAsync();
+            _ = Services.LegalTextSource.RefreshAsync();
+
+            var startupLink = App.TakeStartupLink();
+            if (startupLink is { Length: > 0 }) _ = HandleAppUriAsync(startupLink);
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("startup", "隐藏启动初始化失败：" + ex.Message);
+        }
+    }
+
     private static void ShowSidebarWindowById(string id)
     {
         try

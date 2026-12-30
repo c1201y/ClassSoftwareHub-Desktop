@@ -49,6 +49,12 @@ public sealed partial class SnipEditorWindow : Window
         Mosaic,
     }
 
+    private enum ExportFormat
+    {
+        Png,
+        Jpeg,
+    }
+
     private ScreenFrame? _frame;
     private int _cropX;
     private int _cropY;
@@ -83,6 +89,13 @@ public sealed partial class SnipEditorWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _statusTimer;
 
+    // 缩放（2026-12-28）：默认「适应窗口」，可手动放大缩小；Ctrl + 滚轮也能缩放
+    private const double ZoomMin = 0.02;
+    private const double ZoomMax = 4.0;
+    private double _zoom = 1.0;
+    private bool _fitMode = true;
+    private bool _ocrBusy;
+
     private SnipEditorWindow()
     {
         InitializeComponent();
@@ -101,7 +114,11 @@ public sealed partial class SnipEditorWindow : Window
         // 窗口一窄就把「复制 / 保存 / 钉图」的文字收起，只留图标（提示仍在悬停里）：
         // 2026-12-06 Nick 报"工具栏拥挤、右侧被吞" —— 740 宽的编辑窗正好把钉图挤出去。
         RootGrid.SizeChanged += (_, _) => UpdateToolbarDensity();
-        RootGrid.Loaded += (_, _) => UpdateToolbarDensity();
+        RootGrid.Loaded += (_, _) => { UpdateToolbarDensity(); if (_fitMode) ApplyFit(); };
+
+        // 缩放：窗口变化时若还在「适应窗口」就重算；Ctrl + 滚轮缩放（2026-12-28）
+        Scroller.SizeChanged += (_, _) => { if (_fitMode) ApplyFit(); };
+        Scroller.PointerWheelChanged += Scroller_PointerWheelChanged;
     }
 
     /// <summary>
@@ -114,8 +131,9 @@ public sealed partial class SnipEditorWindow : Window
         {
             // 820 是实测出来的分界：不带文字时工具条约 705 DIP，加上三个二字标签约 795 DIP。
             // 所以 720 的窄窗只留图标，820 以上带文字也不会挤（2026-12-06 量过）。
+            // 2026-12-28：加了缩放组与「识别文字」，估算多出约 260 DIP，分界跟着抬到 1080。
             var width = RootGrid.ActualWidth;
-            var showLabels = width >= 820;
+            var showLabels = width >= 1080;
             var v = showLabels ? Visibility.Visible : Visibility.Collapsed;
             TxtCopy.Visibility = v;
             TxtSave.Visibility = v;
@@ -275,6 +293,10 @@ public sealed partial class SnipEditorWindow : Window
         InkLayer.Height = _dipH;
         CanvasHost.Width = _dipW;
         CanvasHost.Height = _dipH;
+        ZoomHost.Width = _dipW;
+        ZoomHost.Height = _dipH;
+        _zoom = 1.0;
+        _fitMode = true;
 
         // 窗口：能装下就 1:1 摆开，装不下就按工作区开 + 里面滚（图片本身永远不缩放）
         var work = DisplayArea.Primary.WorkArea;
@@ -870,6 +892,151 @@ public sealed partial class SnipEditorWindow : Window
         Status("已清除所有标注");
     }
 
+    // ── 缩放（2026-12-28）────────────────────────────────────
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => ZoomBy(1 / 1.25);
+
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => ZoomBy(1.25);
+
+    private void ZoomFit_Click(object sender, RoutedEventArgs e) => ApplyFit();
+
+    private void ZoomBy(double factor)
+    {
+        var z = Math.Clamp(_zoom * factor, ZoomMin, ZoomMax);
+        ApplyZoom(z, fitMode: false);
+    }
+
+    /// <summary>适应窗口：不放大原始像素，只缩小到能看全；窗口太小时按比例缩。</summary>
+    private void ApplyFit()
+    {
+        try
+        {
+            var vw = Scroller.ActualWidth;
+            var vh = Scroller.ActualHeight;
+            if (vw < 24 || vh < 24 || _dipW <= 0 || _dipH <= 0) return;
+
+            var z = Math.Min(vw / _dipW, vh / _dipH);
+            z = Math.Min(1.0, z);
+            ApplyZoom(Math.Max(ZoomMin, z), fitMode: true);
+        }
+        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipEditorWindow", "Views/SnipEditorWindow.xaml.cs:ApplyFit", __ex); }
+    }
+
+    private void ApplyZoom(double z, bool fitMode)
+    {
+        _zoom = Math.Clamp(z, ZoomMin, ZoomMax);
+        _fitMode = fitMode;
+        CanvasScale.ScaleX = _zoom;
+        CanvasScale.ScaleY = _zoom;
+        ZoomHost.Width = Math.Max(1, _dipW * _zoom);
+        ZoomHost.Height = Math.Max(1, _dipH * _zoom);
+        TxtZoom.Text = $"{Math.Round(_zoom * 100)}%";
+    }
+
+    /// <summary>Ctrl + 滚轮缩放：以指针在画布上的位置为锚点，缩放后滚回原处。</summary>
+    private void Scroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if ((e.KeyModifiers & VirtualKeyModifiers.Control) == 0) return;
+
+        var pt = e.GetCurrentPoint(Scroller);
+        var delta = pt.Properties.MouseWheelDelta;
+        if (delta == 0) return;
+
+        e.Handled = true;
+
+        var anchor = pt.Position;
+        var oldZoom = _zoom;
+        var newZoom = Math.Clamp(oldZoom * (delta > 0 ? 1.15 : 1 / 1.15), ZoomMin, ZoomMax);
+        if (Math.Abs(newZoom - oldZoom) < 1e-6) return;
+
+        var contentX = (Scroller.HorizontalOffset + anchor.X) / oldZoom;
+        var contentY = (Scroller.VerticalOffset + anchor.Y) / oldZoom;
+
+        ApplyZoom(newZoom, fitMode: false);
+        Scroller.UpdateLayout();
+        Scroller.ChangeView(contentX * newZoom - anchor.X, contentY * newZoom - anchor.Y, null);
+    }
+
+    // ── 文字识别（2026-12-28）────────────────────────────────
+
+    private async void Ocr_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ocrBusy) return;
+        _ocrBusy = true;
+        BtOcr.IsEnabled = false;
+        Status("正在识别文字");
+        try
+        {
+            var png = await ComposeAsync();
+            if (png is null) { Status("合成失败"); return; }
+
+            var outcome = await OcrService.RecognizeAsync(png);
+            if (!outcome.Ok)
+            {
+                await ShowOcrDialogAsync("文字识别", outcome.Message, canCopy: false);
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(outcome.Text))
+            {
+                await ShowOcrDialogAsync("文字识别", "未识别到文字", canCopy: false);
+                return;
+            }
+
+            await ShowOcrDialogAsync("识别结果", outcome.Text, canCopy: true);
+        }
+        catch (Exception ex)
+        {
+            ScreenCapture.Log("文字识别失败: " + ex);
+            Status("文字识别失败");
+        }
+        finally
+        {
+            _ocrBusy = false;
+            BtOcr.IsEnabled = true;
+        }
+    }
+
+    private async Task ShowOcrDialogAsync(string title, string text, bool canCopy)
+    {
+        try
+        {
+            var box = new TextBox
+            {
+                Text = text,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinWidth = 480,
+                MaxWidth = 620,
+                MaxHeight = 360,
+                FontSize = 13,
+            };
+            var dlg = new ContentDialog
+            {
+                RequestedTheme = (this.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+                XamlRoot = RootGrid.XamlRoot,
+                Title = title,
+                Content = box,
+                PrimaryButtonText = canCopy ? "复制文字" : "",
+                CloseButtonText = "关闭",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+
+            var res = await dlg.ShowAsync();
+            if (canCopy && res == ContentDialogResult.Primary)
+            {
+                var dp = new DataPackage();
+                dp.SetText(text);
+                Clipboard.SetContent(dp);
+                Status("已复制识别文字");
+            }
+        }
+        catch (Exception ex)
+        {
+            ScreenCapture.Log("识别结果弹窗失败: " + ex.Message);
+        }
+    }
+
     // ── 三个动作 ─────────────────────────────────────────────
 
     private async void Copy_Click(object sender, RoutedEventArgs e)
@@ -893,20 +1060,23 @@ public sealed partial class SnipEditorWindow : Window
     {
         try
         {
-            var png = await ComposeAsync();
-            if (png is null) { Status("合成失败"); return; }
-
             var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
             picker.FileTypeChoices.Add("PNG 图片", new List<string> { ".png" });
+            picker.FileTypeChoices.Add("JPEG 图片", new List<string> { ".jpg" });
             picker.SuggestedFileName = $"截图_{DateTime.Now:yyyyMMdd_HHmmss}";
 
             var file = await picker.PickSaveFileAsync();
             if (file is null) return;
 
-            await FileIO.WriteBytesAsync(file, png);
+            var ext = System.IO.Path.GetExtension(file.Name).ToLowerInvariant();
+            var format = ext is ".jpg" or ".jpeg" ? ExportFormat.Jpeg : ExportFormat.Png;
+            var data = await ComposeAsync(format);
+            if (data is null) { Status("合成失败"); return; }
+
+            await FileIO.WriteBytesAsync(file, data);
             Status("已保存：" + file.Name);
-            ScreenCapture.Log($"编辑窗：已保存 {file.Path}");
+            ScreenCapture.Log($"编辑窗：已保存（{(format == ExportFormat.Jpeg ? "JPEG" : "PNG")}） {file.Path}");
         }
         catch (Exception ex)
         {
@@ -932,30 +1102,60 @@ public sealed partial class SnipEditorWindow : Window
         }
     }
 
-    /// <summary>把「底图 + 标注」合成成 PNG（按物理像素输出）。</summary>
-    private async Task<byte[]?> ComposeAsync()
+    /// <summary>
+    /// 把「底图 + 标注」合成成图片（按物理像素 1:1 输出，默认 PNG，可选 JPEG）。
+    /// 渲染前把缩放临时归 1，导出结果不受窗口当前缩放影响（2026-12-28）。
+    /// </summary>
+    private async Task<byte[]?> ComposeAsync(ExportFormat format = ExportFormat.Png)
     {
         try
         {
             var status = StatusText.Text;
             StatusText.Text = "";                        // 别把状态字也照进去
 
-            var rtb = new RenderTargetBitmap();
-            await rtb.RenderAsync(CanvasHost);
-            var buf = await rtb.GetPixelsAsync();
-            var w = rtb.PixelWidth;
-            var h = rtb.PixelHeight;
-            var bytes = new byte[buf.Length];
-            using (var dr = DataReader.FromBuffer(buf))
+            var sx = CanvasScale.ScaleX;
+            var sy = CanvasScale.ScaleY;
+            CanvasScale.ScaleX = 1;
+            CanvasScale.ScaleY = 1;
+
+            byte[] bytes;
+            int w, h;
+            try
             {
-                dr.ReadBytes(bytes);
+                var rtb = new RenderTargetBitmap();
+                await rtb.RenderAsync(CanvasHost);
+                var buf = await rtb.GetPixelsAsync();
+                w = rtb.PixelWidth;
+                h = rtb.PixelHeight;
+                bytes = new byte[buf.Length];
+                using (var dr = DataReader.FromBuffer(buf))
+                {
+                    dr.ReadBytes(bytes);
+                }
+            }
+            finally
+            {
+                CanvasScale.ScaleX = sx;
+                CanvasScale.ScaleY = sy;
+                StatusText.Text = status;
             }
 
-            StatusText.Text = status;
-
-            var ras = new InMemoryRandomAccessStream();
-            var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
-            enc.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)w, (uint)h, 96, 96, bytes);
+            using var ras = new InMemoryRandomAccessStream();
+            BitmapEncoder enc;
+            if (format == ExportFormat.Jpeg)
+            {
+                var props = new List<KeyValuePair<string, BitmapTypedValue>>
+                {
+                    new("ImageQuality", new BitmapTypedValue(0.9f, PropertyType.Single)),
+                };
+                enc = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, ras, props);
+                enc.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)w, (uint)h, 96, 96, bytes);
+            }
+            else
+            {
+                enc = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+                enc.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)w, (uint)h, 96, 96, bytes);
+            }
             await enc.FlushAsync();
 
             var outBytes = new byte[ras.Size];
