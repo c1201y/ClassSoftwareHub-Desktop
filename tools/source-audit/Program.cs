@@ -4,9 +4,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Text.RegularExpressions;
 
 if (!File.Exists("ClassSoftwareHub.Desktop.csproj")) throw new Exception("Run from the desktop repository root.");
-var files = Directory.EnumerateFiles(".", "*", SearchOption.AllDirectories)
+var files = ProductFiles(".")
     .Select(p => Path.GetRelativePath(".", p).Replace('\\','/'))
-    .Where(p => !p.Split('/').Any(x => x is ".git" or "bin" or "obj" or "tools" or "dist" or "node_modules"))
     .Order(StringComparer.Ordinal).ToArray();
 var bodies = new List<(string key, int count, string site)>();
 var names = new Dictionary<string,int>();
@@ -47,7 +46,38 @@ foreach (var path in files)
 var clones = bodies.GroupBy(b => b.key).Where(g => g.Count() > 1).OrderByDescending(g => g.First().count).ToList();
 var singles = candidates.Where(c => names.GetValueOrDefault(c.name) == 1).ToList();
 Console.WriteLine($"CS={sizes.Count} XAML={xaml} ERRORS={errors} DUP_GROUPS={clones.Count} PRIVATE_SINGLE={singles.Count}");
-foreach (var s in sizes.OrderByDescending(s => s.lines)) Console.WriteLine($"SIZE {s.lines} {s.file}");
+foreach (var s in sizes.OrderByDescending(s => s.lines).Take(args.Contains("--check") ? 5 : int.MaxValue)) Console.WriteLine($"SIZE {s.lines} {s.file}");
 foreach (var g in clones) Console.WriteLine($"DUP {g.First().count} {string.Join(" | ",g.Select(b => b.site))}");
 foreach (var c in singles) Console.WriteLine($"REVIEW {c.site}");
+// 例外以相对路径和方法名标识，行号变化不产生噪音。只提示候选，不自动删代码。
+if (args.Contains("--check"))
+{
+    var reviewed = File.ReadAllLines("tools/source-audit/reviewed.txt").ToHashSet(StringComparer.Ordinal);
+    string Key(string site) => Regex.Replace(site, @":\d+ ", " ");
+    var findings = clones.Select(g => "DUP " + string.Join(" | ", g.Select(b => Key(b.site))))
+        .Concat(singles.Select(c => "REVIEW " + Key(c.site)));
+    foreach (var item in findings.Distinct(StringComparer.Ordinal))
+    {
+        if (reviewed.Remove(item)) continue;
+        Console.Error.WriteLine("Needs review: " + item);
+        errors++;
+    }
+    foreach (var item in reviewed.Order(StringComparer.Ordinal))
+    {
+        Console.Error.WriteLine("Remove stale review: " + item);
+        errors++;
+    }
+}
 return errors != 0 ? 1 : 0;
+
+static IEnumerable<string> ProductFiles(string root)
+{
+    var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+    foreach (var file in Directory.EnumerateFiles(root, "*", options))
+        if (Path.GetExtension(file) is ".cs" or ".xaml") yield return file;
+    foreach (var dir in Directory.EnumerateDirectories(root, "*", options))
+    {
+        if (Path.GetFileName(dir) is ".git" or "bin" or "obj" or "tools" or "dist" or "node_modules") continue;
+        foreach (var file in ProductFiles(dir)) yield return file;
+    }
+}

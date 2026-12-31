@@ -77,3 +77,26 @@
 - 未验证 — 填写缺少的设备、环境或样例，禁止写成已通过
 - 回退 — 填写补丁路径、依赖顺序和回退后复测项
 - 下一步 — 指定一个文件、一项改动和一条可复现验收条件
+
+## 第六至第十阶段维护入口
+
+| 改动 | 代码入口 | 验收条件 |
+| --- | --- | --- |
+| AI 面板 | Pages/HubAiPage.Request.cs、Messages.cs、Snapshot.cs | 取消后重发，切页再返回，核对消息顺序、快照与只读权限 |
+| 侧栏库拖动 | Pages/SidebarLibraryPage.Drag.cs、Ghost.cs | 长按后离页，检查拖影、计时器和渲染事件均释放，再进入只触发一次 |
+| U 盘浮窗 | Views/UsbArrivalFlyoutWindow 的 Dock、Interaction、Animation、Shape 分文件 | 拔出、跨屏、动画中关闭，复测定位与焦点 |
+| 日志跟随 | Services/LogReader.TryAppend、Controls/LogListBehavior | 两处打开同一日志，追加、截断、关闭再开，分别检查滚动和行数限制 |
+| 抽号与文本 | Core/NumberDraw、MarkdownSyntax、ByteDisplay | 双入口边界、重复抽取、导出与显示的一致性 |
+
+### 新增功能的最小模板
+
+- 页面或工具。先填入口、工具 Id、导航与旧版行为，再写 Loaded 订阅和 Unloaded 对称释放。列出重复进入和取消时的预期结果。
+- 设置。记录键名、类型、旧默认值和非法值处理。在 tools/quality-checks 补读旧配置、保存、二次加载的用例。
+- 服务。列出输入、输出、资源所有者、取消路径和失败后状态。把纯规则独立放在 Core，两个调用入口共用同一份源码。
+- 提交说明。填写影响的入口、保留差异、离线测试、实机未测项、补丁和回退顺序。
+
+### 源码扫描
+
+完整检查包含 tools/source-audit。使用 .NET 10 和 PowerShell 7，运行完整检查后执行 ./tools/source-audit/test.ps1。后者在临时目录复测五个场景。GitHub 工作流 desktop-checks.yml 供拉取请求和手动触发，尚需在远端验证。
+
+重复组按方法体至少 40 个完全相同的词法单元判断。私有方法按标识符只出现一次筛选，无法推断反射或条件编译。跳过工具、生成目录和重解析点。reviewed.txt 按路径和方法名保留现状，不代表可删除。先查实际调用再调整清单。新发现和已经失效的清单条目都会使检查失败。仅在核实原因后修改对应行，禁止批量刷新清单。

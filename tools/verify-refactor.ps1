@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([switch]$ArchitectureOnly, [switch]$NoRestore, [switch]$LocalOutput)
 
 $ErrorActionPreference = 'Stop'
@@ -59,10 +59,23 @@ try {
         if ((Read-ProductSource $file) -match $ui) { throw "UI dependency in $file" }
         Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @($file)
     }
+    foreach ($file in 'Core/MarkdownSyntax.cs','Core/ByteDisplay.cs','Core/NumberDraw.cs') {
+        if ((Read-ProductSource $file) -match "$ui|Desktop\.Services\b") { throw "Invalid dependency in $file" }
+        Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @($file)
+    }
+    foreach ($file in 'Pages/LogViewerPage.xaml.cs','Views/LogDetailWindow.xaml.cs') {
+        Assert-SourceContains $file @('LogReader.TryAppend(', 'LogListBehavior.Paint(', '_follow.Stop()')
+    }
+    foreach ($file in 'Pages/Tools/PickNumberToolPage.xaml.cs','Views/Palette/MiniPickNumber.xaml.cs') {
+        Assert-SourceContains $file @('NumberDraw.Draw(')
+    }
+    Assert-SourceContains 'Pages/SidebarLibraryPage.xaml.cs' @('UnhookTweenFrame()', 'HideGhost()', 'hold.Tick -= OnHoldTick')
     Write-Host 'Architecture checks passed'
     if ($ArchitectureOnly) { return }
     $options = @()
     if ($NoRestore) { $options += '--no-restore' }
+    dotnet run --project tools/source-audit -c Release @options -- --check
+    if ($LASTEXITCODE -ne 0) { throw "Source audit failed ($LASTEXITCODE)" }
     foreach ($suite in 'quality-checks','package-tests') {
         dotnet run --project "tools/$suite" -c Release @options
         if ($LASTEXITCODE -ne 0) { throw "$suite failed ($LASTEXITCODE)" }
