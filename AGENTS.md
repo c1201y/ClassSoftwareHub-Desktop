@@ -8,6 +8,8 @@
 
 ## 接手入口
 
+先按[任务导航](docs/START_HERE.md)定位[模块索引](docs/MODULE_INDEX.md)和[变更影响清单](docs/CHANGE_IMPACT.md)。新增功能从[模板](templates/README.md)开始。新克隆运行 ./tools/enable-hooks.ps1 启用暂存区检查。
+
 先读 [架构与验收指南](docs/ARCHITECTURE.md)，确认已有工作区改动和第二个调用入口。每批只改一个行为，保留旧配置、已修复路径和界面差异。查词共用 LookupRules，日志共用 LogBrowser 和 LogReader。投稿、侧栏、启动、更新、网络恢复的唯一规则入口见指南的维护表。新增纯规则不得依赖窗口。
 
 在仓库根目录运行 `.\tools\verify-refactor.ps1 -ArchitectureOnly` 做快速检查，交接前运行 `.\tools\verify-refactor.ps1 -LocalOutput`。记录未做的真机验收和本批回退点。后文各项约束继续适用。

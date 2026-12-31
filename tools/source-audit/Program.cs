@@ -7,6 +7,7 @@ if (!File.Exists("ClassSoftwareHub.Desktop.csproj")) throw new Exception("Run fr
 var files = ProductFiles(".")
     .Select(p => Path.GetRelativePath(".", p).Replace('\\','/'))
     .Order(StringComparer.Ordinal).ToArray();
+var map = args.Contains("--write-map") || args.Contains("--check-map") ? new ModuleMap() : null;
 var bodies = new List<(string key, int count, string site)>();
 var names = new Dictionary<string,int>();
 var candidates = new List<(string name,string site)>();
@@ -29,6 +30,7 @@ foreach (var path in files)
         errors++;
     }
     var root = tree.GetRoot();
+    map?.Record(path, root);
     foreach (var t in root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)))
         names[t.ValueText] = names.GetValueOrDefault(t.ValueText) + 1;
     foreach (var m in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
@@ -43,6 +45,7 @@ foreach (var path in files)
         if (tokens.Length >= 40) bodies.Add((string.Join('\u001f', tokens),tokens.Length,site));
     }
 }
+if (map != null && errors == 0) errors += map.Generate(files, args.Contains("--write-map"));
 var clones = bodies.GroupBy(b => b.key).Where(g => g.Count() > 1).OrderByDescending(g => g.First().count).ToList();
 var singles = candidates.Where(c => names.GetValueOrDefault(c.name) == 1).ToList();
 Console.WriteLine($"CS={sizes.Count} XAML={xaml} ERRORS={errors} DUP_GROUPS={clones.Count} PRIVATE_SINGLE={singles.Count}");

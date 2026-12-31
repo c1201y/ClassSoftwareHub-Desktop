@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([switch]$ArchitectureOnly, [switch]$NoRestore, [switch]$LocalOutput)
 
 $ErrorActionPreference = 'Stop'
@@ -74,7 +74,7 @@ try {
     if ($ArchitectureOnly) { return }
     $options = @()
     if ($NoRestore) { $options += '--no-restore' }
-    dotnet run --project tools/source-audit -c Release @options -- --check
+    dotnet run --project tools/source-audit -c Release @options -- --check --check-map
     if ($LASTEXITCODE -ne 0) { throw "Source audit failed ($LASTEXITCODE)" }
     foreach ($suite in 'quality-checks','package-tests') {
         dotnet run --project "tools/$suite" -c Release @options
