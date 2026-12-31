@@ -58,7 +58,7 @@ public static class TeachingActions
                 case "cancelshutdown": return Data.AutoShutdown.CancelPending();
                 
                 
-                case "killseewo": return KillEasiNote();
+                case "killseewo": return "结束希沃白板后台进程？\n仅处理没有可见窗口的白板进程。";
                 case "shutdown": return PrepareShutdown();
                 default: Log($"不认识的动作: {id}"); break;
             }
@@ -104,7 +104,7 @@ public static class TeachingActions
     
     
     
-    public static bool AsksFirst(string id) => id is "closeall" or "logout" or "shutdown" or "restart-explorer";
+    public static bool AsksFirst(string id) => id is "closeall" or "logout" or "shutdown" or "restart-explorer" or "killseewo";
 
     /// <summary>
     /// 二次确认里那颗红色按钮的文字。默认「确定关闭」，重启类动作用自己的词，
@@ -113,6 +113,7 @@ public static class TeachingActions
     public static string ConfirmLabel(string id) => id switch
     {
         "restart-explorer" => "确定重启",
+        "killseewo" => "确认结束",
         "logout" => "确定注销",
         "shutdown" => "确定关机",
         _ => "确定关闭",
@@ -751,6 +752,7 @@ public static class TeachingActions
                 "logout" => ExecuteLogout(),
                 "shutdown" => ExecuteShutdown(),
                 "restart-explorer" => ExecuteRestartExplorer(),
+                "killseewo" => KillEasiNote(),
                 _ => null,
             };
         }

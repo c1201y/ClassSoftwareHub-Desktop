@@ -112,7 +112,10 @@ public static class InstalledAppScanner
                 {
                     if (package.IsFramework || package.IsResourcePackage) continue;
 
-                    foreach (var entry in package.GetAppListEntries())
+                    var entries = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)
+                        ? package.GetAppListEntries()
+                        : package.GetAppListEntriesAsync().AsTask().GetAwaiter().GetResult();
+                    foreach (var entry in entries)
                     {
                         if (entry is null) continue;
 

@@ -1,10 +1,16 @@
+using ClassSoftwareHub.Desktop.Core.Dictionary;
+using ClassSoftwareHub.Desktop.Services.LocalProxy;
 using System.Text.Json;
+using ClassSoftwareHub.Desktop.Services.Usb;
+using ClassSoftwareHub.Desktop.Services.HubAi;
 using ClassSoftwareHub.Desktop;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
 using ClassSoftwareHub.Desktop.Services.Overlay;
 using ClassSoftwareHub.Desktop.Services.Updating;
 using ClassSoftwareHub.Shared.Updating;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
 
 var pass = 0;
 var fail = 0;
@@ -13,6 +19,152 @@ void Check(bool ok, string what)
 {
     if (ok) { pass++; Console.WriteLine($"  OK    {what}"); }
     else { fail++; Console.WriteLine($"  FAIL  {what}"); }
+}
+
+{
+    var fixture = Directory.CreateTempSubdirectory("csh-log-");
+    try
+    {
+        var source = Path.Combine(fixture.FullName, "app.log");
+        var zip = Path.Combine(fixture.FullName, "sessions.zip");
+        File.WriteAllText(source, "本次运行");
+        using var active = File.Open(source, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        int skipped = 0;
+        var count = LogArchive.Write(zip, [("old/gone.log", source + ".gone"),
+            ("current/app.log", source), ("legacy/app.log", source)], _ => skipped++);
+        Check(count == 2 && skipped == 1, "跳过消失文件后仍可导出正在写入的日志");
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+        Check(archive.Entries.Count == 2 && archive.GetEntry("legacy/app.log") != null, "同名日志按会话分隔");
+        using var reader = new StreamReader(archive.GetEntry("current/app.log")!.Open());
+        Check(reader.ReadToEnd() == "本次运行", "日志内容往返一致");
+    }
+    finally { fixture.Delete(true); }
+}
+
+{
+    var modern = "\uFEFF[2026-10-11 00:13:41.123] [警告] [tray] 检查\r\n  stack";
+    var lines = LogReader.Parse(modern + "\n[2026-10-02 14:00:00] legacy", "app");
+    Check(lines.Count == 2 && lines[0].IsMultiLine && lines[0].Module == "tray", "BOM、模块标签和堆栈续行");
+    Check(lines[1].Module == "app" && lines[1].Time == "2026-10-02 14:00:00", "旧日志保留时间和默认模块");
+    var matches = LogReader.Filter(lines, [LogLevel.Warning], "STACK");
+    Check(matches.Count == 1 && matches[0].Index == 1, "按级别和续行过滤");
+    var stats = LogReader.Compute(lines, matches.Count);
+    Check(stats.Total == 2 && stats.Filtered == 1 && stats.Warning == 1 && stats.MultiLineCount == 1, "统计区分总数和过滤结果");
+    Check(LogReader.IsExtensionOf(LogReader.Parse(modern,"app"), lines), "追加日志保留旧前缀");
+    var path = Path.GetTempFileName();
+    try
+    {
+        File.WriteAllText(path, "one\ntwo\nthree");
+        Check(LogReader.ReadTail(path, 100, 2) == ("two\nthree", true), "行数截断");
+        Check(LogReader.ReadTail(path, 8, 10) == ("three", true), "字节截断舍弃半行");
+    }
+    finally { File.Delete(path); }
+}
+
+{
+    var hash = new string('A', 64);
+    var entry = SubmissionRules.Download(" win ", "", " 2 ", " https://example.invalid ", "SHA-256: 0x" + hash, "");
+    Check((string)entry["hash"]! == hash && !entry.ContainsKey("kind"), "下载项去除校验前缀，自动类型不写入");
+    Check(SubmissionRules.IsHashLike(hash) && !SubmissionRules.IsHashLike(new string('g', 64))
+        && !SubmissionRules.IsHashLike("abcd"), "投稿格式检查");
+    var item = SubmissionRules.Download("", "", "", "link", "", "manual");
+    Check(!item.ContainsKey("hash") && (string)item["kind"]! == "manual", "空校验值省略，保留下载类型");
+    var payload = new Dictionary<string, object?> { ["id"] = " app " };
+    var file = SubmissionRules.BuildSubmissionFile(payload, new DateTime(2026,12,1,2,3,4), id => id == "app")!.Value;
+    using var json = JsonDocument.Parse(file.Text);
+    Check(file.Name == "app-20261201-020304.json" && json.RootElement.GetProperty("_原始ID冲突").GetBoolean()
+        && payload.Count == 1, "导出冲突标记不污染草稿");
+    using var stub = new SubmissionStub();
+    using var client = new HttpClient(stub);
+    string[] routes = ["https://a.invalid","https://b.invalid"];
+    stub.Bodies.Enqueue("html");
+    stub.Bodies.Enqueue("""{"success":true,"message":"ok"}""");
+    var accepted = await SubmissionTransport.PostAsync(client, routes, 5000, payload);
+    Check(accepted.reply?.Success == true && accepted.endpoint == routes[1], "非接口响应切换到下一入口");
+    stub.Bodies.Enqueue("""{"error":"invalid"}""");
+    var rejected = await SubmissionTransport.PostAsync(client, routes, 5000, payload);
+    Check(rejected.reply?.Error == "invalid" && stub.Calls == 3, "已明确拒绝不重复发送");
+    var failed = await SubmissionTransport.PostAsync(client, routes, 5000, payload);
+    Check(failed.reply == null && failed.endpoint == null && stub.Calls == 5, "超时后交给本地草稿兜底");
+}
+
+{
+    var bounds = new SidebarGeometry(-1920, -100, 1920, 1080);
+    Check(bounds.Position("left", 20, 80, -1, 6) == (-1914, 400), "负坐标显示器左侧居中");
+    Check(bounds.Position("right", 20, 80, 2, 6) == (-26, 900), "右侧越界限制");
+    Check(bounds.Position("bottom", 80, 20, 0.5, 9) == (-1000, 951), "150% 缩放后的底边距");
+    Check(bounds.Position("top", 2000, 20, 1, 0) == (-1920, -100), "宽度超限时可用距离归零");
+    Check(bounds.Nearest(-960, -98, true) == "top" && bounds.Nearest(-960, -98, false) == "left", "自由贴边与左右限制");
+    Check(bounds.Nearest(-2, 978, true) == "right", "等距保留左右优先级");
+    Check(SidebarGeometry.Ratio(-1, 10) == 0 && SidebarGeometry.Ratio(20, 10) == 1
+        && SidebarGeometry.Ratio(1, 0) == 0.5, "拖动越界与无空间兜底");
+    Check(Enumerable.Range(1, 300).Count(SidebarGeometry.SampleDrag) == 13, "300 次移动只生成 13 条位置日志");
+}
+
+{
+    Check(StartupRules.Window([], false, false, false, true) == (false, true), "新装首启延后显示主窗");
+    Check(StartupRules.Window(["--MINIMIZED"], false, false, false, true) == (true, false)
+        && !StartupRules.SkipSplash(["--minimized"]), "最小化保留原启动画面策略");
+    Check(StartupRules.Window([], true, false, false, false).Hidden
+        && StartupRules.Window([], false, true, false, false).Hidden
+        && StartupRules.Window([], false, false, true, false).Hidden, "自动重启、审计与右键启动保持隐藏");
+    Check(StartupRules.SkipSplash(["--palette"]) && StartupRules.SkipSplash(["--window=qr"])
+        && !StartupRules.SkipSplash([]), "独立窗口跳过启动画面");
+    const string next = UpdateInstallModes.OnNextLaunch;
+    Check(UpdateResume.Decide("unknown", "a", "v2", "v1", _ => throw new Exception()) == PendingAction.Skip,
+        "未知安装策略不触碰安装包");
+    Check(UpdateResume.Decide(next, "a", "v1", "v1", _ => false) == PendingAction.AlreadyInstalled, "已安装不重复运行");
+    Check(UpdateResume.Decide(next, "a", "v2", "v1", _ => false) == PendingAction.Missing, "缺失安装包继续启动");
+    Check(UpdateResume.Decide(next, "a", "v2", "v1", _ => true) == PendingAction.Install, "仅可用待装包进入安装流程");
+    var flag = Path.GetTempFileName();
+    try
+    {
+        File.WriteAllText(flag, "v2");
+        var stamp = File.GetLastWriteTimeUtc(flag);
+        Check(!UpdateResume.Tray(flag, stamp.AddMinutes(15), "2", "v", false)
+            && !UpdateResume.Tray(flag, stamp.AddSeconds(-1), "2", "v", false), "过期或未来标记不隐藏窗口");
+        Check(!UpdateResume.Tray(flag, stamp, "1", "v", false)
+            && UpdateResume.Tray(flag, stamp, "2", "v", false) && File.Exists(flag), "预读只认本版本且不消费标记");
+        Check(UpdateResume.Tray(flag, stamp, "2", "v", true)
+            && !UpdateResume.Tray(flag, stamp, "2", "v", true), "有效重启标记只生效一次");
+    }
+    finally { File.Delete(flag); }
+}
+
+{
+    const string pac = "http://127.0.0.1:7000/proxy.pac";
+    Check(NetworkRecovery.MatchesPac(pac, 7000) && !NetworkRecovery.MatchesPac(pac, 8000),
+        "活动会话只清理同一端口");
+    Check(!NetworkRecovery.MatchesPac("http://127.0.0.1:7000/other/proxy.pac", 0)
+        && !NetworkRecovery.MatchesPac("https://example.invalid/proxy.pac", 0), "保留其他代理脚本路径");
+    Check(!NetworkRecovery.MayRestore(pac, 0, null) && NetworkRecovery.MayRestore(pac, 0, pac),
+        "未记录端口的脚本需确认原地址");
+    Check(!NetworkRecovery.MayRestore(pac, 0, "http://127.0.0.1:9000/proxy.pac")
+        && NetworkRecovery.MayRestore(pac, 7000, null), "授权仅对确认地址生效，活动端口可直接恢复");
+    var simulated = pac;
+    NetworkRecovery.WriteVerified(pac, "", () => simulated, value => simulated = value);
+    Check(simulated == "", "恢复后重读确认");
+    try { NetworkRecovery.WriteVerified(pac, "x", () => simulated, value => simulated = value); Check(false, "并发写入"); }
+    catch (IOException) { Check(simulated == "", "并发更改后拒绝覆盖"); }
+    try { NetworkRecovery.WriteVerified("", pac, () => simulated, _ => { }); Check(false, "静默失败"); }
+    catch (IOException) { Check(true, "写入未生效时拒绝报告成功"); }
+    var dir = Directory.CreateTempSubdirectory("csh-recovery-");
+    try
+    {
+        var journal = Path.Combine(dir.FullName, "active.json");
+        var hosts = Path.Combine(dir.FullName, "hosts");
+        var before = "127.0.0.1 localhost"u8.ToArray();
+        File.WriteAllBytes(hosts, ProxyHosts.Append(before, ["example.invalid"]));
+        File.WriteAllText(journal, "{}");
+        try { NetworkRecovery.RecoverHosts(journal, hosts, () => throw new IOException()); }
+        catch (IOException) { }
+        Check(File.Exists(journal) && File.ReadAllBytes(hosts).SequenceEqual(before), "DNS 刷新失败保留恢复记录");
+        var calls = 0;
+        NetworkRecovery.RecoverHosts(journal, hosts, () => calls++);
+        NetworkRecovery.RecoverHosts(journal, hosts, () => calls++);
+        Check(calls == 1 && !File.Exists(journal), "恢复重试成功后不重复执行");
+    }
+    finally { dir.Delete(true); }
 }
 
 Dictionary<string, string> Map(params (string Key, string Value)[] items)
@@ -178,7 +330,7 @@ Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-slim-dv1.2.4.exe
 Check(RollbackCache.VersionFromFileName("x-DV1.0.0.EXE") == "1.0.0", "大小写不敏感");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-1.2.4.exe") is null, "无 -dv 标记返回 null");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.4.zip") is null, "非 exe 返回 null");
-Check(RollbackCache.VersionFromFileName("") is null && RollbackCache.VersionFromFileName((string?)null) is null, "空名返回 null");
+Check(RollbackCache.VersionFromFileName("") is null && RollbackCache.VersionFromFileName(null!) is null, "空名返回 null");
 
 Check(RollbackCache.CompareVersions("1.2.4", "1.2.5") < 0, "回滚比较：1.2.4 旧于 1.2.5");
 Check(RollbackCache.CompareVersions("1.2.5", "1.2.5") == 0, "回滚比较：同版本相等");
@@ -261,6 +413,188 @@ gate.Down(10, 10);
 gate.Cancel();
 Check(!gate.Up() && !gate.Due(), "取消后什么都不算");
 
+Check(InteractionRules.CanDeliver(1, 1, 10, false), "前台放映轻点有效");
+Check(!InteractionRules.CanDeliver(1, 2, 10, false), "切换窗口后丢弃旧动作");
+Check(!InteractionRules.CanDeliver(1, 1, 181, false), "丢弃过期手势");
+Check(!InteractionRules.CanDeliver(1, 1, 20, true), "画笔模式禁止补发");
+Check(!InteractionRules.CanDeliver(0, 0, 20, false), "空窗口禁止补发");
+Check(InteractionRules.NextPoll(250, false) == 500 && InteractionRules.NextPoll(2000, false) == 2000, "COM 失败退避封顶");
+Check(InteractionRules.NextPoll(2000, true) == 250, "COM 成功后恢复频率");
+Check(InteractionRules.Crop(10, 20, 1.5, 3840) == (15, 30), "150% 缩放");
+Check(InteractionRules.Crop(0, 6144, 1.25, 7680) == (0, 7680), "双 4K 虚拟桌面");
+Check(InteractionRules.Crop(-10, 25, 1, 100) == (0, 15), "左界越界裁剪");
+Check(InteractionRules.Crop(99, 40, 1, 100) == (99, 1), "右界裁剪");
+Check(InteractionRules.Crop(0.4, 0.4, 1, 30).Size == 1, "保留亚像素窄区");
+Check(InteractionRules.FitsFrame(7680, 4320) && !InteractionRules.FitsFrame(20000, 20000), "8K 可用与超大图预算");
+Check(!InteractionRules.FitsFrame(0, 1080), "零宽拒绝");
+var usbPath = Directory.CreateTempSubdirectory("hub-volume-").FullName;
+var usbNames = new[] { "讲义.docx", "~$讲义.docx", "note.pptx", "ignore.tmp" };
+try
+{
+    foreach (var name in usbNames) File.WriteAllText(Path.Combine(usbPath, name), "fixture");
+    var entries = UsbRecentFiles.Scan([usbPath], DateTime.MinValue);
+    Check(entries.Count == 2 && entries.All(e => !e.Name.StartsWith("~$")), "文档扫描忽略锁文件");
+    Check(UsbRecentFiles.Scan([usbPath], DateTime.MinValue, 1).Count == 1, "文档数量上限");
+    using var stopped = new CancellationTokenSource();
+    stopped.Cancel();
+    bool cancelled = false;
+    try { UsbRecentFiles.Scan([usbPath], DateTime.MinValue, cancellationToken: stopped.Token); }
+    catch (OperationCanceledException) { cancelled = true; }
+    Check(cancelled, "弹出时响应取消");
+    using var exclusive = File.Open(Path.Combine(usbPath, usbNames[0]), FileMode.Open, FileAccess.Read, FileShare.None);
+    Check(exclusive.CanRead, "完成扫描后文件可独占打开");
+}
+finally
+{
+    foreach (var name in usbNames) File.Delete(Path.Combine(usbPath, name));
+    Directory.Delete(usbPath);
+}
+Check(!UrlGuard.IsPublic(System.Net.IPAddress.Parse("::ffff:127.0.0.1")), "映射回环地址拒绝");
+Check(!UrlGuard.IsPublic(System.Net.IPAddress.Parse("239.1.1.1")), "组播地址拒绝");
+foreach (var test in new[] { ("/ok", true), ("https://localhost/", false), ("http://example.org/", false), ("/cycle", false) })
+{
+    using var simulated = new HttpClient(new RedirectFixture(test.Item1));
+    bool allowed;
+    try { using var reply = await PublicPages.GetAsync(simulated, new Uri("https://example.org/"), default); allowed = reply.IsSuccessStatusCode; }
+    catch (HttpRequestException) { allowed = false; }
+    Check(allowed == test.Item2, "离线跳转策略 " + test.Item1);
+}
+
+var wordsForLookup = new List<string> { "Book", "pen" };
+var timeForLookup = new List<string>();
+var lookupNow = DateTimeOffset.UnixEpoch;
+LookupRules.Record(wordsForLookup, timeForLookup, "book", lookupNow);
+Check(wordsForLookup.SequenceEqual(["book","pen"]), "查词大小写去重及置顶");
+Check(timeForLookup.Count == 2 && timeForLookup.All(t => t == lookupNow.ToString("O")), "旧记录补齐时间");
+for (int i = 0; i < 12; i++) LookupRules.Record(wordsForLookup, timeForLookup, i.ToString(), lookupNow.AddMinutes(i));
+Check(wordsForLookup.Count == 10 && wordsForLookup[^1] == "2" && timeForLookup[^1] == lookupNow.AddMinutes(2).ToString("O"), "历史上限及时间配对");
+Check(LookupRules.BuildCopyText(null) == "", "空词条");
+var copied = LookupRules.BuildCopyText(new DictEntry
+{
+    Word = "book", Phonetic = "/bʊk/", Senses = [new() { Pos = "n.", Text = "书" }],
+    Forms = [new() { Name = "复数", Value = "books" }],
+    Derivatives = [new() { Word = "booklet" }], Phrases = [new() { En = "a book", Zh = "一本书" }],
+    Examples = [new() { En = "My book.", Zh = "我的书。" }]
+});
+Check(copied.ReplaceLineEndings("\n") == "book /bʊk/\nn. 书\n\n复数：books\n\n派生词\nbooklet\n\n短语\na book  一本书\n\nMy book.\n我的书。", "复制全文及空行");
+foreach (var (mode, query, expected) in new[] { (0,"  ",""), (0," 中文 ","zh中文"), (0,"中文。", QueryModes.Auto+"中文。"), (1," a ",QueryModes.Word+"a"), (2,"a b",QueryModes.Word+"a b"), (3,"字","zh字"), (4,"句","tr句"), (5,"ok","trok") })
+{
+    string actual = "";
+    Task Hit(string s) { actual += s; return Task.CompletedTask; }
+    await LookupRules.Submit(mode, query, (t,m) => Hit(m+t), t => Hit("zh"+t), t => Hit("tr"+t));
+    Check(actual == expected, $"查词分派 {mode} {query}");
+}
+
+var fxSample = Path.Combine(Path.GetTempPath(), "hub-fx-" + Guid.NewGuid().ToString("N"));
+var markers = new List<string>();
+void PlaceFx(string root, bool isCore, string version)
+{
+    var dir = Path.Combine(fxSample, root, isCore ? "Microsoft.NETCore.App" : "Microsoft.AspNetCore.App", version);
+    Directory.CreateDirectory(dir);
+    var dll = Path.Combine(dir, isCore ? "coreclr.dll" : "Microsoft.AspNetCore.dll");
+    File.WriteAllText(dll, "fixture");
+    markers.Add(dll);
+}
+bool PairReady()
+{
+    RuntimeProbe.FindPair(new[] { Path.Combine(fxSample, "one"), Path.Combine(fxSample, "two") }, out var core, out var asp);
+    return core != null && asp != null;
+}
+try
+{
+    Check(!PairReady(), "无运行库");
+    PlaceFx("one", true, "10.0.16");
+    Check(!PairReady(), "仅有基础运行库");
+    PlaceFx("two", false, "10.0.16");
+    Check(!PairReady(), "不同安装目录不可拼接");
+    PlaceFx("one", false, "11.0.0");
+    Check(!PairReady(), "高主版本不可替代 10");
+    PlaceFx("one", false, "10.0.0-preview");
+    Check(!PairReady(), "忽略预览版目录");
+    PlaceFx("two", true, "10.0.16");
+    Check(PairReady(), "第二个目录有完整配套");
+}
+finally
+{
+    foreach (var dll in markers) File.Delete(dll);
+    foreach (var dir in markers.Select(Path.GetDirectoryName).Distinct()) Directory.Delete(dir!);
+    foreach (var dir in markers.Select(p => Path.GetDirectoryName(Path.GetDirectoryName(p))).Distinct()) Directory.Delete(dir!);
+    foreach (var root in new[] { "one", "two" }) if (Directory.Exists(Path.Combine(fxSample, root))) Directory.Delete(Path.Combine(fxSample, root));
+    if (Directory.Exists(fxSample)) Directory.Delete(fxSample);
+}
+
+var certDir = Path.Combine(Path.GetTempPath(), "csh-cert-test-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(certDir);
+try
+{
+    using var first = ProxyCertificateStore.EnsureRoot(certDir, false);
+    using var second = ProxyCertificateStore.EnsureRoot(certDir, false);
+    Check(first.HasPrivateKey && first.Thumbprint != second.Thumbprint, "每次会话独立密钥");
+    Check(!Directory.EnumerateFiles(certDir).Any(), "未启用信任时不落盘任何密钥或证书");
+}
+finally { Directory.Delete(certDir); }
+
+const string prefix = "Microsoft.WindowsAppRuntime.";
+foreach (var arch in new[] { "x64", "x86", "arm64", "neutral" })
+    Check((RuntimeProbe.ParseAppRuntimeVersion(prefix + "2_2.5.1.0_" + arch + "__example", prefix) != null)
+        == (arch == "x64"), "Windows App Runtime 架构 " + arch);
+var sample = Path.Combine(Path.GetTempPath(), "csh-check-" + Guid.NewGuid().ToString("N"));
+try
+{
+    foreach (var content in new[] { "", "# 备注\n", "127.0.0.1 localhost\r\n", "# 无换行" })
+    {
+        var original = System.Text.Encoding.UTF8.GetBytes(content);
+        File.WriteAllBytes(sample, original);
+        for (int round = 0; round < 3; round++)
+        {
+            ProxyHosts.Change(sample, b => ProxyHosts.Append(b, new[] { "example.invalid" }));
+            ProxyHosts.Change(sample, ProxyHosts.Clean);
+        }
+        Check(File.ReadAllBytes(sample).SequenceEqual(original), "三轮还原逐字节相同，长度 " + original.Length);
+    }
+    var active = ProxyHosts.Append([], new[] { "example.invalid" });
+    File.WriteAllBytes(sample, active);
+    using (var held = File.Open(sample, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        bool rejected = false;
+        try { ProxyHosts.Change(sample, ProxyHosts.Clean); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { rejected = true; }
+        Check(rejected && File.ReadAllBytes(sample).SequenceEqual(active), "占用时上报错误并保留原文件");
+    }
+    ProxyHosts.Change(sample, ProxyHosts.Clean);
+    Check(File.ReadAllBytes(sample).Length == 0, "解除锁定后可重试");
+    foreach (var invalid in new[] { active[..^10], active.Concat(active).ToArray() })
+    {
+        bool rejected = false;
+        try { ProxyHosts.Clean(invalid); } catch (IOException) { rejected = true; }
+        Check(rejected, "标记不完整或重复时拒绝改写");
+    }
+}
+finally { File.Delete(sample); }
+
 Console.WriteLine();
 Console.WriteLine($"===== 通过 {pass} · 失败 {fail} =====");
 return fail == 0 ? 0 : 1;
+
+sealed class RedirectFixture(string location) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        if (request.RequestUri!.AbsolutePath == "/ok") return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        var reply = new HttpResponseMessage(System.Net.HttpStatusCode.Redirect);
+        reply.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
+        return Task.FromResult(reply);
+    }
+}
+
+internal sealed class SubmissionStub : HttpMessageHandler
+{
+    public readonly Queue<string> Bodies = new();
+    public int Calls;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        Calls++;
+        if (!Bodies.TryDequeue(out var body)) throw new TaskCanceledException();
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) });
+    }
+}

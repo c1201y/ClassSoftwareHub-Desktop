@@ -629,7 +629,7 @@ public static class AppIconCache
     /// 粗查下载内容是否像可显示的图片（PNG/JPEG/GIF/WebP/BMP/ICO/TIFF/AVIF/SVG）。
     /// 用来挡掉把网页（HTML 错误页、网站首页）当成图标缓存（2026-12-24）。
     /// </summary>
-    private static bool LooksLikeImage(byte[]? b)
+    private static bool LooksLikeImage([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] byte[]? b)
     {
         if (b is null || b.Length < 8) return false;
         if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;    // PNG

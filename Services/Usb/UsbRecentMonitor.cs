@@ -1,115 +1,112 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Linq;
 using System.Threading;
 using ClassSoftwareHub.Desktop.Core;
 
 namespace ClassSoftwareHub.Desktop.Services.Usb;
 
-/// <summary>
-/// U 盘「最近文档」的实时变动监听（2026-12-26 加）：给每块接入的 U 盘卷挂 <see cref="FileSystemWatcher"/>，
-/// 事件驱动（不轮询），只记「被重命名的文件 → 发生时刻」，并在安静 700ms 后通知调用方重扫。
-///
-/// <para>
-/// 分工：新建 / 修改 / 从别的电脑拷进来，文件本身的创建时间或修改时间就会变，扫描直接能认出来，
-/// 这里只负责触发重扫；只有重命名既不改修改时间也不改创建时间，才需要记住发生时刻（仅本次运行有效，
-/// 而且只在装了本程序且正在运行的电脑上改名才捕捉得到；别的电脑上改的名没有系统时间戳可查）。
-/// </para>
-/// <para>
-/// 线程：文件系统事件在后台线程到达，<see cref="Changed"/> 也在后台线程触发（由内部防抖计时器发出），
-/// 调用方自己切回 UI 线程。 <see cref="ActivitySnapshot"/> 可跨线程调用。
-/// </para>
-/// </summary>
 public sealed class UsbRecentMonitor : IDisposable
 {
     private const int DebounceMs = 700;
 
     private readonly object _gate = new();
     private readonly Dictionary<string, DateTime> _activity = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<FileSystemWatcher> _watchers = new();
+    // 仅订阅 Shell 变更通知，不在可移动盘上保持目录句柄。非 Shell 写入在下次展开时刷新。
+    private readonly string[] _roots;
+    private readonly IntPtr _hwnd;
+    private uint _registration;
+    private bool _suspended;
     private readonly Timer _debounce;
     private bool _disposed;
-
-    /// <summary>有影响的变动停下约 700ms 后触发（后台线程）。</summary>
+    private const uint ShellChanged = 0x8000 + 0x574;
+    private static readonly Dictionary<IntPtr, UsbRecentMonitor> Instances = new();
+    private static readonly WindowProc Callback = Receive;
     public event Action<UsbRecentMonitor>? Changed;
 
-    public UsbRecentMonitor(IReadOnlyList<string> roots)
+    public UsbRecentMonitor(IntPtr hwnd, IReadOnlyList<string> roots)
     {
+        _hwnd = hwnd;
+        _roots = roots.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.TrimEnd('\\') + "\\").ToArray();
         _debounce = new Timer(_ => RaiseChanged(), null, Timeout.Infinite, Timeout.Infinite);
-
-        foreach (var root in roots)
+        if (!SetWindowSubclass(hwnd, Callback, ShellChanged, 0)) return;
+        Instances[hwnd] = this;
+        if (SHGetSpecialFolderLocation(0, 0, out var desktop) != 0) return;
+        try
         {
-            if (string.IsNullOrWhiteSpace(root)) continue;
-            try
-            {
-                if (!Directory.Exists(root)) continue;
-
-                var watcher = new FileSystemWatcher(root)
-                {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
-                                   NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
-                    InternalBufferSize = 64 * 1024,
-                };
-                watcher.Created += (_, e) => OnCreated(e.FullPath);
-                watcher.Changed += (_, e) => OnCreated(e.FullPath);
-                watcher.Deleted += (_, e) => OnDeleted(e.FullPath);
-                watcher.Renamed += (_, e) => OnRenamed(e.OldFullPath, e.FullPath);
-                watcher.Error += (_, e) =>
-                {
-                    try { AppLog.Warn("usb", "最近文档监听异常：" + e.GetException().Message); } catch { }
-                    Schedule();
-                };
-                watcher.EnableRaisingEvents = true;
-                _watchers.Add(watcher);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn("usb", $"无法监听卷 {root} 的文件变动：{ex.Message}");
-            }
+            var entry = new Entry { Pidl = desktop, Recursive = 1 };
+            // SHCNRF_ShellLevel | SHCNRF_NewDelivery，仅文件及目录事件。
+            _registration = SHChangeNotifyRegister(hwnd, 0x8002, 0x2301F, ShellChanged, 1, ref entry);
         }
+        finally { Marshal.FreeCoTaskMem(desktop); }
     }
 
-    /// <summary>当前记住的「路径 → 最近变动时刻」副本，供扫描合并。</summary>
+    private static IntPtr Receive(IntPtr hwnd, uint message, IntPtr w, IntPtr l, nuint id, IntPtr data)
+    {
+        if (message == ShellChanged && Instances.TryGetValue(hwnd, out var instance))
+        {
+            try { instance.ReadChange(w, unchecked((uint)l.ToInt64())); }
+            catch (Exception ex) { AppLog.Warn("usb", ex.Message); }
+            return 0;
+        }
+        return DefSubclassProc(hwnd, message, w, l);
+    }
+
+    private void ReadChange(IntPtr handle, uint processId)
+    {
+        var token = SHChangeNotification_Lock(handle, processId, out var items, out int kind);
+        if (token == 0) return;
+        try
+        {
+            if (_disposed || _suspended || items == 0) return;
+            string? GetPath(int index)
+            {
+                var pidl = Marshal.ReadIntPtr(items, index * IntPtr.Size);
+                var buffer = new StringBuilder(260);
+                if (pidl == 0 || !SHGetPathFromIDListW(pidl, buffer)) return null;
+                var name = buffer.ToString();
+                return _roots.Any(root => name.StartsWith(root, StringComparison.OrdinalIgnoreCase)) ? name : null;
+            }
+            var path = GetPath(0);
+            if ((kind & 0x20001) != 0)
+            {
+                var next = GetPath(1);
+                if (path != null && next != null) OnRenamed(path, next);
+                else if (path != null) OnDeleted(path);
+                else if (next != null) OnCreated(next);
+            }
+            else if (path != null)
+            {
+                if ((kind & 0x14) != 0) OnDeleted(path);
+                else if ((kind & 0x1008) != 0) Schedule();
+                else OnCreated(path);
+            }
+        }
+        finally { SHChangeNotification_Unlock(token); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Entry { public IntPtr Pidl; public int Recursive; }
+    private delegate IntPtr WindowProc(IntPtr h, uint msg, IntPtr w, IntPtr l, nuint id, IntPtr data);
+    [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr h, WindowProc proc, nuint id, IntPtr data);
+    [DllImport("comctl32.dll")] private static extern bool RemoveWindowSubclass(IntPtr h, WindowProc proc, nuint id);
+    [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("shell32.dll")] private static extern int SHGetSpecialFolderLocation(IntPtr h, int folder, out IntPtr pidl);
+    [DllImport("shell32.dll")] private static extern uint SHChangeNotifyRegister(IntPtr h, int flags, int events, uint msg, int count, ref Entry entry);
+    [DllImport("shell32.dll")] private static extern bool SHChangeNotifyDeregister(uint id);
+    [DllImport("shell32.dll")] private static extern IntPtr SHChangeNotification_Lock(IntPtr data, uint pid, out IntPtr items, out int kind);
+    [DllImport("shell32.dll")] private static extern bool SHChangeNotification_Unlock(IntPtr token);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool SHGetPathFromIDListW(IntPtr pidl, StringBuilder buffer);
+
     public IReadOnlyDictionary<string, DateTime> ActivitySnapshot()
     {
         lock (_gate) return new Dictionary<string, DateTime>(_activity, StringComparer.OrdinalIgnoreCase);
     }
-
-    /// <summary>
-    /// 暂时关闭目录监听句柄（保留已记住的重命名记录）。
-    /// 安全弹出前必须先调：FileSystemWatcher 会一直持有卷根目录的句柄，
-    /// 导致 FSCTL_LOCK_VOLUME 返回拒绝访问、本程序自己把卷锁死。
-    /// </summary>
-    public void Suspend()
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            foreach (var watcher in _watchers)
-            {
-                try { watcher.EnableRaisingEvents = false; } catch { }
-            }
-        }
-    }
-
-    /// <summary>弹出失败后恢复监听（<see cref="Suspend"/> 之后）；卷已不在时静默跳过。</summary>
-    public void Resume()
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            foreach (var watcher in _watchers)
-            {
-                try
-                {
-                    if (Directory.Exists(watcher.Path)) watcher.EnableRaisingEvents = true;
-                }
-                catch { }
-            }
-        }
-    }
+    public void Suspend() { lock (_gate) { _suspended = true; _debounce.Change(Timeout.Infinite, Timeout.Infinite); } }
+    public void Resume() { lock (_gate) _suspended = false; }
 
     private void OnCreated(string path)
     {
@@ -124,7 +121,7 @@ public sealed class UsbRecentMonitor : IDisposable
         var touched = false;
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed || _suspended) return;
             if (_activity.Remove(path)) touched = true;
             var prefix = path.TrimEnd('\\') + "\\";
             var keys = _activity.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -142,7 +139,7 @@ public sealed class UsbRecentMonitor : IDisposable
         var touched = false;
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed || _suspended) return;
 
             // 文件改名：新路径记成「刚刚变动」。
             // 目录改名：把目录下已记住的路径前缀整体搬过去（保留原变动时刻），不把整目录的文件都顶成最新。
@@ -172,7 +169,7 @@ public sealed class UsbRecentMonitor : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed || _suspended) return;
             try { _debounce.Change(DebounceMs, Timeout.Infinite); } catch { }
         }
     }
@@ -181,7 +178,7 @@ public sealed class UsbRecentMonitor : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed || _suspended) return;
         }
         try { Changed?.Invoke(this); }
         catch (Exception ex) { AppLog.Warn("usb", "最近文档变动回调失败：" + ex.Message); }
@@ -189,21 +186,14 @@ public sealed class UsbRecentMonitor : IDisposable
 
     public void Dispose()
     {
-        List<FileSystemWatcher> watchers;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
-            watchers = new List<FileSystemWatcher>(_watchers);
-            _watchers.Clear();
             _activity.Clear();
         }
-
-        foreach (var watcher in watchers)
-        {
-            try { watcher.EnableRaisingEvents = false; } catch { }
-            try { watcher.Dispose(); } catch { }
-        }
-        try { _debounce.Dispose(); } catch { }
+        if (_registration != 0) SHChangeNotifyDeregister(_registration);
+        if (Instances.Remove(_hwnd)) RemoveWindowSubclass(_hwnd, Callback, ShellChanged);
+        _debounce.Dispose();
     }
 }

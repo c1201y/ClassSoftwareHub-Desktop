@@ -769,13 +769,20 @@ public partial class App : Application
         }
 
         
-        _instanceMutex = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName, out _);
-        try { _instanceMutex.WaitOne(0, false); }
-        catch (AbandonedMutexException) { /* 接管废弃互斥量即可 */ }
+        if (!ReacquireInstanceLock()) { NotifyAlreadyRunning(); Environment.Exit(0); return; }
         TryCreateActivateSignal();
     }
 
     private static Mutex? _instanceMutex;
+
+    internal static bool ReacquireInstanceLock()
+    {
+        var handle = new Mutex(false, Core.ShellConfig.MutexName);
+        try { if (!handle.WaitOne(0)) { handle.Dispose(); return false; } }
+        catch (AbandonedMutexException) { }
+        _instanceMutex = handle;
+        return true;
+    }
 
     /// <summary>
     /// 重启前主动交出单实例锁（必须在持有它的 UI 线程调用）：
@@ -970,6 +977,22 @@ public partial class App : Application
         return true;
     }
 
+    private static async System.Threading.Tasks.Task RecoverProxyAsync()
+    {
+        try
+        {
+            using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Environment.ProcessPath!, "--recover-local-proxy") { UseShellExecute = true, Verb = "runas" });
+            if (child != null)
+            {
+                await child.WaitForExitAsync();
+                if (child.ExitCode == 0) return;
+            }
+        }
+        catch (Exception ex) { Core.AppLog.Warn("local-proxy", ex.Message); }
+        MessageBoxW(IntPtr.Zero, "网络恢复未完成。请检查 hosts 文件是否被占用，稍后重试。", "ClassSoftwareHub", 0x30);
+    }
+
     /// <summary>
     /// 「程序已经在运行」的提示（第二个实例退出前弹一次）。
     /// <para>
@@ -1100,6 +1123,8 @@ public partial class App : Application
         
         
         
+        try { _startupLink = Services.AppLinks.ExtractFromCommandLine(); }
+        catch (Exception ex) { Core.AppLog.Warn("links", ex.Message); }
         StartActivateListener();
 
         
@@ -1111,19 +1136,9 @@ public partial class App : Application
         RelaunchedToTray = relaunchedToTray;
         HasShellTarget = _shellTarget is not null;
 
-        var startupHidesWindow = relaunchedToTray
-            || Core.NetAudit.Requested
-            || Environment.GetCommandLineArgs().Any(a =>
-                a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
-                a.Equals("--palette", StringComparison.OrdinalIgnoreCase));
-
-        // 右键菜单进来的这一趟只开对应的独立窗口，主界面不要跟着蹦出来。
-        if (_shellTarget is not null) startupHidesWindow = true;
-
-        
-        
-        
-        var deferForOobe = _oobePending && !startupHidesWindow;
+        // 右键带文件、命令面板与托盘重启不抢占主窗口。
+        var (startupHidesWindow, deferForOobe) = Core.StartupRules.Window(
+            Environment.GetCommandLineArgs(), relaunchedToTray, Core.NetAudit.Requested, HasShellTarget, _oobePending);
 
         ShellDeferredForOobe = deferForOobe;
 
@@ -1274,8 +1289,6 @@ public partial class App : Application
         try
         {
             Services.AppLinks.RegisterProtocol();
-            _startupLink = Services.AppLinks.ExtractFromCommandLine();
-            if (_startupLink is { Length: > 0 }) Core.AppLog.Info("links", "启动参数里带着链接：" + _startupLink);
         }
         catch (Exception ex)
         {
@@ -1369,6 +1382,14 @@ public partial class App : Application
         {
             // 加速仅本次运行有效：冷启动一律复位为关闭，绝不按上次状态自动拉起提权辅助进程弹 UAC
             Services.LocalProxy.LocalProxyService.ResetOnStartup();
+            if (!startupHidesWindow && !deferForOobe)
+                Services.LocalProxy.LocalProxySystemProxy.ConfirmLegacyRecovery(url =>
+                    MessageBoxW(IntPtr.Zero, $"检测到本机自动代理脚本 {url}。它可能属于旧版加速或其他软件。仅在确认属于本应用时选择“是”，以还原旧设置或清除此脚本。若不确定，请选“否”保留。",
+                        "ClassSoftwareHub", 0x124) == 6);
+            if (!startupHidesWindow && Services.LocalProxy.ProxyAccelerationService.NeedsRecovery &&
+                MessageBoxW(IntPtr.Zero, "检测到全局加速清理记录。是否授权检查并还原本应用的 hosts 规则和证书？",
+                    "ClassSoftwareHub", 0x124) == 6)
+                _ = RecoverProxyAsync();
         }
         catch (Exception ex)
         {

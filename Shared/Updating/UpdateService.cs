@@ -380,11 +380,19 @@ public sealed class UpdateService
     /// <summary>路径是否落在 <c>updates</c> 目录内（安装前复核用，不抛异常）。</summary>
     public static bool IsInsideUpdatesDir(string path)
     {
+        try { return Path.GetFullPath(path).StartsWith(Path.GetFullPath(UpdatesDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
+    internal static bool IsUsableInstaller(string? path)
+    {
         try
         {
-            var full = Path.GetFullPath(path);
-            var root = Path.GetFullPath(UpdatesDir) + Path.DirectorySeparatorChar;
-            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !IsInsideUpdatesDir(path) || !File.Exists(path)) return false;
+            var file = new FileInfo(path);
+            return (file.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || file.Extension.Equals(".msi", StringComparison.OrdinalIgnoreCase))
+                && string.Equals(file.DirectoryName, Path.GetFullPath(UpdatesDir), StringComparison.OrdinalIgnoreCase)
+                && !file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.Length > 0;
         }
         catch
         {
@@ -536,6 +544,7 @@ public sealed class UpdateService
         if (string.IsNullOrWhiteSpace(installerPath))
             throw new ArgumentException("安装包路径为空。", nameof(installerPath));
 
+        if (!IsUsableInstaller(installerPath)) throw new IOException("安装包不在更新目录中或不可用。");
         var ext = Path.GetExtension(installerPath).ToLowerInvariant();
 
         // 记下"要装哪个包、包在不在" —— 应用**紧接着就会退出**，日志到此为止，
@@ -643,7 +652,6 @@ public sealed class UpdateService
     {
         // 先读走"这次本来要装哪个版本"（由 UpdateFlow 在拉起安装器前写入），无论有没有退出码都清掉。
         var attemptVersion = RollbackCache.ReadAttemptVersion();
-        RollbackCache.ClearAttempt();
 
         try
         {
@@ -653,6 +661,7 @@ public sealed class UpdateService
             var text = File.ReadAllText(path).Trim();
             try { File.Delete(path); } catch { /* 删不掉的话下次再读一次，不会死循环 */ }
             if (!int.TryParse(text, out var code)) return null;
+            RollbackCache.ClearAttempt();
 
             if (code is 3010 or 1641)
             {

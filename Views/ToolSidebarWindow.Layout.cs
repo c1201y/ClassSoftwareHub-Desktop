@@ -645,8 +645,8 @@ public sealed partial class ToolSidebarWindow
 
     private SizeInt32 PlannedSize()
     {
-        var scale = Scale();
         if (!_expanded) return CollapsedSize();
+        var scale = Scale();
 
         var footerCount = VisibleFooterCount();
         var lim = ExpandedLimits();
@@ -868,31 +868,10 @@ public sealed partial class ToolSidebarWindow
     private PointInt32 EdgePosition(int width, int height)
     {
         var work = WorkArea();
-
-        var edge = Edge;
-        var flat = edge is "top" or "bottom";
-
-        var alongLen = flat ? work.Width : work.Height;
-        var myLen = flat ? width : height;
-        var free = Math.Max(0, alongLen - myLen);
-
-        
-        
-        
-        var offset = _liveRatio < 0 ? free / 2.0 : Math.Clamp(_liveRatio * free, 0, free);
-
-        
-        
-        
+        var bounds = new SidebarGeometry(work.X, work.Y, work.Width, work.Height);
         var gap = _expanded ? 0 : (int)Math.Round(CollapsedGapDip * Scale());
-
-        return edge switch
-        {
-            "left" => new PointInt32(work.X + gap, (int)Math.Round(work.Y + offset)),
-            "top" => new PointInt32((int)Math.Round(work.X + offset), work.Y + gap),
-            "bottom" => new PointInt32((int)Math.Round(work.X + offset), work.Y + work.Height - height - gap),
-            _ => new PointInt32(work.X + work.Width - width - gap, (int)Math.Round(work.Y + offset))
-        };
+        var (x, y) = bounds.Position(Edge, width, height, _liveRatio, gap);
+        return new PointInt32(x, y);
     }
 
     private PointInt32 OutwardOffset(PointInt32 p, int dist)

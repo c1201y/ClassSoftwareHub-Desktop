@@ -31,7 +31,7 @@
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
 ; 同一个版本出两份安装包：
 ;   · 含运行时（默认）  —— 自包含 .NET 与 Windows App SDK，新机器直接能跑，体积大
-;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 桌面运行时、ASP.NET Core 运行时与 Windows App Runtime，
+;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 基础运行时、ASP.NET Core 运行时与 Windows App Runtime，
 ;                          给老用户升级用，体积小得多
 ; 用法（两组参数分开传）：
 ;   ISCC installer\ClassSoftwareHub.iss
@@ -65,7 +65,7 @@ AppVerName={#AppName} dv{#DesktopVersion}
 AppPublisher=ClassSoftwareHub开发团队
 AppPublisherURL={#AppSite}
 AppSupportURL={#AppSite}
-VersionInfoVersion=1.2.5.0
+VersionInfoVersion=1.2.7.0
 VersionInfoCompany=ClassSoftwareHub开发团队
 VersionInfoDescription=ClassSoftwareHub Setup
 VersionInfoCopyright=Copyright © 2026 ClassSoftwareHub开发团队
@@ -139,7 +139,6 @@ Source: "..\dist\boot\{#BootExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; Markdown 文件关联（2026-12-05）：注册 ProgId + 图标 + 打开命令，并挂进 .md 的「打开方式」。
 ; 卸载时把写入的项一起删掉；用户手动选过默认程序的话，选择会留在 UserChoice 里（系统行为，不碰）。
 [Registry]
-Root: HKA; Subkey: "Software\Classes\.md"; ValueType: string; ValueName: ""; ValueData: "ClassSoftwareHub.Markdown"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: string; ValueName: "ClassSoftwareHub.Markdown"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown"; ValueType: string; ValueName: ""; ValueData: "Markdown 文档"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\ClassSoftwareHub.Markdown\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Assets\MarkdownFile.ico"
@@ -182,53 +181,7 @@ begin
   Result := CheckForMutexes('{#AppName}.Desktop.SingleInstance');
 end;
 
-/// <summary>递归清空目录内容（保留目录本身）。删除失败返回 False。</summary>
-/// <remarks>
-/// 边枚举边删除时，FindNext 在部分系统上可能跳过条目 —— 所以外层按「本轮删掉过就再扫一遍」循环，
-/// 直到一轮里没有任何改动为止（失败时 RemovedAny=False 自然结束，不会空转）。
-/// </remarks>
-function DeleteDirContents(const Dir: String): Boolean;
-var
-  FindRec: TFindRec;
-  Item: String;
-  RemovedAny: Boolean;
-begin
-  Result := True;
-  repeat
-    RemovedAny := False;
-    if not FindFirst(AddBackslash(Dir) + '*', FindRec) then
-      Exit;
-    try
-      repeat
-        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
-        begin
-          Item := AddBackslash(Dir) + FindRec.Name;
-          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-          begin
-            if DeleteDirContents(Item) then
-            begin
-              if RemoveDir(Item) then
-                RemovedAny := True
-              else
-                Result := False;
-            end
-            else
-              Result := False;
-          end
-          else if DeleteFile(Item) then
-            RemovedAny := True
-          else
-            Result := False;
-        end;
-      until not FindNext(FindRec);
-    finally
-      FindClose(FindRec);
-    end;
-  until not RemovedAny;
-end;
-
-/// <summary>
-/// 安装前把还在运行的旧版本关掉；瘦包覆盖完整包时顺带清掉旧的自包含运行时残留。
+/// <summary>安装前关闭旧版本。
 ///
 /// ⚠️⚠️ 为什么非自己动手不可（2026-10-01 实测）：
 ///   ① 旧版本（≤ insider1.3）的更新流程调 `Application.Current.Exit()`，漏了应用自己的
@@ -252,12 +205,13 @@ var
 begin
   Result := '';
 
-  // 瘦包覆盖完整包（2026-12-15 改）：完整包是自包含的，目录里有 coreclr.dll 等一套运行时；
-  // 瘦包不带这些文件，而 Inno 的 [Files] 只覆盖同名文件、不删除旧文件 —— 不清理就会变成
-  // "自称依赖全局 .NET、却躺着一套自包含运行时"的混装目录，启动直接失败（apphost 弹英文报错）。
-  // 所以在这里记下"原目录是完整包"，杀掉旧进程后清空本应用目录再复制瘦包。
   #ifdef Slim
   OldWasFull := FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll');
+  if OldWasFull then
+  begin
+    Result := '此目录包含自带运行库的版本，请使用完整安装包更新。';
+    Exit;
+  end;
   #endif
 
   if AppIsRunning() then
@@ -285,19 +239,7 @@ begin
     end;
   end;
 
-  #ifdef Slim
-  // 仅当目录里确实躺着本应用（有主程序）时才清，避免用户把安装目录指到别处时误删其他文件。
-  // 用户数据（设置、缓存、安装包）在 %LOCALAPPDATA%\ClassSoftwareHub，不在安装目录里，不受影响。
-  if OldWasFull and FileExists(AddBackslash(WizardDirValue) + '{#AppExeName}') then
-  begin
-    DeleteDirContents(WizardDirValue);
-    if FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll') then
-    begin
-      Result := '未能清理旧版本留下的运行时文件，请关闭占用安装目录的程序后重试。';
-      Exit;
-    end;
-  end;
-  #endif
+
 end;
 
 /// <summary>NT 内核号 → 用户认识的商品名（6.1 = Win7 这种对应关系别让用户自己翻译）。</summary>
@@ -345,57 +287,47 @@ begin
   Result := True;
 end;
 
-/// <summary>
-/// 机器上有没有 .NET 10 桌面运行时（2026-12-06，瘦包用）。
-///
-/// 运行时装在 <c>{sd}\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App\10.x</c>，
-/// 按用户装的版本会在 <c>%LOCALAPPDATA%\Microsoft\dotnet\...</c>。两处都扫一遍。
-/// ⚠️ 不查注册表：.NET 5+ 的 sharedfx 在部分机器上根本不写 SSE 键（本机就没有），
-///    查键会误判成"没装"。
-/// </summary>
-function HasDotNet10SharedFx(const FxName: String): Boolean;
+function HasFramework(const Root, Fx, Dll: String): Boolean;
 var
-  Roots: array[0..1] of String;
-  I: Integer;
-  FindRec: TFindRec;
+  F: TFindRec;
+  Dir: String;
 begin
   Result := False;
-
-  Roots[0] := ExpandConstant('{sd}\Program Files\dotnet\shared\' + FxName);
-  Roots[1] := ExpandConstant('{localappdata}\Microsoft\dotnet\shared\' + FxName);
-
-  for I := 0 to 1 do
+  if Root = '' then Exit;
+  Dir := AddBackslash(Root) + 'shared\' + Fx + '\';
+  if FindFirst(Dir + '10.*', F) then
   begin
-    if FindFirst(Roots[I] + '\10.*', FindRec) then
-    begin
-      try
-        repeat
-          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-          begin
-            Result := True;
-            Exit;
-          end;
-        until not FindNext(FindRec);
-      finally
-        FindClose(FindRec);
-      end;
+    try
+      repeat
+        if (Pos('-', F.Name) = 0) and FileExists(Dir + F.Name + '\' + Dll) then
+        begin
+          Result := True;
+          Exit;
+        end;
+      until not FindNext(F);
+    finally
+      FindClose(F);
     end;
   end;
 end;
 
-function HasDotNet10Desktop(): Boolean;
+function HasDotNetPair(): Boolean;
+var
+  Roots: array[0..2] of String;
+  I: Integer;
 begin
-  Result := HasDotNet10SharedFx('Microsoft.WindowsDesktop.App');
-end;
-
-/// <summary>
-/// 机器上有没有 .NET 10 ASP.NET Core 运行时（2026-12-27 补）。
-/// 全局加速引入 Yarp 后，瘦包的 runtimeconfig.json 同时要求 Microsoft.AspNetCore.App 10.0.0，
-/// 只装桌面运行时的机器装完瘦包会弹英文缺 .NET 提示。
-/// </summary>
-function HasDotNet10AspNetCore(): Boolean;
-begin
-  Result := HasDotNet10SharedFx('Microsoft.AspNetCore.App');
+  Result := False;
+  Roots[0] := GetEnv('DOTNET_ROOT_X64');
+  if Roots[0] = '' then Roots[0] := GetEnv('DOTNET_ROOT');
+  Roots[1] := ExpandConstant('{commonpf64}\dotnet');
+  Roots[2] := ExpandConstant('{localappdata}\Microsoft\dotnet');
+  for I := 0 to 2 do
+    if HasFramework(Roots[I], 'Microsoft.NETCore.App', 'coreclr.dll') and
+       HasFramework(Roots[I], 'Microsoft.AspNetCore.App', 'Microsoft.AspNetCore.dll') then
+    begin
+      Result := True;
+      Exit;
+    end;
 end;
 
 /// <summary>
@@ -468,6 +400,7 @@ begin
   for I := 0 to GetArrayLength(Names) - 1 do
   begin
     if Pos('Microsoft.WindowsAppRuntime.', Names[I]) <> 1 then Continue;
+    if Pos('_x64_', Lowercase(Names[I])) = 0 then Continue;
     if not AppRuntimeVersionOf(Names[I], Major, Minor) then Continue;
 
     if (Major > BestMajor) or ((Major = BestMajor) and (Minor > BestMinor)) then
@@ -697,10 +630,8 @@ begin
   // 与其装完弹一个英文的 .NET / Windows App Runtime 报错（用户看不懂，还以为软件坏了），不如在这里一次说全。
   #ifdef Slim
   Missing := '';
-  if not HasDotNet10Desktop() then
-    Missing := Missing + #13#10 + '· .NET 10 桌面运行时';
-  if not HasDotNet10AspNetCore() then
-    Missing := Missing + #13#10 + '· .NET 10 ASP.NET Core 运行时';
+  if not HasDotNetPair() then
+    Missing := Missing + #13#10 + '· 同一目录中的 .NET 10 基础运行时与 ASP.NET Core 10 运行时';
   if not HasWindowsAppRuntime() then
     Missing := Missing + #13#10 + '· Windows App Runtime 2.5 或更高';
   if not HasVcRuntime() then
@@ -723,8 +654,8 @@ begin
       begin
         // 先记下"这一版在这台机器上跑不起来"，再拉起旧包回滚 —— 旧版启动后的自动更新检查
         // 会跳过它，避免"更新 → 缺运行库 → 回滚 → 旧版又自动装回来"的死循环。
-        WriteRollbackMarker('{#DesktopVersion}', '缺少运行库，已回滚');
-        Exec(RollbackPath, '/SILENT /SP- /NORESTART', '', SW_SHOW, ewNoWait, R);
+        if Exec(RollbackPath, '/SILENT /SP- /NORESTART', '', SW_SHOW, ewNoWait, R) then
+          WriteRollbackMarker('{#DesktopVersion}', '已启动回滚安装');
         Result := False;
         Exit;
       end;
@@ -759,7 +690,7 @@ begin
   #endif
 
   // ── 2. WebView2 运行时（可选组件）────────────────────────────────
-  if not HasWebView2() then
+  if (not WizardSilent()) and (not HasWebView2()) then
   begin
     Choice := MsgBox(
       '没检测到 WebView2 运行时。' + #13#10 +

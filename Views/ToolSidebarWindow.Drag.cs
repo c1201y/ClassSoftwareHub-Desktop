@@ -23,29 +23,6 @@ using WinRT.Interop;
 
 namespace ClassSoftwareHub.Desktop.Views;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed partial class ToolSidebarWindow
 {
 
@@ -73,7 +50,8 @@ public sealed partial class ToolSidebarWindow
 
     private int _lastTargetY;
 
-    private int _dragSamples;                 
+    private int _dragSamples;
+    private int _dragMoves;
 
     private void Strip_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -82,11 +60,6 @@ public sealed partial class ToolSidebarWindow
         _dragOrigin = _appWindow.Position;
         _dragging = false;
 
-        
-        
-        
-        
-        
         _useSnapToFinger = !IsMousePointer(e);
         if (_useSnapToFinger)
         {
@@ -109,6 +82,7 @@ public sealed partial class ToolSidebarWindow
         _lastTargetX = _dragOrigin.X;
         _lastTargetY = _dragOrigin.Y;
         _dragSamples = 0;
+        _dragMoves = 0;
         _idle.Stop();
         Log($"按下: device={e.Pointer.PointerDeviceType} pointerId={e.Pointer.PointerId} 算法={(_useSnapToFinger ? "跟随手指" : "绝对位移")} 屏幕点=({_dragStart.X},{_dragStart.Y}) 窗口=({_dragOrigin.X},{_dragOrigin.Y})");
         if (sender is UIElement u) u.CapturePointer(e.Pointer);
@@ -134,14 +108,7 @@ public sealed partial class ToolSidebarWindow
             }
             else
             {
-                
-                
-                
-                
-                
-                
-                
-                
+
                 LogSource("窗口相对·绝对推算");
                 var scale = DpiScaleOf();
                 var cur = e.GetCurrentPoint(Root).Position;
@@ -166,8 +133,6 @@ public sealed partial class ToolSidebarWindow
 
         _dragging = true;
 
-        
-        
         if (IsDual) targetX = _dragOrigin.X;
 
         if (targetX == _lastTargetX && targetY == _lastTargetY) { e.Handled = true; return; }
@@ -176,11 +141,6 @@ public sealed partial class ToolSidebarWindow
 
         _appWindow.Move(new PointInt32(targetX, targetY));
 
-        
-        
-        
-        
-        
         {
             var wa = WorkArea();
             var flatEdge = _edge is "top" or "bottom";
@@ -189,17 +149,16 @@ public sealed partial class ToolSidebarWindow
             var span = Math.Max(0, along - mine);
             var alongPos = flatEdge ? targetX - wa.X : targetY - wa.Y;
 
-            _liveRatio = span <= 0 ? 0.5 : Math.Clamp(alongPos / (double)span, 0, 1);
+            _liveRatio = SidebarGeometry.Ratio(alongPos, span);
 
-            
-            
-            Core.AppLog.Info("sidebar",
-                $"拖动 edge={_edge} flat={flatEdge} along={alongPos} span={span} ratio={_liveRatio:F3} " +
-                $"target=({targetX},{targetY})");
+            if (SidebarGeometry.SampleDrag(++_dragMoves))
+                Core.AppLog.Info("sidebar",
+                    $"拖动 edge={_edge} flat={flatEdge} along={alongPos} span={span} ratio={_liveRatio:F3} " +
+                    $"target=({targetX},{targetY})");
         }
 
         
-        if (IsDual) FollowPartner(targetY, _appWindow.Size.Height);
+        if (IsDual) FollowPartner();
 
         e.Handled = true;
     }
@@ -322,72 +281,34 @@ public sealed partial class ToolSidebarWindow
             var work = WorkArea();
             var size = _appWindow.Size;
             var pos = _appWindow.Position;
-
-            double cx = pos.X + size.Width / 2.0;
-            double cy = pos.Y + size.Height / 2.0;
-
-            var dl = Math.Abs(cx - work.X);
-            var dr = Math.Abs(work.X + work.Width - cx);
-
-            string edge;
-            if (IsDual)
+            var cx = pos.X + size.Width / 2.0;
+            var cy = pos.Y + size.Height / 2.0;
+            var bounds = new SidebarGeometry(work.X, work.Y, work.Width, work.Height);
+            var edge = IsDual ? _edge : bounds.Nearest(cx, cy, IsFreeMode);
+            if (!IsDual)
             {
-                edge = _edge;                            
-            }
-            else
-            {
-                var dt = Math.Abs(cy - work.Y);
-                var db = Math.Abs(work.Y + work.Height - cy);
-                var min = Math.Min(Math.Min(dl, dr), Math.Min(dt, db));
-                edge = min == dl ? "left" : min == dr ? "right" : min == dt ? "top" : "bottom";
-
-                if (IsFreeMode)
-                {
-                    App.Settings.Current.SidebarFreeEdge = edge;    
-                }
-                else
-                {
-                    
-                    if (edge is "top" or "bottom") edge = dl <= dr ? "left" : "right";
-                    App.Settings.Current.SidebarEdge = edge;
-                }
+                if (IsFreeMode) App.Settings.Current.SidebarFreeEdge = edge;
+                else App.Settings.Current.SidebarEdge = edge;
             }
 
-            
-            
-            
-            
+            // 换边时按新轴计算一次，持久化与窗口重建使用相同比例。
+            if (edge != _edge)
+            {
+                var flat = edge is "top" or "bottom";
+                var along = flat ? cx - work.X : cy - work.Y;
+                var free = (flat ? work.Width : work.Height) - Math.Max(1, flat ? size.Width : size.Height);
+                _liveRatio = SidebarGeometry.Ratio(along, free);
+            }
             App.Settings.Current.SidebarPosRatio = _liveRatio;
             App.Settings.Save();
 
-            
-            
-            
-            
             if (edge != _edge)
             {
                 Log("换边: " + _edge + " → " + edge);
-
-                
-                
-                
-                
-                
-                var flatNew = edge is "top" or "bottom";
-                var alongNow = flatNew ? cx - work.X : cy - work.Y;
-                var mineNow = flatNew ? Math.Max(1, _appWindow?.Size.Width ?? 1) : Math.Max(1, _appWindow?.Size.Height ?? 1);
-                var spanNow = Math.Max(0, (flatNew ? work.Width : work.Height) - mineNow);
-                var newRatio = spanNow <= 0 ? 0.5 : Math.Clamp(alongNow / (double)spanNow, 0, 1);
-
-                
-                
-                ApplySetting(edge, newRatio);
+                ApplySetting(edge, _liveRatio);
                 return;
             }
-
             SnapToSetting();
-
-            
             Partner()?.SnapToSetting();
         }
         catch (Exception ex)
@@ -396,20 +317,13 @@ public sealed partial class ToolSidebarWindow
         }
     }
 
-    private void FollowPartner(int myY, int myHeight)
+    private void FollowPartner()
     {
         var other = Partner();
         if (other is null) return;
         try
         {
-            var work = WorkArea();
-            var free = Math.Max(0, work.Height - myHeight);
-            _liveRatio = free <= 0 ? 0.5 : Math.Clamp((myY - work.Y) / (double)free, 0, 1);
-
-            
-            
-            
-            
+            // 双侧模式只沿纵轴移动，直接复用本次拖动已算出的比例。
             other._liveRatio = _liveRatio;
             other.MoveToEdge(verify: false);
         }

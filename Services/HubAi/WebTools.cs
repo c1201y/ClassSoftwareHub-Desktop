@@ -33,6 +33,7 @@ namespace ClassSoftwareHub.Desktop.Services.HubAi;
 public static class WebTools
 {
     private static readonly HttpClient Http = CreateClient();
+    private static readonly HttpClient Pages = CreateClient(PublicPages.Handler());
 
     /// <summary>单条搜索结果最多多少条。</summary>
     private const int MaxResults = 5;
@@ -56,9 +57,11 @@ public static class WebTools
         }
     }
 
-    private static HttpClient CreateClient()
+    private static HttpClient CreateClient(HttpMessageHandler? handler = null)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        var client = handler == null ? new HttpClient() : new HttpClient(handler);
+        client.Timeout = TimeSpan.FromSeconds(20);
+        client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
 
         // ⚠️ 不带 UA 会被 DuckDuckGo 直接返 403
         client.DefaultRequestHeaders.TryAddWithoutValidation(
@@ -198,7 +201,8 @@ public static class WebTools
 
         try
         {
-            using var response = await Http.GetAsync(uri, ct);
+            using var response = await PublicPages.GetAsync(Pages, uri, ct,
+                address => !HttpClient.DefaultProxy.IsBypassed(address));
 
             if (!response.IsSuccessStatusCode)
                 return $"打开页面失败（HTTP {(int)response.StatusCode}）。请如实告知用户，不要据此推测页面内容。";
@@ -223,6 +227,10 @@ public static class WebTools
 
             return $"页面：{uri}\n\n{text}";
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return "读取网页超时，请稍后再试。";
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -230,7 +238,7 @@ public static class WebTools
         catch (Exception ex)
         {
             AppLog.Warn("hubai-web", "抓取失败：" + ex.Message);
-            return "打开页面失败（网络不可达或站点拒绝访问）。请如实告知用户，不要编造页面内容。";
+            return "打开页面失败。请检查网络、系统代理或目标地址。仅支持可直接验证的公网网页。";
         }
     }
 

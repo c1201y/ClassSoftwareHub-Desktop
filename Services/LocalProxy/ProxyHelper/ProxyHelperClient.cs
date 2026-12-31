@@ -90,15 +90,23 @@ public static class ProxyHelperClient
         {
             if (_writer is not null)
             {
-                try { await SendAsync("stop", timeLimitMs: 5_000).ConfigureAwait(true); } catch { }
+                LastError = "";
+                try
+                {
+                    using var reply = JsonDocument.Parse(await SendAsync("stop", timeLimitMs: 5_000).ConfigureAwait(true) ?? "{}");
+                    if (!reply.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                        LastError = "未能确认 hosts 和证书已恢复，请重启应用后重试。";
+                }
+                catch (Exception ex) { LastError = "网络恢复未确认：" + ex.Message; }
+                if (LastError.Length != 0) LocalProxyLog.Warn(LastError);
                 try { _writer.WriteLine("exit"); } catch { }
             }
             ClosePipe();
             if (IsRunning)
             {
                 IsRunning = false;
-                LocalProxyLog.Info("全局加速已停止");
-                AppLog.Info("local-proxy", "全局加速已停止");
+                if (LastError.Length == 0) LocalProxyLog.Info("全局加速已停止");
+                if (LastError.Length == 0) AppLog.Info("local-proxy", "全局加速已停止");
             }
             Status = "";
         }

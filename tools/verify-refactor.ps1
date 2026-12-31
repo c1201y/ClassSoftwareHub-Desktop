@@ -1,0 +1,75 @@
+[CmdletBinding()]
+param([switch]$ArchitectureOnly, [switch]$NoRestore, [switch]$LocalOutput)
+
+$ErrorActionPreference = 'Stop'
+$oldProps = $env:ImportDirectoryBuildProps
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    if ($LocalOutput) { $env:ImportDirectoryBuildProps = 'false' }
+    function Read-ProductSource([string]$Path) {
+        $source = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+        return ($source -replace '(?m)//.*$', '' -replace '(?s)/\*.*?\*/','')
+    }
+    function Assert-SourceContains([string]$File, [string[]]$Tokens) {
+        $source = Read-ProductSource $File
+        foreach ($token in $Tokens) {
+            if (!$source.Contains($token)) { throw "$File must use $token" }
+        }
+    }
+    $ui = '\b(Microsoft\.UI|Windows\.UI\.Xaml|Desktop\.(Views|Pages|Controls))\b'
+    $legacy = Join-Path (Get-Location).Path 'Shared\Net\AnnounceService.cs'
+    foreach ($file in Get-ChildItem Shared,Core/Dictionary -Recurse -Filter *.cs -File) {
+        $code = Read-ProductSource $file.FullName
+        if ($file.FullName -eq $legacy) {
+            $code = $code -replace '(?m)^using ClassSoftwareHub\.Desktop\.Views;\r?$',''
+        }
+        if ($code -match $ui) { throw "UI dependency in $file" }
+        if ($file.FullName -match '[\\/]Core[\\/]Dictionary[\\/]' -and $code -match 'Desktop\.Services\b') {
+            throw "Service dependency in $file"
+        }
+    }
+    foreach ($file in 'Services/LogArchive.cs','Services/LogBrowser.cs','Services/LogReader.cs') {
+        if ((Read-ProductSource $file) -match $ui) { throw "UI dependency in $file" }
+    }
+    foreach ($file in 'Pages/DictionaryPage.xaml.cs','Views/QuickLookupWindow.xaml.cs') {
+        Assert-SourceContains $file @('LookupRules.Submit(', 'LookupRules.Record(', 'LookupRules.BuildCopyText(', 'Controls.LookupFeedback')
+    }
+    foreach ($file in 'Pages/LogViewerPage.xaml.cs','Views/LogDetailWindow.xaml.cs') {
+        Assert-SourceContains $file @('LogBrowser.Export(', '= Sessions()', 'ScanFiles(')
+        if ((Read-ProductSource $file) -match 'ZipFile\.|LogHome\.Scan\(|class Log(Session|File)\b') {
+            throw "Use LogBrowser in $file"
+        }
+    }
+    Assert-SourceContains 'Services/LogBrowser.cs' @('LogArchive.Write(')
+    Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @('Core/Dictionary/LookupRules.cs','Services/LogArchive.cs')
+    foreach ($file in 'Pages/SubmitPage.xaml.cs','Views/Submit/SubmitDraft.cs') {
+        Assert-SourceContains $file @('SubmissionRules.Download(')
+    }
+    foreach ($file in 'Pages/SubmitPage.xaml.cs','Views/Submit/Steps/SubmitReviewPage.xaml.cs') {
+        Assert-SourceContains $file @('SubmissionTransport.PostAsync(', 'SubmissionRules.BuildSubmissionFile(', 'new AuthHandler(')
+    }
+    Assert-SourceContains 'Views/ToolSidebarWindow.Drag.cs' @('SidebarGeometry.Ratio(', 'SidebarGeometry.SampleDrag(')
+    Assert-SourceContains 'Views/ToolSidebarWindow.Layout.cs' @('new SidebarGeometry(')
+    Assert-SourceContains 'App.xaml.cs' @('StartupRules.Window(')
+    Assert-SourceContains 'Services/Updating/UpdateFlow.cs' @('UpdateResume.Decide(', 'UpdateResume.Tray(')
+    Assert-SourceContains 'Services/LocalProxy/ProxyHelper/ProxyAccelerationService.cs' @('NetworkRecovery.RecoverHosts(')
+    Assert-SourceContains 'Services/LocalProxy/LocalProxySystemProxy.cs' @('NetworkRecovery.WriteVerified(', 'NetworkRecovery.MayRestore(')
+    foreach ($file in 'Core/StartupRules.cs','Core/SidebarGeometry.cs','Core/SubmissionRules.cs',
+        'Services/Updating/UpdateResume.cs','Services/SubmissionTransport.cs','Services/LocalProxy/NetworkRecovery.cs') {
+        if ((Read-ProductSource $file) -match $ui) { throw "UI dependency in $file" }
+        Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @($file)
+    }
+    Write-Host 'Architecture checks passed'
+    if ($ArchitectureOnly) { return }
+    $options = @()
+    if ($NoRestore) { $options += '--no-restore' }
+    foreach ($suite in 'quality-checks','package-tests') {
+        dotnet run --project "tools/$suite" -c Release @options
+        if ($LASTEXITCODE -ne 0) { throw "$suite failed ($LASTEXITCODE)" }
+    }
+    dotnet build ClassSoftwareHub.Desktop.csproj -c Debug @options
+    if ($LASTEXITCODE -ne 0) { throw "Desktop build failed ($LASTEXITCODE)" }
+} finally {
+    $env:ImportDirectoryBuildProps = $oldProps
+    Pop-Location
+}

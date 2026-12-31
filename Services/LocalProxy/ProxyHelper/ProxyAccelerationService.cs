@@ -33,8 +33,6 @@ namespace ClassSoftwareHub.Desktop.Services.LocalProxy;
 /// </summary>
 internal static class ProxyAccelerationService
 {
-    private const string Begin = "# ClassSoftwareHub Proxy Acceleration BEGIN";
-    private const string End = "# ClassSoftwareHub Proxy Acceleration END";
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly object RecoveryGate = new();
 
@@ -196,8 +194,7 @@ internal static class ProxyAccelerationService
         catch
         {
             DisposeClients();
-            RecoverOnStartup();
-            DisposeCertificates();
+            try { RecoverOnStartup(); } finally { DisposeCertificates(); }
             throw;
         }
         finally
@@ -211,7 +208,9 @@ internal static class ProxyAccelerationService
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            RecoverOnStartup();
+            Exception? failure = null;
+            try { RecoverOnStartup(); }
+            catch (Exception ex) { failure = ex; Status = "全局加速清理未完成"; LastFailure = ex.Message; }
             var app = _app;
             _app = null;
             if (app != null)
@@ -223,6 +222,7 @@ internal static class ProxyAccelerationService
             DisposeClients();
             DisposeCertificates();
             DnsCache.Clear();
+            if (failure != null) throw new IOException("无法完成网络恢复，请重试。", failure);
             Status = "全局加速已停止，hosts 已还原";
         }
         finally
@@ -231,50 +231,23 @@ internal static class ProxyAccelerationService
         }
     }
 
-    /// <summary>启动或恢复时清掉上次异常退出留下的 hosts 区块。</summary>
+    internal static bool NeedsRecovery => File.Exists(Journal) || ProxyCertificateStore.HasPending(DataDir);
+
     public static void RecoverOnStartup()
     {
         lock (RecoveryGate)
         {
             try
             {
-                if (!File.Exists(Journal)) return;
-                if (File.Exists(HostsPath))
-                {
-                    var bytes = File.ReadAllBytes(HostsPath);
-                    var clean = RemoveOwnedBlock(bytes);
-                    if (!bytes.AsSpan().SequenceEqual(clean)) File.WriteAllBytes(HostsPath, clean);
-                }
-                File.Delete(Journal);
-                FlushDns();
+                NetworkRecovery.RecoverHosts(Journal, HostsPath, FlushDns);
             }
-            catch
-            {
-                // 恢复失败不拦住后续启动
-            }
+            finally { if (!TestMode) ProxyCertificateStore.Cleanup(DataDir); }
         }
-    }
-
-    internal static byte[] RemoveOwnedBlock(byte[] input)
-    {
-        var start = input.AsSpan().IndexOf(Encoding.ASCII.GetBytes(Begin));
-        if (start < 0) return input;
-        var tail = input.AsSpan(start).IndexOf(Encoding.ASCII.GetBytes(End));
-        if (tail < 0) throw new IOException("加速器 hosts 标记不完整，请先修复 hosts 后重试。");
-        var end = start + tail + End.Length;
-        if (end < input.Length && input[end] == '\r') end++;
-        if (end < input.Length && input[end] == '\n') end++;
-        return input.AsSpan(0, start).ToArray().Concat(input.AsSpan(end).ToArray()).ToArray();
     }
 
     private static void WriteHosts(IEnumerable<string> domains)
     {
-        var original = RemoveOwnedBlock(File.ReadAllBytes(HostsPath));
-        var append = Encoding.ASCII.GetBytes(
-            "\r\n" + Begin + "\r\n"
-            + string.Join("\r\n", domains.Select(d => "127.0.0.1 " + d))
-            + "\r\n" + End + "\r\n");
-        File.WriteAllBytes(HostsPath, original.Concat(append).ToArray());
+        ProxyHosts.Change(HostsPath, b => ProxyHosts.Append(b, domains));
         FlushDns();
     }
 
@@ -283,7 +256,7 @@ internal static class ProxyAccelerationService
 
     private static void FlushDns()
     {
-        try { DnsFlushResolverCache(); } catch { }
+        if (!TestMode && !DnsFlushResolverCache()) throw new IOException("刷新 DNS 缓存失败。");
     }
 
     private static X509Certificate2 GetLeaf(string host) => Leaves.GetOrAdd(host, domain =>

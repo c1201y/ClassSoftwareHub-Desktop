@@ -207,6 +207,7 @@ public sealed partial class LocalProxyPage : Page
             App.Settings.Current.LocalProxyEnabled = false;
             App.Settings.Save();
             await ProxyHelperClient.StopAsync();
+            _modeError = ProxyHelperClient.LastError;
             LocalProxyService.SetMode(LocalProxyModes.Software);
             LocalProxyService.Sync();
             Refresh();
@@ -276,6 +277,7 @@ public sealed partial class LocalProxyPage : Page
         else
         {
             await ProxyHelperClient.StopAsync();
+            _modeError = ProxyHelperClient.LastError;
         }
 
         LocalProxyService.SetMode(target);

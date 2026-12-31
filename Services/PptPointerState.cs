@@ -82,17 +82,21 @@ internal static class PptPointerState
         // COM 对象只在本线程创建、本线程使用；失效了就整个丢弃重取（放映结束、PowerPoint 退出、换文档）
         object? view = null;
         var lastLogged = -1;
+        int interval = PollMs;
 
         while (_running)
         {
+            bool showing = true;
             try
             {
-                if (!PptTouch.IsSlideshowShowing())
+                showing = PptTouch.IsSlideshowShowing();
+                if (!showing)
                 {
                     // 不在放映：释放掉对象，避免 PowerPoint 退出后还攥着一份 RCW
                     ReleaseCom(ref view);
                     _known = false;
                     lastLogged = -1;
+                    interval = PollMs;
                 }
                 else
                 {
@@ -136,7 +140,9 @@ internal static class PptPointerState
                 ReleaseCom(ref view);
             }
 
-            for (var i = 0; i < PollMs / 25 && _running; i++) Thread.Sleep(25);
+            if (showing)
+                interval = InteractionRules.NextPoll(interval, _known);
+            for (var i = 0; i < interval / 25 && _running; i++) Thread.Sleep(25);
         }
 
         ReleaseCom(ref view);

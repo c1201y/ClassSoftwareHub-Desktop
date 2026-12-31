@@ -9,7 +9,7 @@ namespace ClassSoftwareHub.Desktop.Services.LocalProxy;
 
 /// <summary>
 /// 全局加速根证书（2026-12-26 移植自图吧工具箱 TubaTools SteamAccelerationCertificateStore，GPL-3.0）。
-/// 根证书只创建并信任一次：私钥经当前用户 DPAPI 保护后落盘复用；停用加速只还原 hosts。
+/// 每次加速创建独立证书，只保留公钥供退出或异常恢复时精准撤销。
 /// </summary>
 internal static class ProxyCertificateStore
 {
@@ -17,35 +17,53 @@ internal static class ProxyCertificateStore
     private const string RootFile = "root.pfx";
     private const int CryptProtectUiForbidden = 0x00000001;
 
+    private const string PublicFile = "session.cer";
+    internal static bool HasPending(string dir) =>
+        File.Exists(Path.Combine(dir, PublicFile)) || File.Exists(Path.Combine(dir, RootFile));
+
     internal static X509Certificate2 EnsureRoot(string dataDir, bool trust)
     {
-        Directory.CreateDirectory(dataDir);
-        var path = Path.Combine(dataDir, RootFile);
-        var root = LoadRoot(path);
-        if (root == null || !IsReusable(root))
+        var root = CreateRoot();
+        if (!trust) return root;
+        try
         {
-            root?.Dispose();
-            root = CreateRoot();
-            try { SaveRoot(path, root); }
-            catch { root.Dispose(); throw; }
-        }
-
-        if (trust)
-        {
-            try { EnsureTrusted(root); }
-            catch (CryptographicException ex)
+            // 先保存公钥作为异常恢复凭据。私钥仅存在于辅助进程内存。
+            using (var file = new FileStream(Path.Combine(dataDir, PublicFile), FileMode.CreateNew, FileAccess.Write))
             {
-                root.Dispose();
-                throw new InvalidOperationException("需要信任本机加速证书才能启动；证书安装被取消或失败，请重试并允许安装", ex);
+                file.Write(root.RawData);
+                file.Flush(true);
             }
+            EnsureTrusted(root);
+            return root;
         }
-        return root;
+        catch { root.Dispose(); throw; }
     }
 
-    private static bool IsReusable(X509Certificate2 root)
-        => root.HasPrivateKey && root.Subject == Subject
-           && root.SubjectName.RawData.AsSpan().SequenceEqual(root.IssuerName.RawData)
-           && root.NotAfter.ToUniversalTime() > DateTime.UtcNow.AddDays(7);
+    internal static void Cleanup(string dataDir)
+    {
+        foreach (var name in new[] { PublicFile, RootFile })
+        {
+            var path = Path.Combine(dataDir, name);
+            if (!File.Exists(path)) continue;
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("证书记录路径异常。");
+            using var cert = name == PublicFile
+                ? X509CertificateLoader.LoadCertificate(File.ReadAllBytes(path)) : LoadRoot(path);
+            if (cert == null || cert.Subject != Subject ||
+                !cert.SubjectName.RawData.AsSpan().SequenceEqual(cert.IssuerName.RawData))
+                throw new IOException("无法确认加速证书的归属，请人工检查。");
+            using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            foreach (var item in store.Certificates.Find(X509FindType.FindByThumbprint, cert.Thumbprint, false))
+            {
+                using (item)
+                    if (item.RawData.AsSpan().SequenceEqual(cert.RawData)) store.Remove(item);
+            }
+            if (store.Certificates.Find(X509FindType.FindByThumbprint, cert.Thumbprint, false).Count != 0)
+                throw new IOException("加速证书仍在信任列表中。");
+            File.Delete(path);
+        }
+    }
 
     private static X509Certificate2 CreateRoot()
     {
@@ -53,7 +71,7 @@ internal static class ProxyCertificateStore
         var req = new CertificateRequest(Subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
-        return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
+        return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
     }
 
     private static X509Certificate2? LoadRoot(string path)
@@ -69,13 +87,6 @@ internal static class ProxyCertificateStore
         {
             return null;
         }
-    }
-
-    private static void SaveRoot(string path, X509Certificate2 certificate)
-    {
-        var pfx = certificate.Export(X509ContentType.Pfx);
-        try { File.WriteAllBytes(path, Transform(pfx, protect: true)); }
-        finally { CryptographicOperations.ZeroMemory(pfx); }
     }
 
     private static void EnsureTrusted(X509Certificate2 certificate)

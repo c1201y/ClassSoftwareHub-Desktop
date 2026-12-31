@@ -15,6 +15,8 @@ using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using WinRT.Interop;
 
+using static ClassSoftwareHub.Desktop.Controls.LookupFeedback;
+
 namespace ClassSoftwareHub.Desktop.Views;
 
 /// <summary>
@@ -30,7 +32,6 @@ public sealed partial class QuickLookupWindow : Window
 {
     private const int WidthDip = 560;
     private const int HeightDip = 560;
-    private const int HistoryLimit = 10;
 
     private static QuickLookupWindow? _instance;
 
@@ -236,32 +237,8 @@ public sealed partial class QuickLookupWindow : Window
         SubmitQuery(args.ChosenSuggestion as string ?? args.QueryText);
     }
 
-    private void SubmitQuery(string? query)
-    {
-        var text = (query ?? "").Trim();
-        if (text.Length == 0) return;
-
-        switch (ModeCombo.SelectedIndex)
-        {
-            case 1:
-            case 2:
-                _ = SearchWordAsync(text, QueryModes.Word);
-                break;
-            case 3:
-                _ = LookupChineseWordsAsync(text);
-                break;
-            case 4:
-            case 5:
-                _ = TranslateAsync(text);
-                break;
-            default:
-                if (LexiconFormat.HasChinese(text) && !QueryModes.LooksLikeSentence(text))
-                    _ = LookupChineseWordsAsync(text);
-                else
-                    _ = SearchWordAsync(text, QueryModes.Auto);
-                break;
-        }
-    }
+    private void SubmitQuery(string? query) =>
+        _ = LookupRules.Submit(ModeCombo.SelectedIndex, query, SearchWordAsync, LookupChineseWordsAsync, TranslateAsync);
 
     private async Task SearchWordAsync(string? query, string mode = QueryModes.Word)
     {
@@ -659,48 +636,8 @@ public sealed partial class QuickLookupWindow : Window
     }
 
     private void CopyWord_Click(object sender, RoutedEventArgs e)
-        => CopyText(BuildCopyText(_lastEntry), NoticeBar, "已复制到剪贴板。");
+        => CopyText(LookupRules.BuildCopyText(_lastEntry), NoticeBar, "已复制到剪贴板。");
 
-    private static string BuildCopyText(DictEntry? entry)
-    {
-        if (entry is null) return "";
-        var sb = new StringBuilder();
-        sb.Append(entry.Word);
-        if (entry.Phonetic.Length > 0) sb.Append(' ').Append(entry.Phonetic);
-        sb.AppendLine();
-        foreach (var s in entry.Senses)
-        {
-            if (s.Pos.Length > 0) sb.Append(s.Pos).Append(' ');
-            sb.AppendLine(s.Text);
-        }
-        if (entry.Forms.Count > 0)
-        {
-            sb.AppendLine();
-            foreach (var f in entry.Forms) sb.AppendLine(f.Name + "：" + f.Value);
-        }
-        if (entry.Derivatives.Count > 0)
-        {
-            sb.AppendLine().AppendLine("派生词");
-            foreach (var d in entry.Derivatives)
-            {
-                if (d.Pos.Length > 0) sb.Append(d.Pos).Append(' ');
-                sb.Append(d.Word);
-                if (d.Meaning.Length > 0) sb.Append(' ').Append(d.Meaning);
-                sb.AppendLine();
-            }
-        }
-        if (entry.Phrases.Count > 0)
-        {
-            sb.AppendLine().AppendLine("短语");
-            foreach (var p in entry.Phrases) sb.AppendLine(p.En + "  " + p.Zh);
-        }
-        foreach (var ex in entry.Examples)
-        {
-            sb.AppendLine().AppendLine(ex.En);
-            if (ex.Zh.Length > 0) sb.AppendLine(ex.Zh);
-        }
-        return sb.ToString().TrimEnd();
-    }
 
     private void CopyTranslation_Click(object sender, RoutedEventArgs e)
         => CopyText(TransTarget.Text, NoticeBar, "已复制译文。");
@@ -838,53 +775,10 @@ public sealed partial class QuickLookupWindow : Window
     private void Remember(string word)
     {
         if (word.Length == 0) return;
-
         var settings = App.Settings.Current;
-        settings.DictionaryHistoryAt ??= new List<string>();
-        while (settings.DictionaryHistoryAt.Count < settings.DictionaryHistory.Count)
-            settings.DictionaryHistoryAt.Add(DateTimeOffset.Now.ToString("O"));
-
-        var index = settings.DictionaryHistory.FindIndex(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase));
-        if (index >= 0)
-        {
-            settings.DictionaryHistory.RemoveAt(index);
-            settings.DictionaryHistoryAt.RemoveAt(index);
-        }
-
-        settings.DictionaryHistory.Insert(0, word);
-        settings.DictionaryHistoryAt.Insert(0, DateTimeOffset.Now.ToString("O"));
-
-        while (settings.DictionaryHistory.Count > HistoryLimit) settings.DictionaryHistory.RemoveAt(settings.DictionaryHistory.Count - 1);
-        while (settings.DictionaryHistoryAt.Count > HistoryLimit) settings.DictionaryHistoryAt.RemoveAt(settings.DictionaryHistoryAt.Count - 1);
-
+        LookupRules.Record(settings.DictionaryHistory, settings.DictionaryHistoryAt ??= new(), word, DateTimeOffset.Now);
         App.Settings.Save();
     }
 
-    // ── 公用 ─────────────────────────────────────────────────────────────
 
-    private static void ShowNote(InfoBar bar, string note, InfoBarSeverity severity, string extra = "")
-    {
-        if (note.Length == 0 && extra.Length == 0) return;
-
-        bar.Severity = severity;
-        bar.Message = extra.Length > 0 ? note + "（" + extra + "）" : note;
-        bar.IsOpen = true;
-    }
-
-    private static void CopyText(string text, InfoBar bar, string message)
-    {
-        if (text.Length == 0) return;
-
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            ShowNote(bar, message, InfoBarSeverity.Success);
-        }
-        catch (Exception ex)
-        {
-            ShowNote(bar, "复制失败：" + ex.Message, InfoBarSeverity.Error);
-        }
-    }
 }

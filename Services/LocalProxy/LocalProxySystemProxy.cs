@@ -57,10 +57,7 @@ public static class LocalProxySystemProxy
 
     public static string PacUrl(int port) => $"http://127.0.0.1:{port}/proxy.pac";
 
-    private static bool IsOurPac(string? value)
-        => !string.IsNullOrWhiteSpace(value)
-           && value.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase)
-           && value.EndsWith("/proxy.pac", StringComparison.OrdinalIgnoreCase);
+    private static bool IsOurPac(string value) => NetworkRecovery.MayRestore(value, _appliedPort, null);
 
     /// <summary>生成 PAC：只把 GitHub 白名单主机交给本地代理，其余直连。</summary>
     public static string BuildPac(int port)
@@ -97,7 +94,7 @@ public static class LocalProxySystemProxy
                     settings.LocalProxyAutoConfigBackup = current;
                 }
 
-                WriteAutoConfig(PacUrl(port));
+                NetworkRecovery.WriteVerified(current, PacUrl(port), ReadAutoConfig, WriteAutoConfig);
                 App.Settings.Save();
                 _applied = true;
                 _appliedPort = port;
@@ -112,7 +109,24 @@ public static class LocalProxySystemProxy
     }
 
     /// <summary>还原系统自动代理（按启用前保存的原值写回）。</summary>
-    public static void Disable()
+    public static void Disable() => Restore(false);
+
+    // 对话框只由前台启动入口提供，等待选择时不持有代理锁。
+    internal static void ConfirmLegacyRecovery(Func<string, bool> confirm)
+    {
+        try
+        {
+            var candidate = ReadAutoConfig();
+            if (!IsApplied && NetworkRecovery.MatchesPac(candidate, 0) && confirm(candidate))
+                Restore(true, candidate);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("local-proxy", "检查旧版系统代理失败：" + ex.Message);
+        }
+    }
+
+    private static void Restore(bool startup, string? approved = null)
     {
         lock (Gate)
         {
@@ -120,80 +134,53 @@ public static class LocalProxySystemProxy
             {
                 var settings = App.Settings.Current;
                 var current = ReadAutoConfig();
-                if (_applied || IsOurPac(current))
+                if (approved != null && (_applied || current != approved)) return;
+                var owned = NetworkRecovery.MayRestore(current, _appliedPort, approved);
+                if (!owned && NetworkRecovery.MatchesPac(current, 0))
+                {
+                    _applied = false;
+                    _appliedPort = 0;
+                    return;
+                }
+                if (owned)
                 {
                     var restore = settings.LocalProxyAutoConfigBackupValid ? settings.LocalProxyAutoConfigBackup : "";
-                    WriteAutoConfig(restore ?? "");
+                    NetworkRecovery.WriteVerified(current, restore ?? "", ReadAutoConfig, WriteAutoConfig);
                 }
 
-                if (settings.LocalProxyAutoConfigBackupValid || settings.LocalProxyAutoConfigBackup.Length > 0)
+                if ((owned && startup) || settings.LocalProxyAutoConfigBackupValid || !string.IsNullOrEmpty(settings.LocalProxyAutoConfigBackup))
                 {
                     settings.LocalProxyAutoConfigBackupValid = false;
                     settings.LocalProxyAutoConfigBackup = "";
                     App.Settings.Save();
                 }
+                _applied = false;
+                _appliedPort = 0;
+                if (owned && startup) AppLog.Info("local-proxy", "已清理上次遗留的系统代理脚本");
             }
             catch (Exception ex)
             {
                 AppLog.Warn("local-proxy", "恢复系统代理设置失败：" + ex.Message);
             }
-
-            _applied = false;
-            _appliedPort = 0;
         }
     }
 
     /// <summary>
-    /// 启动时清理上次异常退出遗留的 PAC（注册表里仍是我们的地址时按备份还原），
-    /// 避免浏览器继续把 GitHub 请求发到已经不在的端口。
+    /// 仅自动清理能确定归属的 PAC。无端口记录时交给前台确认。
     /// </summary>
-    public static void CleanupStaleOnStartup()
-    {
-        try
-        {
-            var settings = App.Settings.Current;
-            var current = ReadAutoConfig();
-            if (!IsOurPac(current))
-            {
-                if (settings.LocalProxyAutoConfigBackupValid || settings.LocalProxyAutoConfigBackup.Length > 0)
-                {
-                    settings.LocalProxyAutoConfigBackupValid = false;
-                    settings.LocalProxyAutoConfigBackup = "";
-                    App.Settings.Save();
-                }
-                return;
-            }
-
-            var restore = settings.LocalProxyAutoConfigBackupValid ? settings.LocalProxyAutoConfigBackup : "";
-            WriteAutoConfig(restore ?? "");
-            settings.LocalProxyAutoConfigBackupValid = false;
-            settings.LocalProxyAutoConfigBackup = "";
-            App.Settings.Save();
-            AppLog.Info("local-proxy", "已清理上次遗留的系统代理脚本");
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn("local-proxy", "清理系统代理脚本失败：" + ex.Message);
-        }
-    }
+    public static void CleanupStaleOnStartup() => Restore(true);
 
     private static string ReadAutoConfig()
     {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(InetKey, false);
-            return key?.GetValue("AutoConfigURL") as string ?? "";
-        }
-        catch
-        {
-            return "";
-        }
+        // 读取异常交给调用方，不能把失败误判成空配置并丢弃备份。
+        using var key = Registry.CurrentUser.OpenSubKey(InetKey, false);
+        return key?.GetValue("AutoConfigURL") as string ?? "";
     }
 
     private static void WriteAutoConfig(string value)
     {
         using var key = Registry.CurrentUser.OpenSubKey(InetKey, true) ?? Registry.CurrentUser.CreateSubKey(InetKey);
-        if (key is null) return;
+        if (key is null) throw new InvalidOperationException("系统代理设置不可写。");
 
         if (string.IsNullOrWhiteSpace(value)) key.DeleteValue("AutoConfigURL", throwOnMissingValue: false);
         else key.SetValue("AutoConfigURL", value, RegistryValueKind.String);

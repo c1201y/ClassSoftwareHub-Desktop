@@ -6,7 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using static ClassSoftwareHub.Desktop.Core.SubmissionRules;
 using System.Threading;
 using ClassSoftwareHub.Desktop.Core;
 using ClassSoftwareHub.Desktop.Services;
@@ -288,21 +288,8 @@ public sealed class SubmitDraft : INotifyPropertyChanged
     {
         var downloads = Downloads
             .Where(item => item.Url.Trim().Length > 0)
-            .Select(item =>
-            {
-                var entry = new Dictionary<string, object?>
-                {
-                    ["platform"] = item.Platform.Trim(),
-                    ["note"] = item.Note.Trim(),
-                    ["size"] = item.Size.Trim(),
-                    ["url"] = item.Url.Trim(),
-                };
-
-                var hash = NormalizeHash(item.Hash);
-                if (hash.Length > 0) entry["hash"] = hash;
-                if (item.Kind.Length > 0) entry["kind"] = item.Kind;
-                return entry;
-            })
+            .Select(item => SubmissionRules.Download(item.Platform, item.Note, item.Size,
+                item.Url, item.Hash, item.Kind))
             .ToList();
 
         var payload = new Dictionary<string, object?>
@@ -345,20 +332,7 @@ public sealed class SubmitDraft : INotifyPropertyChanged
         catch { return ""; }
     }
 
-    /// <summary>校验值里可能带着「SHA-256:」前缀或空格，统一成纯十六进制。</summary>
-    public static string NormalizeHash(string raw)
-    {
-        var text = (raw ?? "").Trim();
-        text = Regex.Replace(text, @"^(md5|sha-?1|sha-?224|sha-?256|sha-?384|sha-?512)\s*[:=]?\s*", "",
-            RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, "^0x", "", RegexOptions.IgnoreCase);
-        return Regex.Replace(text, @"[\s:]", "");
-    }
-
-    private static readonly int[] HashLengths = { 32, 40, 56, 64, 96, 128 };
-
-    private static bool IsHashLike(string value)
-        => Regex.IsMatch(value, "^[0-9a-fA-F]+$") && HashLengths.Contains(value.Length);
+    public static string NormalizeHash(string raw) => SubmissionRules.NormalizeHash(raw);
 
     // ── 草稿：本机留存，关窗不丢 ─────────────────────────────────────────
     //

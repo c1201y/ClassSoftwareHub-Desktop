@@ -1,3 +1,4 @@
+using ClassSoftwareHub.Desktop.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -5,7 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using static ClassSoftwareHub.Desktop.Core.SubmissionRules;
 using System.Threading;
 using System.Threading.Tasks;
 using ClassSoftwareHub.Desktop.Services.License;
@@ -32,7 +33,6 @@ public sealed partial class SubmitPage : Page
     /// <summary>站点仓库的 submissions 目录（兜底走 GitHub 新建文件页）。</summary>
     private const string RepoNewFileUrl = "https://github.com/c1201y/ClassSoftwareHub/new/main/submissions";
     /// <summary>合法校验值位数：32=MD5 / 40=SHA-1 / 56=SHA-224 / 64=SHA-256 / 96=SHA-384 / 128=SHA-512</summary>
-    private static readonly int[] HashLengths = { 32, 40, 56, 64, 96, 128 };
 
     // 投稿是受保护路由，必须带身份头 → 走认证处理器（见 Services/License/AuthHandler.cs）
     private static readonly HttpClient Http = new(new AuthHandler(new HttpClientHandler()));
@@ -747,38 +747,12 @@ public sealed partial class SubmitPage : Page
     }
 
     // ══════════ 组装 payload ══════════
-    private static string NormalizeHash(string raw)
-    {
-        var text = (raw ?? "").Trim();
-        text = Regex.Replace(text, @"^(md5|sha-?1|sha-?224|sha-?256|sha-?384|sha-?512)\s*[:=]?\s*", "",
-            RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, "^0x", "", RegexOptions.IgnoreCase);
-        return Regex.Replace(text, @"[\s:]", "");
-    }
-
-    private static bool IsHashLike(string value)
-        => Regex.IsMatch(value, "^[0-9a-fA-F]+$") && HashLengths.Contains(value.Length);
-
     private Dictionary<string, object?> BuildPayload()
     {
         var downloads = _downloads
             .Where(item => item.Url.Trim().Length > 0)
-            .Select(item =>
-            {
-                var entry = new Dictionary<string, object?>
-                {
-                    ["platform"] = item.Platform.Trim(),
-                    ["note"] = item.Note.Trim(),
-                    ["size"] = item.Size.Trim(),
-                    ["url"] = item.Url.Trim(),
-                };
-                var hash = NormalizeHash(item.Hash);
-                if (hash.Length > 0) entry["hash"] = hash;
-                // 下载方式：用户显式选了才写 kind，选「自动识别」就交给详情页按链接推断
-                // —— 与网页端提交页同一口径（SubmitPage.vue：if (kind) entry.kind = kind）
-                if (item.Kind.Length > 0) entry["kind"] = item.Kind;
-                return entry;
-            })
+            .Select(item => SubmissionRules.Download(item.Platform, item.Note, item.Size,
+                item.Url, item.Hash, item.Kind))
             .ToList();
 
         var payload = new Dictionary<string, object?>
@@ -870,7 +844,7 @@ public sealed partial class SubmitPage : Page
 
         try
         {
-            var (reply, endpoint) = await PostAsync(payload);
+            var (reply, endpoint) = await Services.SubmissionTransport.PostAsync(Http, OrderedEndpoints(), SubmitTimeoutMs, payload);
             if (reply is null)
             {
                 // 所有入口都不通：存草稿 + 给兜底面板
@@ -928,37 +902,6 @@ public sealed partial class SubmitPage : Page
         ResultBar.Title = title;
         ResultBar.Message = message;
         ResultBar.IsOpen = true;
-    }
-
-    private readonly record struct Reply(bool Success, string? Message, string? Error);
-
-    /// <summary>按顺序试每个入口，返回第一个"确实是提交接口"的响应；全不通返回 (null, null)。</summary>
-    private async Task<(Reply? reply, string? endpoint)> PostAsync(Dictionary<string, object?> payload)
-    {
-        foreach (var baseUrl in OrderedEndpoints())
-        {
-            try
-            {
-                using var cts = new CancellationTokenSource(SubmitTimeoutMs);
-                using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                using var response = await Http.PostAsync(baseUrl + "/api/submit", content, cts.Token);
-                var text = await response.Content.ReadAsStringAsync(cts.Token);
-
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-                var hasSuccess = root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True;
-                var hasError = root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String;
-                if (!hasSuccess && !hasError) continue;   // 不是提交接口的响应（回源还没生效时会返回 nginx 错误页）
-
-                var message = root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String ? msg.GetString() : null;
-                return (new Reply(hasSuccess, message, hasError ? err.GetString() : null), baseUrl);
-            }
-            catch
-            {
-                // 连不上 / 超时 / 响应不是 JSON → 换下一个入口
-            }
-        }
-        return (null, null);
     }
 
     private static List<string> OrderedEndpoints() => Services.SubmitEndpoint.Ordered();
@@ -1090,22 +1033,8 @@ public sealed partial class SubmitPage : Page
 
     // ══════════ 兜底：下载 / 复制 / 去 GitHub ══════════
     private static (string Name, string Text)? BuildSubmissionFile(Dictionary<string, object?>? data)
-    {
-        if (data is null) return null;
-        var id = data.TryGetValue("id", out var value) ? value?.ToString() ?? "submission" : "submission";
-        if (id.Trim().Length == 0) id = "submission";
-        id = id.Trim();
-
-        var now = DateTime.Now;
-        var time = now.ToString("yyyy-MM-dd HH:mm:ss");
-        var body = new Dictionary<string, object?>(data)
-        {
-            ["_提交时间"] = time,
-            ["_原始ID冲突"] = App.Content.Apps.Any(app => app.Id == id) ? true : null,
-        };
-        var fileName = $"{id}-{now:yyyyMMdd-HHmmss}.json";
-        return (fileName, JsonSerializer.Serialize(body, new JsonSerializerOptions { WriteIndented = true }));
-    }
+        => SubmissionRules.BuildSubmissionFile(data, DateTime.Now,
+            id => App.Content.Apps.Any(app => app.Id == id));
 
     private async void DownloadSubmission_Click(object sender, RoutedEventArgs e)
     {

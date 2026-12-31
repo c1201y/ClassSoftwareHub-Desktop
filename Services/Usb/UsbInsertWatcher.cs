@@ -63,7 +63,7 @@ public static class UsbInsertWatcher
     private static async Task HandleArrivalAsync(string[] letters)
     {
         // 每台设备各自处理：同时插入两台 U 盘时不能互相取消（否则先到的那台浮窗不会出现）
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
         try
         {
             // 刚插入时盘符可能还没挂好，稍等再查
@@ -102,30 +102,7 @@ public static class UsbInsertWatcher
                 UsbPortReminder.Show();
             });
 
-            if (!recentEnabled) return;
-
-            var minModified = DateTime.Now - UsbRecentFiles.Window;
-            List<UsbRecentFile> files;
-            try
-            {
-                files = UsbRecentFiles.Scan(
-                    device.Volumes.Select(v => v.RootPath).ToList(),
-                    minModified,
-                    UsbRecentFiles.MaxItems,
-                    cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                AppLog.Exception("usb", ex, $"扫描「{device.Name}」最近文档");
-                files = new List<UsbRecentFile>();
-            }
-
-            AppLog.Info("usb", $"「{device.Name}」最近文档 {files.Count} 个");
-            RunOnUi(() => UsbArrivalFlyoutWindow.SetFiles(device, files));
+            // 首次扫描由浮窗统一管理，弹出与关闭都能取消。
         }
         catch (OperationCanceledException)
         {

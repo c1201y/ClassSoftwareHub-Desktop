@@ -96,7 +96,6 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
     private Task? _scanTask;
     private UsbRecentMonitor? _recentMonitor;
     private bool _recentEnabled;
-    private bool _recentDirty;
     private bool _loading;
     private bool _loaded;
     private bool _showAll;
@@ -234,7 +233,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         }
     }
 
-    /// <summary>插入 U 盘：展开显示这台设备；最近文档由 <see cref="UsbInsertWatcher"/> 扫描后回填。</summary>
+    /// <summary>插入 U 盘：展开显示这台设备；最近文档由浮窗按设备扫描。</summary>
     public static void Show(UsbDevice device, bool recentEnabled)
     {
         try
@@ -252,23 +251,6 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         catch (Exception ex)
         {
             AppLog.Exception("usb", ex, "显示 U 盘浮窗");
-        }
-    }
-
-    /// <summary>后台扫描完成，回填最近文档（只认对应设备的结果）。</summary>
-    public static void SetFiles(UsbDevice device, IReadOnlyList<UsbRecentFile> files)
-    {
-        try
-        {
-            var window = FindWindow(device);
-            if (window is null) return;
-            // 浮窗自己已经带着文件变动记录扫过一轮时，后台首次扫描的结果可能更旧，别覆盖回去
-            if (window._loaded && window._recentMonitor is not null) return;
-            window.ApplyFiles(device, files);
-        }
-        catch (Exception ex)
-        {
-            AppLog.Exception("usb", ex, "回填 U 盘最近文档");
         }
     }
 
@@ -446,6 +428,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
     private void ShowFromWatcher(UsbDevice device, bool recentEnabled)
     {
         BindDevice(device, recentEnabled, loading: true);
+        if (recentEnabled) StartOwnScan(device);
 
         if (!_visible) ShowBubbleInitial();
         if (_collapsed) ExpandFromTab(); else UpdateExpandedLayout();
@@ -470,7 +453,6 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         _device = device;
         _deviceKey = DeviceKeyOf(device);
         _recentEnabled = recentEnabled;
-        _recentDirty = false;
         if (recentEnabled) StartRecentMonitor(device);
         _files = new List<UsbRecentFile>();
         _rows = new List<UsbFlyoutFileRow>();
@@ -539,7 +521,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         try
         {
             var roots = device.Volumes.Select(v => v.RootPath).ToList();
-            var monitor = new UsbRecentMonitor(roots);
+            var monitor = new UsbRecentMonitor(_chrome.Hwnd, roots);
             monitor.Changed += OnRecentMonitorChanged;
             _recentMonitor = monitor;
         }
@@ -567,7 +549,6 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
                 if (!ReferenceEquals(_recentMonitor, monitor)) return;
                 if (_device is null || !_recentEnabled) return;
 
-                _recentDirty = true;
                 if (_visible && !_collapsed) StartLiveRescan();
             });
         }
@@ -580,7 +561,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
     /// <summary>已经展开 / 加载过时收到文件变动：静默重扫（不闪「正在整理」），保持列表位置。</summary>
     private void StartLiveRescan()
     {
-        if (_device is null || !_recentEnabled || _recentMonitor is null) return;
+        if (_device is null || !_recentEnabled || _recentMonitor is null || _ejectInProgress) return;
         StartScan(_device, silent: true);
     }
 
@@ -667,7 +648,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
 
     private void EnsureRecentLoaded()
     {
-        if (_device is null || _loaded || _loading || !_recentEnabled) return;
+        if (_device is null || _loaded || _loading || !_recentEnabled || _ejectInProgress) return;
 
         _loading = true;
         _showAll = false;
@@ -679,15 +660,18 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
 
     private void StartScan(UsbDevice device, bool silent)
     {
+        if (_ejectInProgress) return;
         CancelScan();
         var cts = new CancellationTokenSource();
         _scanCts = cts;
         var epoch = _deviceEpoch;
-        _recentDirty = false;
         var activity = _recentMonitor?.ActivitySnapshot();
 
-        _scanTask = Task.Run(() =>
+        var previous = _scanTask;
+        _scanTask = Task.Run(async () =>
         {
+            if (previous != null) { try { await previous.ConfigureAwait(false); } catch (Exception ex) { AppLog.Warn("usb", ex.Message); } }
+            if (cts.IsCancellationRequested) return;
             List<UsbRecentFile> files;
             try
             {
@@ -726,7 +710,6 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         _openEpoch++;
         _opening = false;
         _device = null;
-        _recentDirty = false;
         _files = new List<UsbRecentFile>();
         _rows = new List<UsbFlyoutFileRow>();
         _loading = false;
@@ -1827,19 +1810,18 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
     }
 
     /// <summary>
-    /// 弹出前让本进程先松手：停掉最近文档扫描，并暂时关闭目录监听句柄（FileSystemWatcher）。
-    /// 两者都会持有卷上的目录句柄，导致卷锁失败（FSCTL_LOCK_VOLUME 返回拒绝访问），
-    /// 表现为「系统拒绝弹出」且占用列表里查不到人——实际占用者就是本程序自己。
+    /// 先取消该窗口的扫描并等待其释放目录枚举句柄，未完成时不执行锁卷。
     /// </summary>
-    private async Task ReleaseVolumeHandlesAsync()
+    private async Task<bool> ReleaseVolumeHandlesAsync()
     {
         CancelScan();
         _recentMonitor?.Suspend();
         var scan = _scanTask;
         if (scan is { IsCompleted: false })
         {
-            try { await Task.WhenAny(scan, Task.Delay(600)); } catch { }
+            await Task.WhenAny(scan, Task.Delay(1500));
         }
+        return scan == null || scan.IsCompleted;
     }
 
     // ── 交互 ──────────────────────────────────────────────────────────────
@@ -1878,7 +1860,7 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         // 启动时只挂了气泡（没扫过最近文档）：先切到「正在整理」再展开，避免闪一下空列表；
         // 收起期间 U 盘里有重命名 / 新移入的文件时，展开前补一次静默重扫。
         if (!_loaded) EnsureRecentLoaded();
-        else if (_recentDirty) StartLiveRescan();
+        else if (_recentEnabled) StartLiveRescan();
         ExpandFromTab();
     }
 
@@ -2027,14 +2009,14 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
         RefreshListHeight();
         UpdateExpandedLayout();
 
-        // 先松开本进程自己持有的卷句柄：FileSystemWatcher 与进行中的扫描都会让锁卷失败
-        await ReleaseVolumeHandlesAsync();
+        var ready = await ReleaseVolumeHandlesAsync();
         if (!_visible || !ReferenceEquals(_device, device)) return;
 
         UsbEjectResult result;
         try
         {
-            result = await Task.Run(() => UsbDeviceService.Eject(device));
+            result = ready ? await Task.Run(() => UsbDeviceService.Eject(device))
+                : new UsbEjectResult { Status = UsbEjectStatus.Occupied, Message = "正在结束文档扫描，请稍后重试。" };
         }
         catch (Exception ex)
         {
@@ -2067,6 +2049,8 @@ public sealed partial class UsbArrivalFlyoutWindow : Window
 
         _ejectInProgress = false;
         _recentMonitor?.Resume();
+        _loading = false;
+        if (!_loaded && _recentEnabled) ApplyRecentState();
         EjectButton.IsEnabled = true;
         OpenDriveButton.IsEnabled = Directory.Exists(device.Volumes.Count > 0 ? device.Volumes[0].RootPath : "");
 

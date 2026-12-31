@@ -11,7 +11,7 @@ namespace ClassSoftwareHub.Bootstrapper;
 /// 启动壳：主程序之前的一道闸（表2-5，2026-12-13）。
 ///
 /// <para>
-/// 为什么需要它：现在发的「瘦包」不含运行时，靠机器上已装的 .NET 桌面运行时 / VC++ 运行库。
+/// 为什么需要它：现在发的「瘦包」不含运行时，靠机器上已装的 .NET 基础运行时 / VC++ 运行库。
 /// 缺任何一样，双击主程序得到的是 apphost 的英文报错（"You must install .NET Desktop Runtime"），
 /// 用户看不懂，只会认为「软件坏了」。壳跑在 .NET 之前，能用中文说清缺什么。
 /// </para>
@@ -62,7 +62,7 @@ internal static class Program
         RuntimeReport report;
         try
         {
-            // 启动壳查 .NET 桌面运行时、ASP.NET Core 运行时与 VC++ 三项（2026-12-24 定，12-27 补 ASP.NET Core）：
+            // 启动壳查 .NET 基础运行时、ASP.NET Core 运行时与 VC++ 三项（2026-12-24 定，12-27 补 ASP.NET Core）：
             // Windows App Runtime 不在这里拦 —— 按包仓库扫注册表在部分机器误报，
             // 会把本来能跑的自包含完整包也挡在门外。瘦包够不够 Windows App Runtime 改由
             // 更新器选包（SlimPackageGate）与安装器前置检查把关。

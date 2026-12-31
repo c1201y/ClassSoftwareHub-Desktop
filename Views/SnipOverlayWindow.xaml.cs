@@ -81,7 +81,8 @@ public sealed partial class SnipOverlayWindow : Window
     private static bool _starting;
 
     private ScreenFrame? _frame;
-    private double _scale = 1.0;                 // DIP → 物理像素
+    private double ScaleX => _frame != null && Root.ActualWidth > 0 ? _frame.Width / Root.ActualWidth : DpiScale();
+    private double ScaleY => _frame != null && Root.ActualHeight > 0 ? _frame.Height / Root.ActualHeight : DpiScale();
 
     private SnipMode _mode = SnipMode.Rect;
 
@@ -156,6 +157,8 @@ public sealed partial class SnipOverlayWindow : Window
         Closed += (_, _) =>
         {
             if (ReferenceEquals(_instance, this)) _instance = null;
+            _frame = null;
+            Frozen.Source = null;
         };
     }
 
@@ -167,14 +170,10 @@ public sealed partial class SnipOverlayWindow : Window
 
     private static async Task BeginAsync(int delayMs, bool scroll)
     {
+        if (_instance is not null || _starting) return;
+        SnipOverlayWindow? pending = null;
         try
         {
-            if (_instance is not null || _starting)
-            {
-                Log("已经开着（或在开）框选层了，忽略这次");
-                return;
-            }
-
             _starting = true;
 
             if (delayMs > 0) await Task.Delay(delayMs);      // 等边条收起来
@@ -187,30 +186,32 @@ public sealed partial class SnipOverlayWindow : Window
                 return;
             }
 
-            var w = new SnipOverlayWindow();
+            var w = pending = new SnipOverlayWindow();
             w._frame = frame;
-            w._scale = w.DpiScale();
             w._startScroll = scroll;
 
             w.AppWindow.MoveAndResize(new RectInt32(vx, vy, vw, vh));
             _instance = w;
 
             // 冻屏背景：整屏图铺满窗口（**await**，不能同步等）
-            var bmp = ScreenCapture.ToBmp(frame);
-            if (bmp is not null)
-            {
-                var img = await ScreenCapture.ToImageAsync(bmp);
-                if (img is not null) w.Frozen.Source = img;
-            }
+            var frozen = new WriteableBitmap(vw, vh);
+            using (var stream = frozen.PixelBuffer.AsStream()) stream.Write(frame.Bgra);
+            frozen.Invalidate();
+            w.Frozen.Source = frozen;
 
             w.Reset();
             w.Activate();                                  // WinUI 的窗口靠 Activate 显示（没有 Show()）
             try { w.KeyCatcher.Focus(FocusState.Programmatic); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SnipOverlayWindow", "Views/SnipOverlayWindow.xaml.cs:208", __ex); }
 
-            Log($"框选层已开: 虚拟屏={vx},{vy} {vw}x{vh} 缩放={w._scale:0.##}");
+            Log($"框选层已开: 虚拟屏={vx},{vy} {vw}x{vh} 缩放={w.ScaleX:0.##}");
         }
         catch (Exception ex)
         {
+            if (pending != null)
+            {
+                if (ReferenceEquals(_instance, pending)) _instance = null;
+                try { pending.Close(); } catch (Exception closeError) { Log(closeError.Message); }
+            }
             Log("框选层打开失败: " + ex);
         }
         finally
@@ -571,8 +572,8 @@ public sealed partial class SnipOverlayWindow : Window
         var frame = _frame;
         if (frame is null) return;
 
-        var px = frame.X + (int)Math.Round(ptDip.X * _scale);
-        var py = frame.Y + (int)Math.Round(ptDip.Y * _scale);
+        var px = frame.X + (int)Math.Round(ptDip.X * ScaleX);
+        var py = frame.Y + (int)Math.Round(ptDip.Y * ScaleY);
 
         var hit = ScreenCapture.WindowRectUnderPoint(px, py);
         if (hit is null)
@@ -587,10 +588,10 @@ public sealed partial class SnipOverlayWindow : Window
 
         var r = hit.Value;
         _hoverDip = new Rect(
-            (r.X - frame.X) / _scale,
-            (r.Y - frame.Y) / _scale,
-            r.W / _scale,
-            r.H / _scale);
+            (r.X - frame.X) / ScaleX,
+            (r.Y - frame.Y) / ScaleY,
+            r.W / ScaleX,
+            r.H / ScaleY);
 
         Redraw();
     }
@@ -658,8 +659,8 @@ public sealed partial class SnipOverlayWindow : Window
         SelBorder.Visibility = Visibility.Visible;
 
         // 物理像素尺寸（老师关心的是"我截了多大一块"）
-        var pxW = (int)Math.Round(r.Width * _scale);
-        var pxH = (int)Math.Round(r.Height * _scale);
+        var pxW = (int)Math.Round(r.Width * ScaleX);
+        var pxH = (int)Math.Round(r.Height * ScaleY);
         SizeText.Text = $"{pxW} × {pxH}";
 
         SizeBadge.Visibility = Visibility.Visible;
@@ -780,8 +781,8 @@ public sealed partial class SnipOverlayWindow : Window
             return;
         }
 
-        var fx = Math.Clamp((int)Math.Round(dip.X * _scale), 0, frame.Width - 1);
-        var fy = Math.Clamp((int)Math.Round(dip.Y * _scale), 0, frame.Height - 1);
+        var fx = Math.Clamp((int)Math.Round(dip.X * ScaleX), 0, frame.Width - 1);
+        var fy = Math.Clamp((int)Math.Round(dip.Y * ScaleY), 0, frame.Height - 1);
 
         if (fx != _lensFx || fy != _lensFy)
         {
@@ -920,10 +921,9 @@ public sealed partial class SnipOverlayWindow : Window
 
     private void CommitRect(Rect selDip)
     {
-        var px = (int)Math.Round(selDip.X * _scale);
-        var py = (int)Math.Round(selDip.Y * _scale);
-        var pw = Math.Max(1, (int)Math.Round(selDip.Width * _scale));
-        var ph = Math.Max(1, (int)Math.Round(selDip.Height * _scale));
+        if (_frame is not { } frame) return;
+        var (px, pw) = InteractionRules.Crop(selDip.X, selDip.Width, ScaleX, frame.Width);
+        var (py, ph) = InteractionRules.Crop(selDip.Y, selDip.Height, ScaleY, frame.Height);
 
         if (_mode == SnipMode.Scroll)
         {
@@ -944,10 +944,8 @@ public sealed partial class SnipOverlayWindow : Window
             return;
         }
 
-        var px = (int)Math.Round(dip.Value.X * _scale);
-        var py = (int)Math.Round(dip.Value.Y * _scale);
-        var pw = Math.Max(1, (int)Math.Round(dip.Value.Width * _scale));
-        var ph = Math.Max(1, (int)Math.Round(dip.Value.Height * _scale));
+        var (px, pw) = InteractionRules.Crop(dip.Value.X, dip.Value.Width, ScaleX, frame.Width);
+        var (py, ph) = InteractionRules.Crop(dip.Value.Y, dip.Value.Height, ScaleY, frame.Height);
         CommitRegion(px, py, pw, ph, "窗口");
     }
 
@@ -1003,17 +1001,11 @@ public sealed partial class SnipOverlayWindow : Window
         var frame = _frame;
         if (frame is null) { Cancel(); return; }
 
-        var bmp = ScreenCapture.ToBmp(frame, px, py, pw, ph);
         var screenX = frame.X + px;
         var screenY = frame.Y + py;
 
         Close();
 
-        if (bmp is null)
-        {
-            Log("裁剪失败");
-            return;
-        }
 
         Log($"截屏({how})：{pw}x{ph} @{screenX},{screenY}");
         _ = FinishAsync(frame, px, py, pw, ph);

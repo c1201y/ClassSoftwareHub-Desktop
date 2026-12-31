@@ -72,7 +72,7 @@ public sealed partial class ShellPage : UserControl
             PerfLog.NavEnd(ContentFrame.Content);
             UpdateBackButton();
             SyncSelectionFromFrame(e);
-            Services.MemoryTrimmer.ScheduleAfterNavigate();
+            // 切页保留热数据，隐藏窗口时再回收。
         };
 
         // 原生 TitleBar 的标题走的是 Caption 字重；应用名一直是加粗的（2026-11-28 补回）。
