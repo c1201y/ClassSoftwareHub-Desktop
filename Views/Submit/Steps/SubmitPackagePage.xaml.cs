@@ -188,7 +188,7 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
             item.Url = result.Url;
             // ⛔ 必须显式标「文件直链」：oss:// 键推断不出类型，停在自动识别会被当成网页跳转
             item.Kind = "file";
-            if (string.IsNullOrWhiteSpace(item.Size) && totalBytes > 0) item.Size = HumanSize(totalBytes);
+            if (string.IsNullOrWhiteSpace(item.Size) && totalBytes > 0) item.Size = Core.ByteDisplay.HumanSize(totalBytes);
             item.UploadHint = result.OrphanMinutes > 0
                 ? $"已上传，请在 {result.OrphanMinutes} 分钟内完成提交，否则会被自动清理。"
                 : "已上传。";
@@ -198,7 +198,7 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
             item.UploadHint = ex.Code switch
             {
                 OssUploadErrorCode.TooLarge =>
-                    $"文件超过上限（{HumanSize(OssUpload.MaxBytes)}），请改填官网或 GitHub Releases 直链。",
+                    $"文件超过上限（{Core.ByteDisplay.HumanSize(OssUpload.MaxBytes)}），请改填官网或 GitHub Releases 直链。",
                 OssUploadErrorCode.SignFailed => "站点没有接受这次上传：" + ex.Message,
                 OssUploadErrorCode.Unreachable => "连不上提交服务，请检查网络后重试。",
                 OssUploadErrorCode.Network => "传输中断，请检查网络后重试。",
@@ -235,13 +235,6 @@ public sealed partial class SubmitPackagePage : Page, ISubmitStep
         return await picker.PickSingleFileAsync();
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / 1073741824.0:0.##} GB",
-        >= 1L << 20 => $"{bytes / 1048576.0:0.#} MB",
-        >= 1L << 10 => $"{bytes / 1024.0:0.#} KB",
-        _ => bytes + " B",
-    };
 
     // ── 导航壳接口 ───────────────────────────────────────────────────────
 

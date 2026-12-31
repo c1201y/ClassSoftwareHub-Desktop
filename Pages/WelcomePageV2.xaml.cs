@@ -1398,8 +1398,6 @@ public sealed partial class WelcomePageV2 : Page
 
     // ── 更新状态项（Win11 设置 / PowerToys 同款状态块，整项可点；只有点它才联网） ──
 
-    private static string ChannelText()
-        => UpdateChannels.ToDisplay(UpdateChannels.Parse(App.Settings.Current.UpdateChannel));
 
     private bool TryGetPendingInstall(out string tag)
     {

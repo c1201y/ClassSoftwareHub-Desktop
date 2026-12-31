@@ -120,15 +120,8 @@ public sealed class LeftoverItem
         ? ""
         : SizeBytes == 0
             ? "空"
-            : HumanSize(SizeBytes);
+            : Core.ByteDisplay.HumanSize(SizeBytes);
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        < 1024L * 1024 * 1024 => $"{bytes / 1048576.0:0.#} MB",
-        _ => $"{bytes / 1073741824.0:0.##} GB",
-    };
 
     /// <summary>种类 + 位置，摆成一行副标题（如「注册表项 · 开机自启(当前用户)」）。</summary>
     public string KindText => Kind switch

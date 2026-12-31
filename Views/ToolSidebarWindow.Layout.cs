@@ -118,10 +118,6 @@ public sealed partial class ToolSidebarWindow
         }
     }
 
-    private const int FooterBaseDip = 94;
-
-    private static int FooterDipFor(int visible) =>
-        visible <= 0 ? 0 : (int)Math.Round(FooterBaseDip * visible / 5.0);
 
     private const int PanelThicknessFlatBareDip = 72;
 

@@ -374,29 +374,7 @@ public sealed partial class PickNumberToolPage : Page
     private static int RandInt(int n) => n <= 1 ? 0 : RandomNumberGenerator.GetInt32(n);
 
     private List<int>? PickOnce(int k)
-    {
-        var size = PoolSize;
-        if (size <= 0 || k > size) return null;
-
-        List<int> available;
-        if (NoRepeat)
-        {
-            var usedSet = new HashSet<int>(_used);
-            available = Enumerable.Range(Lo, size).Where(n => !usedSet.Contains(n)).ToList();
-            if (available.Count < k) return null;
-        }
-        else
-        {
-            available = Enumerable.Range(Lo, size).ToList();
-        }
-
-        for (var i = available.Count - 1; i > 0; i--)
-        {
-            var j = RandInt(i + 1);
-            (available[i], available[j]) = (available[j], available[i]);
-        }
-        return available.Take(k).ToList();
-    }
+        => Core.NumberDraw.Draw(Lo, PoolSize, k, NoRepeat ? _used : null, RandInt);
 
     private void Draw_Click(object sender, RoutedEventArgs e)
     {

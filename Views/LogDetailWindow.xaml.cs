@@ -51,7 +51,7 @@ public sealed partial class LogDetailWindow : Window
     private readonly LevelChipBar _chips;
 
     private AppWindow? _appWindow;
-    private DispatcherQueueTimer? _followTimer;
+    private readonly LogListBehavior _follow = new();
     private ScrollViewer? _listScroll;
 
     private bool _suppress;
@@ -446,7 +446,7 @@ public sealed partial class LogDetailWindow : Window
         get
         {
             if (_listScroll is not null) return _listScroll;
-            _listScroll = FindDescendantScrollViewer(LogList);
+            _listScroll = LogListBehavior.FindDescendantScrollViewer(LogList);
             if (_listScroll is not null)
             {
                 _listScroll.ViewChanged += (_, e) =>
@@ -459,34 +459,10 @@ public sealed partial class LogDetailWindow : Window
         }
     }
 
-    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject? node)
-    {
-        while (node is not null)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is ScrollViewer sv) return sv;
-                var deep = FindDescendantScrollViewer(child);
-                if (deep is not null) return deep;
-            }
-            return null;
-        }
-        return null;
-    }
+
 
     private void LogList_ContainerContentChanging(object sender, ContainerContentChangingEventArgs args)
-    {
-        if (args.Phase != 0 || args.Item is not LogEntry entry) return;
-
-        if (args.ItemContainer.ContentTemplateRoot is Grid root)
-        {
-            var brush = LogBrushes.BrushOf(entry.Level);
-            if (root.FindName("LevelIcon") is FontIcon icon) icon.Foreground = brush;
-            if (root.FindName("LevelLabel") is TextBlock text) text.Foreground = brush;
-        }
-    }
+        => LogListBehavior.Paint(args);
 
     // ── 原文面板 ─────────────────────────────────────────────────────────
 
@@ -613,24 +589,9 @@ public sealed partial class LogDetailWindow : Window
 
     // ── 静默跟随 ─────────────────────────────────────────────────────────
 
-    private void StartFollow()
-    {
-        StopFollow();
+    private void StartFollow() => _follow.Start(DispatcherQueue, FollowMs, FollowTick);
 
-        var queue = DispatcherQueue;
-        if (queue is null) return;
-
-        _followTimer = queue.CreateTimer();
-        _followTimer.Interval = TimeSpan.FromMilliseconds(FollowMs);
-        _followTimer.Tick += (_, _) => FollowTick();
-        _followTimer.Start();
-    }
-
-    private void StopFollow()
-    {
-        try { _followTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:741", __ex); }
-        _followTimer = null;
-    }
+    private void StopFollow() => _follow.Stop();
 
     /// <summary>
     /// 只在「本次运行」且「停在末尾」时静默跟随（跟主页面同一套规矩）。
@@ -672,24 +633,8 @@ public sealed partial class LogDetailWindow : Window
     /// 返回 false = 新内容和旧的对不上，调用方要整套重读。</summary>
     private bool AppendNew(LogFile f, long size)
     {
-        var (text, truncated) = LogReader.ReadTail(f.Path, LogReader.DetailMaxBytes, LogReader.DetailMaxLines);
-        if (truncated) return false;
-
-        // 序号接着老条目往下编（前缀那段的序号是重编的，比对只看 Raw）
-        var fresh = LogReader.Parse(text, Path.GetFileNameWithoutExtension(f.Name), _all.Count + 1);
-        if (!LogReader.IsExtensionOf(_all, fresh)) return false;
-
-        var levels = _chips.FilterLevels;
-        var kw = FilterBox.Text ?? "";
-
-        for (var i = _all.Count; i < fresh.Count; i++)
-        {
-            var e = fresh[i];
-            _all.Add(e);
-            // 新增行单独过一遍筛选 —— 与整表用的是同一个 Filter，口径不会漂
-            if (LogReader.Filter(new[] { e }, levels, kw).Count > 0) _view.Add(e);
-        }
-
+        if (!LogReader.TryAppend(f.Path, LogReader.DetailMaxBytes, LogReader.DetailMaxLines,
+            _all, _view, _chips.FilterLevels, FilterBox.Text ?? "")) return false;
         _loadedSize = size;
         RefreshStats();
         return true;

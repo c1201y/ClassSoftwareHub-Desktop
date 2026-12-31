@@ -21,6 +21,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+
+    <Compile Include="../../Core/NumberDraw.cs" />
+    <Compile Include="../../Core/ByteDisplay.cs" />
+    <Compile Include="../../Core/MarkdownSyntax.cs" />
     <Compile Include="../../Services/LocalProxy/NetworkRecovery.cs" />
     <Compile Include="../../Core/StartupRules.cs" />
     <Compile Include="../../Services/Updating/UpdateResume.cs" />

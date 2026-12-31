@@ -40,8 +40,8 @@ internal static class UploadFeedback
                 _hasLast = true;
             }
 
-            var text = $"正在上传 {HumanSize(p.Sent)} / {HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
-            if (_speed > 1) text += $" · {HumanSize((long)_speed)}/s";
+            var text = $"正在上传 {Core.ByteDisplay.HumanSize(p.Sent)} / {Core.ByteDisplay.HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
+            if (_speed > 1) text += $" · {Core.ByteDisplay.HumanSize((long)_speed)}/s";
             if (_speed > 1 && p.Total > p.Sent)
             {
                 var remain = TimeSpan.FromSeconds((p.Total - p.Sent) / _speed);
@@ -53,11 +53,4 @@ internal static class UploadFeedback
         }
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / 1073741824.0:0.##} GB",
-        >= 1L << 20 => $"{bytes / 1048576.0:0.#} MB",
-        >= 1L << 10 => $"{bytes / 1024.0:0.#} KB",
-        _ => bytes + " B",
-    };
 }

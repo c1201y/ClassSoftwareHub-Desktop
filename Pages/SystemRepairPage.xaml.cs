@@ -454,19 +454,5 @@ public sealed partial class SystemRepairPage : Page
     }
 
     private Task ShowMessageAsync(string title, string message)
-    {
-        var dialog = new ContentDialog
-        {
-                RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock
-            {
-                Text = message, FontSize = 13, TextWrapping = TextWrapping.Wrap,
-            },
-            CloseButtonText = "关闭",
-        };
-
-        return ShowDialogAsync(dialog);
-    }
+        => ShowDialogAsync(Controls.MessageDialogs.Create(XamlRoot, title, message));
 }

@@ -38,7 +38,7 @@ public sealed partial class LocalLogsDialog : ContentDialog
         DirText.Text = "存放位置：" + LogHome.Root;
         SummaryText.Text = items.Count == 0
             ? "还没有日志目录（应用启动时会自动建立）。"
-            : $"共 {items.Count} 次运行 · {FormatSize(bytes)} · {files} 个文件";
+            : $"共 {items.Count} 次运行 · {Core.ByteDisplay.FormatSize(bytes)} · {files} 个文件";
 
         var pageCount = Math.Max(1, (items.Count + PageSize - 1) / PageSize);
         _page = Math.Clamp(_page, 1, pageCount);
@@ -60,7 +60,7 @@ public sealed partial class LocalLogsDialog : ContentDialog
             ? "升级前的历史日志"
             : $"{s.StartedLocal:yyyy-MM-dd HH:mm:ss} 那次运行";
 
-        var meta = $"{FormatSize(s.Bytes)}　·　{s.FileCount} 个文件"
+        var meta = $"{Core.ByteDisplay.FormatSize(s.Bytes)}　·　{s.FileCount} 个文件"
                    + (s.IsLegacy ? "　·　旧版按模块分的日志，已归档" : "")
                    + (s.IsCurrent ? "　·　当前正在运行" : "");
 
@@ -117,7 +117,7 @@ public sealed partial class LocalLogsDialog : ContentDialog
     {
         _pending = s;
         var title = s.IsLegacy ? "升级前的历史日志" : $"{s.StartedLocal:yyyy-MM-dd HH:mm:ss} 那次运行";
-        ConfirmText.Text = $"删除「{title}」？\n\n{FormatSize(s.Bytes)}、{s.FileCount} 个文件，删除后无法恢复。";
+        ConfirmText.Text = $"删除「{title}」？\n\n{Core.ByteDisplay.FormatSize(s.Bytes)}、{s.FileCount} 个文件，删除后无法恢复。";
         ListLayer.Visibility = Visibility.Collapsed;
         ConfirmLayer.Visibility = Visibility.Visible;
     }
@@ -167,11 +167,4 @@ public sealed partial class LocalLogsDialog : ContentDialog
         Refresh();
     }
 
-    private static string FormatSize(long bytes)
-    {
-        if (bytes >= 1024 * 1024 * 1024) return $"{bytes / 1024.0 / 1024 / 1024:0.0#} GB";
-        if (bytes >= 1024 * 1024) return $"{bytes / 1024.0 / 1024:0.0#} MB";
-        if (bytes >= 1024) return $"{bytes / 1024.0:0} KB";
-        return $"{bytes} B";
-    }
 }

@@ -389,6 +389,21 @@ public static class LogReader
             .ToList();
     }
 
+    // 重新读取的文本包含旧前缀，序号必须从 1 起算。逐批筛选，避免每行构建一个临时集合。
+    internal static bool TryAppend(string path, int maxBytes, int maxLines, List<LogEntry> all,
+        ICollection<LogEntry> view, IReadOnlyCollection<LogLevel>? levels, string keyword)
+    {
+        var (text, truncated) = ReadTail(path, maxBytes, maxLines);
+        if (truncated) return false;
+        var fresh = Parse(text, Path.GetFileNameWithoutExtension(path));
+        if (!IsExtensionOf(all, fresh)) return false;
+        var first = all.Count;
+        var visible = Filter(fresh.Skip(first), levels, keyword);
+        for (int i = first; i < fresh.Count; i++) all.Add(fresh[i]);
+        foreach (var entry in visible) view.Add(entry);
+        return true;
+    }
+
     /// <summary>
     /// <paramref name="fresh"/> 是不是只是 <paramref name="old"/> 的**续接**（旧的是新的前缀）。
     ///

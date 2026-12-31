@@ -167,6 +167,45 @@ void Check(bool ok, string what)
     finally { dir.Delete(true); }
 }
 
+{
+    Check(MarkdownSyntax.IndentOf(" \t x") == 6, "Markdown 制表符缩进");
+    Check(MarkdownSyntax.SplitRow("｜ a | | b ｜").SequenceEqual(["a", "", "b"]), "表格保留空单元格");
+    Check(MarkdownSyntax.TryOrderedItem("12) item", out var marker, out var body)
+        && marker == "12)" && body == "item" && !MarkdownSyntax.TryOrderedItem("1.2", out _, out _), "有序列表与小数区分");
+    Check(ByteDisplay.HumanSize(1023) == "1023 B" && ByteDisplay.SizeText(1024) == "1 KB"
+        && ByteDisplay.FormatSize(1048576) == $"{1:0.0#} MB", "文件大小分界及显示精度");
+    var outcomes = new HashSet<string>();
+    for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 2; b++)
+            outcomes.Add(string.Join(",", NumberDraw.Draw(5, 3, 2, null, n => n == 3 ? a : b)!));
+    Check(outcomes.Count == 6 && !outcomes.Any(x => x[0] == x[2]), "三抽二的六种有序结果等概率且不重复");
+    int calls = 0;
+    var drawSample = NumberDraw.Draw(-5, 1000000, 3, null, n => { calls++; return n - 1; })!;
+    Check(calls == 3 && drawSample.Distinct().Count() == 3 && drawSample.All(x => x >= -5 && x < 999995), "百万号码抽三次只取三次随机数");
+    Check(NumberDraw.Draw(1, 4, 2, [1, 1, 4, 9], _ => 0)!.SequenceEqual([2, 3]), "已抽号码去重且忽略范围外记录");
+    Check(NumberDraw.Draw(1, 4, 3, [1, 4], _ => 0) == null && NumberDraw.Draw(1, 0, 1, null, _ => 0) == null, "余量不足不返回半组结果");
+}
+
+{
+    var path = Path.GetTempFileName();
+    try
+    {
+        const string first = "[10:01:00] [警告] [A] one";
+        var all = LogReader.Parse(first, "app");
+        var view = new List<LogEntry>();
+        File.WriteAllText(path, first + "\n[10:01:01] [警告] [A] two\n[10:01:02] [警告] [A] three");
+        Check(LogReader.TryAppend(path, 4096, 20, all, view, null, "two")
+            && all.Select(e => e.Index).SequenceEqual([1, 2, 3]) && view.Single().Index == 2,
+            "日志续读编号连续且新增行批量筛选");
+        Check(!LogReader.TryAppend(path, 4096, 20, all, view, null, "") && all.Count == 3, "相同尾部不重复追加");
+        File.AppendAllText(path, "\n[10:01:03] [警告] [A] four");
+        Check(!LogReader.TryAppend(path, 4096, 2, all, view, null, "") && all.Count == 3, "截断后交给完整重读");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("one", "zero"));
+        Check(!LogReader.TryAppend(path, 4096, 20, all, view, null, "") && view.Count == 1, "日志改写后不混入新旧记录");
+    }
+    finally { File.Delete(path); }
+}
+
 Dictionary<string, string> Map(params (string Key, string Value)[] items)
 {
     var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

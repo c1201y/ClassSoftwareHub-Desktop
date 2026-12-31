@@ -341,8 +341,8 @@ public sealed partial class SubmitPage : Page
         try { size = (long)(await picked.GetBasicPropertiesAsync()).Size; } catch { /* 拿不到大小就照常往下走 */ }
         if (size > Services.OssUpload.IconInputMaxBytes)
         {
-            IconUploadHint.Text = $"这张图有 {HumanSize(size)}，请换一张小一些的"
-                                  + $"（上限 {HumanSize(Services.OssUpload.IconInputMaxBytes)}）。";
+            IconUploadHint.Text = $"这张图有 {Core.ByteDisplay.HumanSize(size)}，请换一张小一些的"
+                                  + $"（上限 {Core.ByteDisplay.HumanSize(Services.OssUpload.IconInputMaxBytes)}）。";
             IconUploadHint.Visibility = Visibility.Visible;
             return;
         }
@@ -431,7 +431,7 @@ public sealed partial class SubmitPage : Page
     private static string DescribeUploadError(Services.OssUploadException ex) => ex.Code switch
     {
         Services.OssUploadErrorCode.TooLarge =>
-            $"文件超过上限（{HumanSize(Services.OssUpload.MaxBytes)}），请改填官网或 GitHub Releases 直链。",
+            $"文件超过上限（{Core.ByteDisplay.HumanSize(Services.OssUpload.MaxBytes)}），请改填官网或 GitHub Releases 直链。",
         Services.OssUploadErrorCode.SignFailed => "站点没有接受这次上传：" + ex.Message,
         Services.OssUploadErrorCode.Unreachable => "连不上提交服务，请检查网络后重试。",
         Services.OssUploadErrorCode.Network => "传输中断，请检查网络后重试。",
@@ -457,13 +457,6 @@ public sealed partial class SubmitPage : Page
         return await picker.PickSingleFileAsync();
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / 1073741824.0:0.##} GB",
-        >= 1L << 20 => $"{bytes / 1048576.0:0.#} MB",
-        >= 1L << 10 => $"{bytes / 1024.0:0.#} KB",
-        _ => bytes + " B",
-    };
 
     // ══════════ 从 GitHub 一键读取 ══════════
     private readonly Dictionary<string, string> _lastFilled = new();
