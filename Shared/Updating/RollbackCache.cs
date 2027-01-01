@@ -141,11 +141,34 @@ public static class RollbackCache
     /// 下次启动的 <c>UpdateService.ConsumeInstallOutcome</c> 读它来判断：
     /// 瘦包失败 = 该版本改用完整包（不阻止版本）；完整包失败 = 阻止该版本（2026-12-15，2027-01-01 加包类型）。
     /// </summary>
+    internal static bool ShouldExpire(DateTime now, DateTime created) =>
+        now - created > TimeSpan.FromHours(24);
+
+    internal static string? ActiveAttemptId { get; private set; }
+
+    internal static bool MatchesOutcome(string text, string? id, out int code)
+    {
+        code = 0;
+        if (string.IsNullOrEmpty(id)) return int.TryParse(text, out code);
+        return text.StartsWith(id + " ", StringComparison.Ordinal) &&
+            int.TryParse(text.Substring(id!.Length + 1), out code);
+    }
+
+    internal static string? ReadAttemptId()
+    {
+        var path = AttemptPath;
+        if (!File.Exists(path)) return null;
+        foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
+            if (line.StartsWith("id=", StringComparison.Ordinal)) return line.Substring(3);
+        return null;
+    }
+
     public static void WriteAttempt(string? version) => WriteAttempt(version, slim: false);
 
     /// <summary>同上，带包类型：<paramref name="slim"/> = true 表示这次拉的是瘦包。</summary>
     public static void WriteAttempt(string? version, bool slim)
     {
+        ActiveAttemptId = Guid.NewGuid().ToString("N");
         try
         {
             var path = AttemptPath;
@@ -155,6 +178,7 @@ public static class RollbackCache
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
             File.WriteAllText(path,
+                "id=" + ActiveAttemptId + Environment.NewLine +
                 "version=" + (version ?? "") + Environment.NewLine +
                 "kind=" + (slim ? "slim" : "full") + Environment.NewLine +
                 "at=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + Environment.NewLine,
@@ -471,7 +495,11 @@ public static class RollbackCache
         }
     }
 
-    /// <summary>清掉「改用完整包」标记（完整包安装成功后调用）。</summary>
+    // 兼容旧版回滚时同时留下的两个标记。完整包失败时先清除同版本重试标记。
+    public static bool ShouldBlock(string? blocked, string target, string? preferFull) =>
+        !string.IsNullOrEmpty(blocked) && CompareVersions(blocked, target) == 0 &&
+        (string.IsNullOrEmpty(preferFull) || CompareVersions(preferFull, target) != 0);
+
     public static void ClearPreferFull()
     {
         try
@@ -495,6 +523,8 @@ public static class RollbackCache
         if (idx < 0) return null;
 
         var version = fileName.Substring(idx + 3, fileName.Length - idx - 3 - 4);
+        if (version.EndsWith("-slim", StringComparison.OrdinalIgnoreCase))
+            version = version.Substring(0, version.Length - 5);
         return version.Length == 0 ? null : version;
     }
 

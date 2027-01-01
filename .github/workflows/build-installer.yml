@@ -136,6 +136,13 @@ jobs:
             --ignore-failed-sources -o dist/app-slim `
             -p:CshBuildStampB64='${{ steps.stamp.outputs.stamp }}'
 
+      - name: 核对两种负载并生成迁移清单
+        shell: pwsh
+        run: |
+          node tools/gen-slim-manifest.mjs dist/app dist/app-slim dist/runtime-leftovers.txt
+          if ($LASTEXITCODE) { throw '运行库差异清单生成失败' }
+          & ./tools/test-slim-migration.ps1 -Compiler $env:iscc -Published
+
       - name: 打包（两份）
         shell: pwsh
         run: |

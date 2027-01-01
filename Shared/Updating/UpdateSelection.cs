@@ -40,7 +40,11 @@ public static class UpdateSelection
     public static UpdateSelectionContext Capture(string? currentVersion)
     {
         var decision = SlimPackageGate.Explain();
-        var self = InstallLayout.Detect(AppContext.BaseDirectory) == InstallForm.Full;
+        var dir = AppContext.BaseDirectory;
+        var form = InstallLayout.Detect(dir);
+        if (form == InstallForm.Unknown || System.IO.Directory.Exists(System.IO.Path.Combine(dir, ".runtime-backup")))
+            decision = new SlimDecision(false, "安装形态不明或上次迁移备份尚未处理");
+        var self = form == InstallForm.Full;
         var prefer = RollbackCache.ReadPreferFullVersion() ?? "";
         return new UpdateSelectionContext(decision.Ready, decision.Reason, self, prefer, currentVersion ?? "");
     }
@@ -79,15 +83,12 @@ public static class UpdateSelection
     /// </summary>
     public static bool ShouldUsePackage(string? releaseVersion, string? packageFileName, string? currentVersion)
     {
+        if (string.IsNullOrEmpty(packageFileName) || !UpdateCandidatePicker.Compatible(packageFileName)) return false;
         if (!UpdateCandidatePicker.IsSlimName(packageFileName)) return true;
-        if (!SlimPackageGate.Explain().Ready) return false;
-
-        var prefer = RollbackCache.ReadPreferFullVersion();
-        if (!string.IsNullOrEmpty(prefer) && RollbackCache.CompareVersions(prefer, releaseVersion) == 0) return false;
-
-        var self = InstallLayout.Detect(AppContext.BaseDirectory) == InstallForm.Full;
-        if (self && !VersionCompare.IsNewer(releaseVersion ?? "", currentVersion ?? "")) return false;
-
-        return true;
+        if (string.IsNullOrWhiteSpace(releaseVersion)) return false;
+        var context = Capture(currentVersion);
+        return UpdateCandidatePicker.Eligible(packageFileName, context.RuntimeReady, context.CurrentIsSelfContained,
+            VersionCompare.IsNewer(releaseVersion, context.CurrentVersion),
+            context.PreferFullVersion.Length > 0 && RollbackCache.CompareVersions(context.PreferFullVersion, releaseVersion) == 0);
     }
 }

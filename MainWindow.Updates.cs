@@ -38,10 +38,10 @@ public sealed partial class MainWindow
             // ⚠️ 必须放在「自动检查更新」开关之前：用户关掉自动检查，不代表他不关心上次装失败了。
             // ⚠️ 只在拿到**非 0** 退出码时提示；读不到记录一律当没有（宁可漏报，不要误报）。
             // ⚠️ 该方法有消费语义（读完即删），整个启动流程只能调一次。
-            var installOutcome = Services.Updating.UpdateService.ConsumeInstallOutcome();
+            var installOutcome = Services.Updating.UpdateService.ConsumeInstallOutcome(out var retryFull);
             if (installOutcome is { } exitCode && exitCode != 0)
             {
-                // 失败版本已由 ConsumeInstallOutcome 记进回滚标记（更新检查会跳过它）；
+                // 根据本次安装结果选择重试完整包或跳过失败版本；
                 // 残留的待装包路径也一并清掉，别再拿同一个包装第二次。
                 if (!string.IsNullOrEmpty(_settings.Current.UpdatePendingPath)
                     || !string.IsNullOrEmpty(_settings.Current.UpdatePendingTag))
@@ -53,10 +53,9 @@ public sealed partial class MainWindow
 
                 Core.AppLog.Warn("update", $"上次静默安装未成功｜退出码={exitCode}｜当前版本=dv{ShellConfig.ShellVersion}");
                 // 瘦包失败只记「该版本改用完整包」，下次检查会换完整包再试；完整包失败才跳过该版本（2027-01-01）。
-                var preferFull = ClassSoftwareHub.Shared.Updating.RollbackCache.ReadPreferFullVersion();
                 ShowBalloon("上次更新可能没有成功",
                     $"安装程序返回了退出码 {exitCode}，本机仍是 dv{ShellConfig.ShellVersion}。\n" +
-                    (string.IsNullOrEmpty(preferFull)
+                    (!retryFull
                         ? "该版本已自动跳过，后续版本仍会正常提示。"
                         : "下次检查更新将改用完整安装包重试。"), null);
             }
