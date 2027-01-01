@@ -51,7 +51,15 @@ try {
     Assert-SourceContains 'Views/ToolSidebarWindow.Drag.cs' @('SidebarGeometry.Ratio(', 'SidebarGeometry.SampleDrag(')
     Assert-SourceContains 'Views/ToolSidebarWindow.Layout.cs' @('new SidebarGeometry(')
     Assert-SourceContains 'App.xaml.cs' @('StartupRules.Window(')
-    Assert-SourceContains 'Services/Updating/UpdateFlow.cs' @('UpdateResume.Decide(', 'UpdateResume.Tray(')
+    Assert-SourceContains 'Services/Updating/UpdateFlow.cs' @('UpdateResume.Decide(', 'UpdateResume.Tray(', 'UpdateSelection.Prepare(', 'UpdateCandidatePicker.IsSlimName(')
+    Assert-SourceContains 'Shared/Updating/UpdateService.cs' @('UpdateSelection.Apply(', 'UpdateSelection.Capture(')
+    Assert-SourceContains 'Bootstrapper/Program.cs' @('InstallLayout.IsSelfContained(')
+    Assert-SourceContains 'Bootstrapper/ClassSoftwareHub.Bootstrapper.csproj' @('Shared\Updating\InstallLayout.cs')
+    Assert-SourceContains 'installer/ClassSoftwareHub.iss' @('DirIsSelfContained(', 'MigrateMoveOut(', 'LoadMigrateManifest(')
+    foreach ($file in 'Shared/Updating/InstallLayout.cs','Shared/Updating/UpdateCandidatePicker.cs') {
+        if ((Read-ProductSource $file) -match $ui) { throw "UI dependency in $file" }
+        Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @($file)
+    }
     Assert-SourceContains 'Services/LocalProxy/ProxyHelper/ProxyAccelerationService.cs' @('NetworkRecovery.RecoverHosts(')
     Assert-SourceContains 'Services/LocalProxy/LocalProxySystemProxy.cs' @('NetworkRecovery.WriteVerified(', 'NetworkRecovery.MayRestore(')
     foreach ($file in 'Core/StartupRules.cs','Core/SidebarGeometry.cs','Core/SubmissionRules.cs',

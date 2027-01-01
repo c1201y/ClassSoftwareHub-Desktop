@@ -54,7 +54,7 @@
 | 投稿 | Core/SubmissionRules.cs 管下载项、校验值和导出。Services/SubmissionTransport.cs 负责按顺序尝试入口。投稿统一走向导，旧提交页已删除；草稿、认证处理器、加密和必填提示只在向导内保留。Shared/Net/SubmitClient.cs 保留未替换 | 使用测试端点验证双击、取消重试、服务器明确拒绝与断网恢复，禁止用真实投稿试运行。模拟超时无法证明服务端未入库 |
 | 侧栏 | Core/SidebarGeometry.cs 只收物理像素。Layout 负责工作区与 DPI，Drag 负责指针、保存与窗口同步。换边保存新轴比例。每次拖动的位置日志只记前 3 次和之后每 30 次，其他诊断独立 | 双屏负坐标、跨 DPI、双侧联动、自由换边后重启、显示器拔插。同机测量响应时间。日志数量不能代替延迟指标 |
 | 启动 | Core/StartupRules.cs 区分主窗隐藏、首启延后和启动画面。启动画面另查用户设置、互斥量与审计。最小化不强制禁用启动画面 | 旧配置、新用户、右键带文件、最小化、命令面板、二次启动。确认无重复主窗 |
-| 更新 | Services/Updating/UpdateResume.cs 只负责重启标记与待装决策。UpdateFlow 仍负责安装前校验、清理待装记录、写尝试版本、拉起安装器及退出。预读不能消费标记 | 快照机测试错误版本、15 分钟过期、无法启动安装器、证书撤销、断电、回滚后再次启动。不能跳过包验证 |
+| 更新 | Shared/Updating/InstallLayout.cs 按 runtimeconfig 判安装形态（不再嗅探 coreclr），UpdateCandidatePicker 只排候选，UpdateSelection 采样运行库与本版本标记。Services/Updating/UpdateResume.cs 只负责重启标记与待装决策。UpdateFlow 仍负责安装前校验、清理待装记录、写尝试版本与包类型、拉起安装器及退出。瘦包安装失败记「改用完整包」，完整包失败才阻止版本；预读不能消费标记 | 快照机测试完整包→瘦包迁移、瘦包失败后下次改用完整包、发布缺完整包时明确提示、错误版本、15 分钟过期、无法启动安装器、证书撤销、断电、回滚后再次启动。不能跳过包验证 |
 | 网络恢复 | Services/LocalProxy/NetworkRecovery.cs 先确认 hosts，再刷新 DNS，成功才删记录。证书清理由 ProxyAccelerationService 的 finally 单独负责。PAC 写入前后均重读，无端口记录的候选脚本只在正常前台启动确认。隐藏、首次引导或拒绝时保留 | 隔离机模拟外部代理变更、访问拒绝、恢复期间退出、证书清理失败和多次重试。不要把本机代理当作测试夹具 |
 
 ### 下一位 Agent 的首项任务

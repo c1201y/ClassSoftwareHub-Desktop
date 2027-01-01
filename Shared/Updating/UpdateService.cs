@@ -144,8 +144,20 @@ public sealed class UpdateService
             }
         }
 
+        // 选包：把本机状态（形态、运行库、本版本标记）落成一份有序候选清单（2027-01-01）。
+        // 清单为空 = 发布里缺本机需要的包型（如只有瘦包而本机跑不了）——
+        // 必须如实说明原因，不能当成「已是最新」。
+        var prepared = UpdateSelection.Apply(newest, UpdateSelection.Capture(currentVersion), log: true);
+        if (prepared.Packages.Count == 0)
+        {
+            AppLog.Warn("update",
+                $"检查更新｜结果=暂无可用安装包｜版本={newest.Tag}｜原因=发布未提供完整安装包或本机不能用瘦包｜通道={ch}");
+            return UpdateCheckResult.None(
+                $"发现新版本 {newest.Tag}，但本次发布没有可供本机使用的完整安装包，暂时无法自动更新。");
+        }
+
         AppLog.Done("update", $"检查更新｜结果=发现新版本｜新版本={newest.Tag}｜当前版本={currentVersion}｜通道={ch}");
-        return new UpdateCheckResult(true, newest, $"发现新版本 {newest.Tag}（{ch} 通道）");
+        return new UpdateCheckResult(true, prepared, $"发现新版本 {newest.Tag}（{ch} 通道）");
     }
 
     /// <summary>
@@ -161,9 +173,13 @@ public sealed class UpdateService
         var releases = await Source.GetReleasesAsync(channel, max, ct);
 
         var comparer = new VersionTextComparer();
+        // 历史版本（版本记录 / 仓库回滚）也按同一套规则筛候选：旧版本不做完整包→瘦包迁移，
+        // 本机跑不了瘦包的只留完整包。只采样一次，避免对上百条发布反复扫运行库。
+        var context = UpdateSelection.Capture(ShellConfig.ShellVersion);
         return releases
             .GroupBy(r => r.Tag, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
+            .Select(r => UpdateSelection.Apply(r, context))
             .OrderByDescending(r => r.Version, comparer)
             .ThenByDescending(r => r.PublishedAt ?? DateTimeOffset.MinValue)
             .Take(max)
@@ -650,8 +666,9 @@ public sealed class UpdateService
     /// </summary>
     public static int? ConsumeInstallOutcome()
     {
-        // 先读走"这次本来要装哪个版本"（由 UpdateFlow 在拉起安装器前写入），无论有没有退出码都清掉。
+        // 先读走"这次本来要装哪个版本、拉的是哪种包"（由 UpdateFlow 在拉起安装器前写入）。
         var attemptVersion = RollbackCache.ReadAttemptVersion();
+        var attemptSlim = RollbackCache.ReadAttemptSlim();
 
         try
         {
@@ -665,14 +682,30 @@ public sealed class UpdateService
 
             if (code is 3010 or 1641)
             {
+                RollbackCache.ClearPreferFull();
                 RebootRequired = true;
                 AppLog.Info("update", $"上次安装｜结果=成功但需重启｜原始退出码={code}｜处置=重启后完成安装");
                 return 0;
             }
 
-            // 非 0 = 这次静默安装失败了（应用当时已经退出）。记下失败版本，更新检查会跳过它 ——
-            // 否则旧版启动后自动下载（复用本地坏包）并再次安装，形成「失败 → 回滚 → 再装」死循环。
-            if (code != 0 && !string.IsNullOrEmpty(attemptVersion))
+            if (code == 0)
+            {
+                // 装成功了：之前「这个版本改用完整包」的标记作废（2027-01-01）。
+                RollbackCache.ClearPreferFull();
+            }
+            else if (!string.IsNullOrEmpty(attemptVersion) && attemptSlim)
+            {
+                // 瘦包安装失败（运行库复查不过 / 迁移被拒等）：不阻止整个版本，
+                // 只记「该版本改用完整包」—— 下次检查用完整包重试一次（2027-01-01）。
+                RollbackCache.WritePreferFull(attemptVersion, $"上次瘦包安装未成功（退出码 {code}）");
+                AppLog.Warn("update",
+                    $"上次瘦包安装未成功｜退出码={code}｜已标记该版本改用完整包={attemptVersion}");
+            }
+
+            // 非 0 且拉的是完整包（或旧版本没记包类型）= 这次静默安装真的失败了（应用当时已经退出）。
+            // 记下失败版本，更新检查会跳过它 —— 否则旧版启动后自动下载（复用本地坏包）并再次安装，
+            // 形成「失败 → 回滚 → 再装」死循环。
+            if (code != 0 && !string.IsNullOrEmpty(attemptVersion) && !attemptSlim)
             {
                 RollbackCache.WriteBlockMarker(attemptVersion, $"上次静默安装失败（退出码 {code}）");
                 AppLog.Warn("update", $"上次安装未成功｜退出码={code}｜已记录跳过版本={attemptVersion}");

@@ -99,6 +99,26 @@ public static class RollbackCache
     /// <summary>安装尝试记录文件名：拉起安装器前写入目标版本，供下次启动判断失败版本。</summary>
     public const string AttemptFileName = "install-attempt.txt";
 
+    /// <summary>「本版本改用完整包」标记文件名（瘦包安装失败后写，不阻止整个版本）。</summary>
+    public const string PreferFullFileName = "prefer-full.txt";
+
+    /// <summary>「改用完整包」标记文件：<c>%LOCALAPPDATA%\ClassSoftwareHub\prefer-full.txt</c>。</summary>
+    public static string PreferFullPath
+    {
+        get
+        {
+            try
+            {
+                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                return Path.Combine(Path.Combine(local, "ClassSoftwareHub"), PreferFullFileName);
+            }
+            catch
+            {
+                return "";
+            }
+        }
+    }
+
     /// <summary>安装尝试记录路径：<c>%LOCALAPPDATA%\ClassSoftwareHub\install-attempt.txt</c>。</summary>
     public static string AttemptPath
     {
@@ -117,10 +137,14 @@ public static class RollbackCache
     }
 
     /// <summary>
-    /// 在拉起安装器之前记下这次要装的版本。安装失败时应用已经退出，写不了记录；
-    /// 下次启动的 <c>UpdateService.ConsumeInstallOutcome</c> 读它来写阻止标记（2026-12-15）。
+    /// 在拉起安装器之前记下这次要装的版本与包类型。安装失败时应用已经退出，写不了记录；
+    /// 下次启动的 <c>UpdateService.ConsumeInstallOutcome</c> 读它来判断：
+    /// 瘦包失败 = 该版本改用完整包（不阻止版本）；完整包失败 = 阻止该版本（2026-12-15，2027-01-01 加包类型）。
     /// </summary>
-    public static void WriteAttempt(string? version)
+    public static void WriteAttempt(string? version) => WriteAttempt(version, slim: false);
+
+    /// <summary>同上，带包类型：<paramref name="slim"/> = true 表示这次拉的是瘦包。</summary>
+    public static void WriteAttempt(string? version, bool slim)
     {
         try
         {
@@ -132,12 +156,40 @@ public static class RollbackCache
 
             File.WriteAllText(path,
                 "version=" + (version ?? "") + Environment.NewLine +
+                "kind=" + (slim ? "slim" : "full") + Environment.NewLine +
                 "at=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + Environment.NewLine,
                 Encoding.UTF8);
         }
         catch (Exception)
         {
             // 记不下只是少一层保护，不拦安装
+        }
+    }
+
+    /// <summary>这次安装尝试拉的是不是瘦包。没有记录或旧格式（无 kind 行）按完整包处理。</summary>
+    public static bool ReadAttemptSlim()
+    {
+        try
+        {
+            var path = AttemptPath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+
+            foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!line.Substring(0, eq).Trim().Equals("kind", StringComparison.OrdinalIgnoreCase)) continue;
+
+                return line.Substring(eq + 1).Trim().Equals("slim", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -360,6 +412,76 @@ public static class RollbackCache
         catch (Exception)
         {
             // 删不掉就留着，只影响"再多跳过一个版本"
+        }
+    }
+
+    /// <summary>
+    /// 记一笔「这个版本在本机瘦包装失败，下次改用完整包重试」（2027-01-01）。
+    /// 与 <see cref="WriteBlockMarker"/> 不同：不跳版本，只让选包时丢掉瘦包、保留完整包。
+    /// </summary>
+    public static void WritePreferFull(string version, string reason)
+    {
+        try
+        {
+            var path = PreferFullPath;
+            if (string.IsNullOrEmpty(path)) return;
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir!);
+
+            var text = new StringBuilder()
+                .AppendLine("full=" + (version ?? ""))
+                .AppendLine("at=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
+                .AppendLine("reason=" + (reason ?? ""))
+                .ToString();
+
+            File.WriteAllText(path, text, Encoding.UTF8);
+        }
+        catch (Exception)
+        {
+            // 记不下只是少一层保护，不拦流程
+        }
+    }
+
+    /// <summary>读「改用完整包」标记里的版本号；没有记录返回 <c>null</c>。</summary>
+    public static string? ReadPreferFullVersion()
+    {
+        try
+        {
+            var path = PreferFullPath;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+
+            foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!line.Substring(0, eq).Trim().Equals("full", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var value = line.Substring(eq + 1).Trim();
+                return value.Length == 0 ? null : value;
+            }
+
+            return null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>清掉「改用完整包」标记（完整包安装成功后调用）。</summary>
+    public static void ClearPreferFull()
+    {
+        try
+        {
+            var path = PreferFullPath;
+            if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception)
+        {
+            // 删不掉无妨：只影响恰好同版本的下一次选包
         }
     }
 

@@ -3,7 +3,7 @@ using System;
 namespace ClassSoftwareHub.Shared.Updating;
 
 /// <summary>
-/// 这台机器能不能装「不含运行时」的瘦包（2026-12-06；2026-12-13 补检测项）。
+/// 这台机器能不能装「不含运行时」的瘦包（2026-12-06；2026-12-13 补检测项；2027-01-01 起不再拦完整包机器）。
 ///
 /// <para>
 /// 瘦包是框架依赖发布：本机必须已经有 <b>.NET 基础运行时</b>、<b>ASP.NET Core 运行时</b>、
@@ -13,9 +13,9 @@ namespace ClassSoftwareHub.Shared.Updating;
 /// 启动弹英文的 Windows App Runtime 框。恢复范围只在这道选包闸与安装器前置检查，启动壳不查。）
 /// </para>
 /// <para>
-/// 所以更新器选包之前先问这里：能跑才优先下瘦包，否则老老实实下完整包。
-/// 只装了完整包的老用户机器上**通常没有**这些系统级运行时（完整包是自包含的，不写系统运行时），
-/// 这里就会答"不能"，于是继续下完整包 —— 这正是期望行为。
+/// 判「本机是完整包还是瘦包」不归这里管：那是 <see cref="InstallLayout"/> 读
+/// <c>runtimeconfig.json</c> 的事。完整包机器只要四项齐备，也可以迁到瘦包
+/// （安装器按差异清单移走自带运行时），所以这里只看运行库。
 /// </para>
 /// <para>
 /// ⛔ 具体检测项一律走 <see cref="RuntimeProbe"/>，本类不再自己实现。
@@ -34,8 +34,6 @@ public static class SlimPackageGate
     {
         try
         {
-            if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "coreclr.dll")))
-                return new SlimDecision(false, "完整包保持完整包更新，避免混装。");
             var report = RuntimeProbe.Check();
             return new SlimDecision(report.Ready, report.Describe());
         }

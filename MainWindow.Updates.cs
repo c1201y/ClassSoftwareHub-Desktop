@@ -52,9 +52,13 @@ public sealed partial class MainWindow
                 }
 
                 Core.AppLog.Warn("update", $"上次静默安装未成功｜退出码={exitCode}｜当前版本=dv{ShellConfig.ShellVersion}");
+                // 瘦包失败只记「该版本改用完整包」，下次检查会换完整包再试；完整包失败才跳过该版本（2027-01-01）。
+                var preferFull = ClassSoftwareHub.Shared.Updating.RollbackCache.ReadPreferFullVersion();
                 ShowBalloon("上次更新可能没有成功",
                     $"安装程序返回了退出码 {exitCode}，本机仍是 dv{ShellConfig.ShellVersion}。\n" +
-                    "该版本已自动跳过，后续版本仍会正常提示。", null);
+                    (string.IsNullOrEmpty(preferFull)
+                        ? "该版本已自动跳过，后续版本仍会正常提示。"
+                        : "下次检查更新将改用完整安装包重试。"), null);
             }
 
             if (!_settings.Current.AutoCheckUpdate)

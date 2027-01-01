@@ -32,13 +32,20 @@
 ; 同一个版本出两份安装包：
 ;   · 含运行时（默认）  —— 自包含 .NET 与 Windows App SDK，新机器直接能跑，体积大
 ;   · 不含运行时（slim）—— 依赖机器上已装的 .NET 10 基础运行时、ASP.NET Core 运行时与 Windows App Runtime，
-;                          给老用户升级用，体积小得多
-; 用法（两组参数分开传）：
+;                          给运行库齐备的机器升级用；装在完整包上时按差异清单移走旧运行时（2027-01-01）
+; 用法（两组参数分开传；瘦包需先跑 tools/gen-slim-manifest.mjs 生成差异清单）：
 ;   ISCC installer\ClassSoftwareHub.iss
 ;   ISCC installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
 ; 产物名按 OutputSuffix 区分，更新器认文件名里的 -slim（见 GitHubReleaseSource.IsSlim）。
 #ifndef PayloadDir
    #define PayloadDir "..\dist\app"
+#endif
+#ifdef Slim
+   ; 运行时差异清单：完整包负载有、瘦包负载没有的文件（相对路径，一行一个）。
+   ; ⛔ 缺这份清单就不允许「完整包 → 瘦包」迁移（宁可让用户用完整包，也不删错文件）。
+   #ifndef SlimManifest
+      #define SlimManifest "..\dist\runtime-leftovers.txt"
+   #endif
 #endif
 #ifndef OutputSuffix
    #ifdef Slim
@@ -135,6 +142,10 @@ Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 ; 启动壳：14 KB 的 net48 程序，系统自带 .NET Framework 4.8，所以它永远能启动 ——
 ; 这正是「主程序缺运行时打不开时，还能用中文告诉你缺什么」的前提。
 Source: "..\dist\boot\{#BootExeName}"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef Slim
+; 运行时差异清单：不进安装目录，安装时由 [Code] 抽取读取，用于完整包 → 瘦包迁移。
+Source: "{#SlimManifest}"; DestDir: "{tmp}"; DestName: "runtime-leftovers.txt"; Flags: dontcopy
+#endif
 
 ; Markdown 文件关联（2026-12-05）：注册 ProgId + 图标 + 打开命令，并挂进 .md 的「打开方式」。
 ; 卸载时把写入的项一起删掉；用户手动选过默认程序的话，选择会留在 UserChoice 里（系统行为，不碰）。
@@ -175,11 +186,152 @@ const
   // 本应用 AppId（与 [Setup] 里的 AppId 一字不差；用于判断是不是升级、找卸载键）
   AppIdGuid = '{7A2C4D18-9F31-4C6B-8E5A-2D0B7F4A1C93}';
 
+#ifdef Slim
+var
+  // 完整包 → 瘦包迁移状态（2027-01-01）：清单内容、备份目录、是否已移走旧运行时文件。
+  MigrateLines: TArrayOfString;
+  MigrateCount: Integer;
+  MigrateActive: Boolean;
+  MigrateAppDir: String;
+  MigrateBackupDir: String;
+#endif
+
 /// <summary>应用的单实例 Mutex 还在不在（在 = 旧版本还跑着）。</summary>
 function AppIsRunning(): Boolean;
 begin
   Result := CheckForMutexes('{#AppName}.Desktop.SingleInstance');
 end;
+
+#ifdef Slim
+{ 当前目录是不是自带运行时的完整包（自包含发布）。
+  权威信号是 runtimeconfig.json 的 includedFrameworks（与桌面版 InstallLayout 同口径）；
+  读不到才退回三件套嗅探。⛔ 别只看 coreclr.dll。 }
+function DirIsSelfContained(const Dir: String): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  // ⚠️ 是 ClassSoftwareHub.runtimeconfig.json（没有 .exe），不是 exe 文件名加点。
+  if LoadStringsFromFile(AddBackslash(Dir) + 'ClassSoftwareHub.runtimeconfig.json', Lines) then
+  begin
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Pos('"includedFrameworks"', Lines[I]) > 0 then
+      begin
+        Result := True;
+        Exit;
+      end;
+    Exit;
+  end;
+  Result :=
+    FileExists(AddBackslash(Dir) + 'coreclr.dll') and
+    FileExists(AddBackslash(Dir) + 'hostfxr.dll') and
+    FileExists(AddBackslash(Dir) + 'hostpolicy.dll');
+end;
+
+{ 清单里的相对路径只从这里过：相对、无盘符、无 ..、无通配符、不以分隔符开头。 }
+function IsSafeRelativePath(const Rel: String): Boolean;
+begin
+  Result := False;
+  if Rel = '' then Exit;
+  if (Rel[1] = '\') or (Rel[1] = '/') then Exit;
+  if (Pos(':', Rel) > 0) or (Pos('*', Rel) > 0) or (Pos('?', Rel) > 0) then Exit;
+  if Pos('..', Rel) > 0 then Exit;
+  Result := True;
+end;
+
+{ 读入并校验差异清单（完整包有、瘦包没有的文件）：一条非法就整份拒绝；空清单不算可迁移。 }
+function LoadMigrateManifest(): Boolean;
+var
+  I: Integer;
+  Rel: String;
+begin
+  Result := False;
+  MigrateCount := 0;
+  try
+    ExtractTemporaryFile('runtime-leftovers.txt');
+    if not LoadStringsFromFile(ExpandConstant('{tmp}\runtime-leftovers.txt'), MigrateLines) then Exit;
+  except
+    Exit;
+  end;
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do
+  begin
+    Rel := Trim(MigrateLines[I]);
+    if Rel = '' then Continue;
+    if not IsSafeRelativePath(Rel) then Exit;
+    MigrateCount := MigrateCount + 1;
+  end;
+  Result := MigrateCount > 0;
+end;
+
+{ 把已移进备份目录的文件移回安装目录并删掉备份目录（失败 / 取消时的退路）。 }
+procedure MigrateRestore();
+var
+  I: Integer;
+  Rel, Src, Dst: String;
+begin
+  if not MigrateActive then Exit;
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do
+  begin
+    Rel := Trim(MigrateLines[I]);
+    if Rel = '' then Continue;
+    if not IsSafeRelativePath(Rel) then Continue;
+    Src := AddBackslash(MigrateBackupDir) + Rel;
+    if not FileExists(Src) then Continue;
+    Dst := AddBackslash(MigrateAppDir) + Rel;
+    ForceDirectories(ExtractFileDir(Dst));
+    if not RenameFile(Src, Dst) then
+      Log('恢复旧运行时文件失败：' + Rel);
+  end;
+  DelTree(MigrateBackupDir, True, True, True);
+  MigrateActive := False;
+end;
+
+{ 安装成功后清掉备份目录。 }
+procedure MigrateFinish();
+begin
+  if not MigrateActive then Exit;
+  DelTree(MigrateBackupDir, True, True, True);
+  MigrateActive := False;
+end;
+
+{ 按差异清单把旧运行时文件逐个移进安装目录下的备份目录（同盘改名，不复制内容）。
+  任一步失败立即还原已移走的文件。 }
+function MigrateMoveOut(const AppDir: String): Boolean;
+var
+  I: Integer;
+  Rel, Src, Dst: String;
+begin
+  Result := False;
+  MigrateAppDir := AppDir;
+  MigrateBackupDir := AddBackslash(AppDir) + '.runtime-backup';
+  ForceDirectories(MigrateBackupDir);
+  MigrateActive := True;
+
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do
+  begin
+    Rel := Trim(MigrateLines[I]);
+    if Rel = '' then Continue;
+    if not IsSafeRelativePath(Rel) then
+    begin
+      MigrateRestore();
+      Exit;
+    end;
+    Src := AddBackslash(AppDir) + Rel;
+    if not FileExists(Src) then Continue;
+    Dst := AddBackslash(MigrateBackupDir) + Rel;
+    ForceDirectories(ExtractFileDir(Dst));
+    if not RenameFile(Src, Dst) then
+    begin
+      Log('移走旧运行时文件失败：' + Rel);
+      MigrateRestore();
+      Exit;
+    end;
+  end;
+
+  Result := True;
+end;
+#endif
 
 /// <summary>安装前关闭旧版本。
 ///
@@ -195,6 +347,10 @@ end;
 ///      → RM 永远关不掉它，这条参数对本项目等于没用。
 ///   ⑤ 所以只能 `taskkill`：先礼貌请一次（不带 `/F`），等一会儿还不退就强杀。
 ///      应用无未保存状态、设置即时落盘，被杀不丢数据；`.iss` 的 `[Run]` 段随后会把它拉起来。
+///
+/// 2027-01-01：瘦包装在完整包上时不再直接拒绝 —— 先确认运行库齐备（InitializeSetup），
+/// 再按差异清单把旧运行时文件移走再装（完整包 → 瘦包迁移）；清单缺失 / 路径非法 / 移走失败
+/// 一律中止并还原，不会留下半完整半精简的目录。
 /// </summary>
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -206,10 +362,10 @@ begin
   Result := '';
 
   #ifdef Slim
-  OldWasFull := FileExists(AddBackslash(WizardDirValue) + 'coreclr.dll');
-  if OldWasFull then
+  OldWasFull := DirIsSelfContained(WizardDirValue);
+  if OldWasFull and (not LoadMigrateManifest()) then
   begin
-    Result := '此目录包含自带运行库的版本，请使用完整安装包更新。';
+    Result := '此安装包缺少运行时迁移清单，无法从完整包转为精简安装。请使用完整安装包更新。';
     Exit;
   end;
   #endif
@@ -239,7 +395,44 @@ begin
     end;
   end;
 
+  #ifdef Slim
+  if OldWasFull then
+  begin
+    if (not WizardSilent()) and (MsgBox(
+         '当前目录是自带运行库的完整安装。' + #13#10 + #13#10 +
+         '继续将移除自带的运行时（约 50 MB），改为使用本机已安装的运行库；' +
+         '之后更新包体积更小。原有设置与用户文件不受影响。' + #13#10 + #13#10 +
+         '是否继续安装？', mbConfirmation, MB_YESNO) = IDNO) then
+    begin
+      Result := '安装已取消：保留原有的完整包安装。';
+      Exit;
+    end;
 
+    if not MigrateMoveOut(WizardDirValue) then
+    begin
+      Result := '移除旧运行时文件失败，安装已取消，原有安装保持不变。';
+      Exit;
+    end;
+  end;
+  #endif
+end;
+
+{ 文件复制完成：迁移成功收尾，删掉旧运行时备份（失败时由 DeinitializeSetup 还原）。 }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  #ifdef Slim
+  if CurStep = ssPostInstall then
+    MigrateFinish();
+  #endif
+end;
+
+{ 安装失败或被取消退出：若迁移已移走文件但没走到 ssPostInstall，移回原处。 }
+procedure DeinitializeSetup();
+begin
+  #ifdef Slim
+  if MigrateActive then
+    MigrateRestore();
+  #endif
 end;
 
 /// <summary>NT 内核号 → 用户认识的商品名（6.1 = Win7 这种对应关系别让用户自己翻译）。</summary>

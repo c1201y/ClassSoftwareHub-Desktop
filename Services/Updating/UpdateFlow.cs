@@ -282,6 +282,9 @@ public static class UpdateFlow
         XamlRoot xamlRoot, UpdateService service, UpdateRelease release, string title = "正在更新",
         Action<UpdateFlowStage>? onStage = null)
     {
+        // 再按当前状态筛一次候选：可能来自检查更新（已筛过），也可能来自版本记录/回滚列表。
+        // 幂等：已筛过的清单只会保持或进一步收紧（例如期间写入了「改用完整包」标记）。
+        release = UpdateSelection.Prepare(release, ShellConfig.ShellVersion, log: false);
         if (release.Primary is not { } package) return false;
 
         void Stage(UpdateFlowStage stage)
@@ -400,13 +403,8 @@ public static class UpdateFlow
                 if (adopted is not null) DownloadManager.Current.ReportProgress(adopted, p);
             });
 
-            var destination = Path.Combine(UpdateService.UpdatesDir, package.Name);
-
-            // 本地已有同名安装包（上次更新 / 回滚留下的）：先校验，过了就不重新下载 ——
-            // 回滚旧版本时这一步能省一次上百 MB 的下载（这也是「本地保留最近 N 个安装包」的意义）。
-            // 校验不过就删掉重下，绝不让坏包蒙混过关。
-            var downloaded = await TryReuseLocalAsync(package, destination, t => status.Text = t, cts.Token)
-                             ?? await service.DownloadAndVerifyAsync(package, destination, progress, cts.Token);
+            // 按候选清单下载：瘦包下载/校验出包本身的问题时自动换完整包（2027-01-01）。
+            var (selected, downloaded) = await DownloadCandidatesAsync(service, release, progress, t => status.Text = t, cts.Token);
 
             cts.CancelAfter(Timeout.Infinite);   // 下载完了，别再触发超时打断安装
 
@@ -438,8 +436,9 @@ public static class UpdateFlow
             //    随后必须**立刻真的退出应用**：Inno 一启动就查 AppMutex，
             //    这时应用还在的话安装会被静默取消（详见 UpdateService.RunInstaller 注释）。
             //    顺序反了（先装后退 / 不退）就是 2026-10-01「1.2 升不到 1.3」的根因。
-            // 先记下这次尝试的版本：安装失败时应用已经退出，下次启动据此跳过该版本，避免死循环。
-            RollbackCache.WriteAttempt(release.Version);
+            // 先记下这次尝试的版本与包类型：安装失败时应用已经退出，下次启动据此判断
+            // 「瘦包失败 → 改用完整包」还是「完整包失败 → 阻止该版本」。
+            RollbackCache.WriteAttempt(release.Version, UpdateCandidatePicker.IsSlimName(selected.Name));
             UpdateService.RunInstaller(downloaded.FilePath);
             allowClose = true;
             await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
@@ -519,6 +518,56 @@ public static class UpdateFlow
         try { dialog.Hide(); } catch { /* 已经关了就算了 */ }
     }
 
+    /// <summary>
+    /// 按候选清单依次下载：先用本地同名包（校验通过即复用），没有再下载并校验。
+    /// 只有「包本身有问题」（缺校验值、校验不过、资产 404/410）才换下一个候选（完整包）；
+    /// 用户取消、断网、磁盘满等直接向上抛 —— 断网时换完整包只会白下更大的那份。
+    /// 成功返回实际使用的包与下载结果（2027-01-01）。
+    /// </summary>
+    private static async Task<(UpdatePackage Package, DownloadedPackage Downloaded)> DownloadCandidatesAsync(
+        UpdateService service, UpdateRelease release, IProgress<DownloadProgress>? progress,
+        Action<string>? status, CancellationToken ct)
+    {
+        var packages = release.Packages;
+        if (packages.Count == 0) throw new InvalidOperationException("本次发布没有可用的安装包。");
+
+        for (var i = 0; i < packages.Count; i++)
+        {
+            var package = packages[i];
+            var hasNext = i < packages.Count - 1;
+            var destination = Path.Combine(UpdateService.UpdatesDir, package.Name);
+            try
+            {
+                // 本地已有同名安装包（上次更新 / 回滚留下的）：先校验，过了就不重新下载。
+                // 校验不过就删掉重下，绝不让坏包蒙混过关。
+                var downloaded = await TryReuseLocalAsync(package, destination, status, ct)
+                                 ?? await service.DownloadAndVerifyAsync(package, destination, progress, ct);
+                if (i > 0)
+                    AppLog.Info("update", $"已改用候选包｜文件={package.Name}｜序号={i + 1}/{packages.Count}");
+                return (package, downloaded);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (hasNext && IsPackageProblem(ex))
+            {
+                AppLog.Warn("update",
+                    $"候选包不可用，改用下一个｜文件={package.Name}｜原因={ex.Message}｜备用={packages[i + 1].Name}");
+                progress?.Report(new DownloadProgress(0, packages[i + 1].Size, 0));
+            }
+        }
+
+        throw new InvalidOperationException("没有可用的安装包。");
+    }
+
+    /// <summary>这个失败是不是「包本身有问题」——只有这种才值得换下一个候选重下。</summary>
+    private static bool IsPackageProblem(Exception ex) =>
+        ex is ChecksumMismatchException
+        || ex is MissingChecksumException
+        || (ex is System.Net.Http.HttpRequestException http
+            && http.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone);
+
     // ── 后台下载 ─────────────────────────────────────────────────────
 
     /// <summary>
@@ -551,6 +600,7 @@ public static class UpdateFlow
     /// </param>
     public static bool StartBackgroundDownload(UpdateService service, UpdateRelease release, bool navigate = true)
     {
+        release = UpdateSelection.Prepare(release, ShellConfig.ShellVersion, log: false);
         if (release.Primary is not { } package) return false;
         if (Interlocked.Exchange(ref _bgBusy, 1) == 1)
         {
@@ -591,9 +641,8 @@ public static class UpdateFlow
         {
             try
             {
-                var destination = Path.Combine(UpdateService.UpdatesDir, package.Name);
-                var downloaded = await TryReuseLocalAsync(package, destination, null, cts.Token)
-                                 ?? await service.DownloadAndVerifyAsync(package, destination, progress, cts.Token);
+                // 按候选清单下载（瘦包包本身有问题时自动换完整包）。
+                var (_, downloaded) = await DownloadCandidatesAsync(service, release, progress, null, cts.Token);
 
                 // 记入存档：首页横幅、任务页卡片、「稍后安装」都认它
                 var settings = App.Settings;
@@ -727,6 +776,14 @@ public static class UpdateFlow
         if (attemptedVersion.Length == 0)
             attemptedVersion = RollbackCache.VersionFromFileName(Path.GetFileName(path)) ?? "";
 
+        // 待装包可能是上次留下的瘦包：安装前按当前状态再核对一次，不再适用就丢弃。
+        if (!UpdateSelection.ShouldUsePackage(attemptedVersion, Path.GetFileName(path), ShellConfig.ShellVersion))
+        {
+            AppLog.Warn("update", $"待装包不再适用于本机，已丢弃 · {Path.GetFileName(path)}");
+            ClearPending();
+            return;
+        }
+
         if (auto)
         {
             WriteTrayRelaunchFlag(attemptedVersion);
@@ -736,8 +793,9 @@ public static class UpdateFlow
             ClearPending();
         }
 
-        // 记下这次尝试的版本：装失败后下次启动据此写阻止标记，防「失败 → 回滚 → 自动再装」死循环。
-        RollbackCache.WriteAttempt(attemptedVersion);
+        // 记下这次尝试的版本与包类型：装失败后下次启动据此写对应标记
+        // （瘦包失败 = 改用完整包；完整包失败 = 阻止该版本），防「失败 → 回滚 → 自动再装」死循环。
+        RollbackCache.WriteAttempt(attemptedVersion, UpdateCandidatePicker.IsSlimName(Path.GetFileName(path)));
         UpdateService.RunInstaller(path, quiet: auto);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();
@@ -819,13 +877,21 @@ public static class UpdateFlow
         if (attemptedVersion.Length == 0)
             attemptedVersion = RollbackCache.VersionFromFileName(Path.GetFileName(path)) ?? "";
 
+        // 换机 / 运行库被卸 / 上次瘦包失败后，旧待装瘦包可能已不适用：丢弃并照常进入应用。
+        if (!UpdateSelection.ShouldUsePackage(attemptedVersion, Path.GetFileName(path), ShellConfig.ShellVersion))
+        {
+            AppLog.Warn("update", $"启动时安装跳过：待装包已不适用于本机（{Path.GetFileName(path)}）");
+            ClearPending();
+            return false;
+        }
+
         // 先清存档：安装失败也不会在下次启动时再退一次。
         ClearPending();
 
         try
         {
-            // 记下这次尝试的版本：装失败后下次启动据此写阻止标记，防「失败 → 回滚 → 自动再装」死循环。
-            RollbackCache.WriteAttempt(attemptedVersion);
+            // 记下这次尝试的版本与包类型：装失败后下次启动据此写对应标记（改用完整包 / 阻止版本）。
+            RollbackCache.WriteAttempt(attemptedVersion, UpdateCandidatePicker.IsSlimName(Path.GetFileName(path)));
 
             // 这一趟是用户自己开的应用，装完要看到界面，所以**不**写「进托盘」标记。
             UpdateService.RunInstaller(path, quiet: true);
@@ -863,8 +929,11 @@ public static class UpdateFlow
 
         AppLog.Begin("update", $"用本地安装包覆盖安装 · {installerPath}");
 
-        // 本地覆盖也记尝试版本：若包有问题装失败，下次启动会跳过这个版本，不再自动装回。
-        RollbackCache.WriteAttempt(RollbackCache.VersionFromFileName(Path.GetFileName(installerPath)) ?? "");
+        // 本地覆盖也记尝试版本与包类型：若包有问题装失败，下次启动会按包类型处理
+        // （瘦包 → 改用完整包，完整包 → 跳过这个版本）。
+        RollbackCache.WriteAttempt(
+            RollbackCache.VersionFromFileName(Path.GetFileName(installerPath)) ?? "",
+            UpdateCandidatePicker.IsSlimName(Path.GetFileName(installerPath)));
         UpdateService.RunInstaller(installerPath);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();

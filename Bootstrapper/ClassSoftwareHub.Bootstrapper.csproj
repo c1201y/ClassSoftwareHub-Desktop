@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Updating\RuntimeProbe.cs" Link="RuntimeProbe.cs" />
+    <!-- 安装形态判定（runtimeconfig 是权威信号）与桌面版、安装器共用同一套口径 -->
+    <Compile Include="..\Shared\Updating\InstallLayout.cs" Link="InstallLayout.cs" />
     <!-- 回滚逻辑与桌面版共用同一份：找缓存包、校验 md5、写"该版本跑不起来"的记录 -->
     <Compile Include="..\Shared\Updating\RollbackCache.cs" Link="RollbackCache.cs" />
   </ItemGroup>

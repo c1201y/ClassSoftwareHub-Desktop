@@ -209,7 +209,6 @@ public sealed class GitHubReleaseSource : IUpdateSource
         var candidates = all
             .Where(a => InstallerExts.Any(e => a.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
             .Where(a => !a.Name.Contains("checksum", StringComparison.OrdinalIgnoreCase))
-            .Where(a => SlimRank(a.Name) != 2)
             .Where(a => !a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
@@ -221,10 +220,12 @@ public sealed class GitHubReleaseSource : IUpdateSource
 
         // ⚠️ 先按当前进程架构匹配文件名：一个 Release 同时上传 x64/x86/arm64 时，
         //    按体积最大挑会下到装不上的那个。体积只作为同架构组内的次级判据。
+        // 瘦包排前、完整包排后：这里只排序、不过滤 —— 本机能不能用瘦包由
+        // UpdateSelection / UpdateCandidatePicker 在检查更新时按运行库与形态决定。
         var current = CurrentArch();
         var sameArch = pool
             .Where(a => ArchOf(a.Name) == current)
-            .OrderBy(a => SlimRank(a.Name))                // 2026-12-06：瘦包优先（本机装不了则靠后）
+            .OrderBy(a => UpdateCandidatePicker.IsSlimName(a.Name) ? 0 : 1)
             .ThenByDescending(a => a.Size)
             .ToList();
         if (sameArch.Count > 0) return sameArch;
@@ -232,43 +233,13 @@ public sealed class GitHubReleaseSource : IUpdateSource
         // 没有标明架构的单架构发布：优先于「明确是别的架构」的包
         var neutral = pool
             .Where(a => ArchOf(a.Name) == PkgArch.Unknown)
-            .OrderBy(a => SlimRank(a.Name))
+            .OrderBy(a => UpdateCandidatePicker.IsSlimName(a.Name) ? 0 : 1)
             .ThenByDescending(a => a.Size)
             .ToList();
         if (neutral.Count > 0) return neutral;
 
         // 只剩别的架构的包：退回体积最大者（至少比随机挑一个好）
         return pool.OrderByDescending(a => a.Size).Take(1);
-    }
-
-    /// <summary>
-    /// 是不是「不含运行时」的瘦包（2026-12-06）。
-    ///
-    /// <para>
-    /// 同一个版本可能同时上传含运行时与不含运行时两份安装包。更新场景下**优先下瘦包**
-    /// —— 省一次 40 MB 下载。但不能无脑优先：瘦包要求本机已经装好 .NET 10 基础运行时、
-    /// Windows App Runtime 2.5+ 与 VC++ x64 运行库，缺了就成"更新完打不开"。所以这里还要过一道
-    /// <see cref="SlimPackageGate"/>，本机跑不了就不优先（排序自然回到完整包）。
-    /// </para>
-    /// <para>
-    /// Release 里只有完整包时（比如只发了一个包），排序同样自然回到完整包。
-    /// </para>
-    /// <para>认的是文件名里的 <c>-slim</c>；打包脚本按这个约定命名，两边必须一致。</para>
-    /// </summary>
-    private static int SlimRank(string name)
-    {
-        if (!name.Contains("-slim", StringComparison.OrdinalIgnoreCase)) return 1;
-
-        // 瘦包本身排前面；本机装不了就排后面（等于放弃它，选完整包）。
-        // 原因写进日志：用户反馈「怎么老是下完整包」时，一眼就能看出是缺 .NET 还是缺 VC++。
-        var decision = SlimPackageGate.Explain();
-        if (!decision.Ready)
-        {
-            AppLog.Info("update", "放弃瘦包：" + decision.Reason);
-            return 2;
-        }
-
-        return 0;
     }
 
     private enum PkgArch { Unknown, X86, X64, Arm64 }

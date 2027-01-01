@@ -48,15 +48,21 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
   -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -p:PublishTrimmed=false `
   --ignore-failed-sources -o dist\app-slim -p:CshBuildStampB64="$stamp"
 
-# 分别打包（产物名带不带 -slim 由 /DSlim 决定）
+# 运行时差异清单（完整包有、瘦包没有的文件）：瘦包装在完整包上时按它移走旧运行时
+node tools\gen-slim-manifest.mjs dist\app dist\app-slim dist\runtime-leftovers.txt
+
+# 分别打包（产物名带不带 -slim 由 /DSlim 决定；瘦包会嵌入上一步的清单）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss
 & "$env:LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
 ```
 
-- 瘦包要求本机已装 **.NET 10 桌面运行时**、**Windows App Runtime 2.5+** 与 **VC++ x64 运行库**；安装器会先查，
+- 瘦包要求本机已装 **.NET 10 基础运行时 + ASP.NET Core 10 运行时**（同一目录成对）、**Windows App Runtime 2.5+** 与 **VC++ x64 运行库**；安装器会先查，
   缺了就提示改用完整包。
-- 更新器选包时优先瘦包，但**先过 `Shared/Updating/SlimPackageGate.CanRunSlim()`** ——
-  本机跑不了就自动退回完整包。只上传一个完整包时也能正常更新。
+- 更新器选包时由 `UpdateCandidatePicker` 按「形态（读 runtimeconfig）+ 运行库 + 本版本标记」生成候选清单：
+  运行库齐备时瘦包在前、完整包兜底；完整包机器遇到新版本会顺带迁移到瘦包（旧版本不做迁移）。
+  本机跑不了瘦包只给完整包；**缺完整包时明确提示而不是当成已是最新**。
+- 完整包 → 瘦包迁移靠瘦包安装器里嵌入的差异清单：旧运行时文件移进目录下 `.runtime-backup`，瘦包装完删掉；
+  中途失败由安装器移回原处。**清单缺失或含非法路径时拒绝迁移**，构建顺序别漏掉上面的生成步骤。
 - 发版脚本传瘦包：`--slim dist\installer\...-slim.exe`（文件名必须以 `-slim.exe` 结尾）。
   上传时脚本会把它改名成 `ClassSoftwareHub-Setup-slim-dv<版本>.exe`：GitHub 的资产列表按**字母序**返回，
   原来的 `…-slim.exe`（`-` 0x2D）会排在 `….exe`（`.` 0x2E）前面，1.3 及更早的客户端「取第一个含 md5 的资产」

@@ -378,6 +378,57 @@ Check(RollbackCache.CompareVersions("1.2.5-insider1.1", "1.2.5-insider1.2") < 0,
 Check(RollbackCache.CompareVersions("1.2.5-insider1.10", "1.2.5-insider1.9") > 0, "回滚比较：迭代数字按数值比");
 Check(RollbackCache.CompareVersions(null, "1.0.0") < 0 && RollbackCache.CompareVersions("1.2.4", null) > 0, "回滚比较：空值按 0 处理");
 
+// ── 8.1 安装形态与更新选包候选（2027-01-01）────────────────────────
+Console.WriteLine();
+Console.WriteLine("== 8.1 安装形态（runtimeconfig）与更新候选清单 ==");
+Check(InstallLayout.ClassifyRuntimeConfig("{\"runtimeOptions\":{\"includedFrameworks\":[{\"name\":\"Microsoft.NETCore.App\"}]}}") == InstallForm.Full,
+    "runtimeconfig includedFrameworks 判完整包");
+Check(InstallLayout.ClassifyRuntimeConfig("{\"runtimeOptions\":{\"frameworks\":[{\"name\":\"Microsoft.NETCore.App\"}]}}") == InstallForm.Slim,
+    "runtimeconfig frameworks 判瘦包");
+Check(InstallLayout.ClassifyRuntimeConfig(null) == InstallForm.Unknown && InstallLayout.ClassifyRuntimeConfig("{}") == InstallForm.Unknown,
+    "无法识别的 runtimeconfig 返回 Unknown");
+{
+    var layoutDir = Directory.CreateTempSubdirectory("csh-layout-");
+    try
+    {
+        File.WriteAllText(Path.Combine(layoutDir.FullName, InstallLayout.RuntimeConfigName), "{\"runtimeOptions\":{\"frameworks\":[]}}");
+        File.WriteAllText(Path.Combine(layoutDir.FullName, "coreclr.dll"), "");
+        File.WriteAllText(Path.Combine(layoutDir.FullName, "hostfxr.dll"), "");
+        File.WriteAllText(Path.Combine(layoutDir.FullName, "hostpolicy.dll"), "");
+        Check(InstallLayout.Detect(layoutDir.FullName) == InstallForm.Slim, "runtimeconfig 优先于残留 coreclr（混装按瘦包）");
+        File.Delete(Path.Combine(layoutDir.FullName, InstallLayout.RuntimeConfigName));
+        Check(InstallLayout.IsSelfContained(layoutDir.FullName), "缺 runtimeconfig 时三件套齐全回退判完整包");
+        File.Delete(Path.Combine(layoutDir.FullName, "coreclr.dll"));
+        Check(InstallLayout.Detect(layoutDir.FullName) == InstallForm.Unknown, "残缺目录不误判为完整包");
+    }
+    finally { layoutDir.Delete(true); }
+}
+
+UpdatePackage Pkg(string name) => new(name, new Uri("https://example.com/" + name), 100, "", "");
+UpdatePackage slimPkg = Pkg("ClassSoftwareHub-Setup-slim-dv1.3.0.exe");
+UpdatePackage fullPkg = Pkg("ClassSoftwareHub-Setup-dv1.3.0.exe");
+UpdatePackage[] bothPkgs = [slimPkg, fullPkg];
+Check(UpdateCandidatePicker.IsSlimName("a-slim-b.exe") && !UpdateCandidatePicker.IsSlimName("ClassSoftwareHub-Setup-dv1.3.0.exe"), "瘦包按文件名 -slim 识别");
+var cand = UpdateCandidatePicker.Pick(bothPkgs, runtimeReady: true, currentIsSelfContained: false, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 2 && cand[0] == slimPkg && cand[1] == fullPkg, "瘦包机 + 运行库齐 → 瘦包 → 完整包");
+cand = UpdateCandidatePicker.Pick(bothPkgs, runtimeReady: false, currentIsSelfContained: false, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 1 && cand[0] == fullPkg, "运行库不齐 → 只给完整包");
+cand = UpdateCandidatePicker.Pick(bothPkgs, runtimeReady: true, currentIsSelfContained: true, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 2 && cand[0] == slimPkg && cand[1] == fullPkg, "完整包机 + 运行库齐 + 新版本 → 瘦包在前（迁移）");
+cand = UpdateCandidatePicker.Pick(bothPkgs, runtimeReady: true, currentIsSelfContained: true, migrationAllowed: false, preferFull: false);
+Check(cand.Count == 1 && cand[0] == fullPkg, "完整包机 + 旧版本 → 不迁移，只给完整包");
+cand = UpdateCandidatePicker.Pick(bothPkgs, runtimeReady: true, currentIsSelfContained: false, migrationAllowed: true, preferFull: true);
+Check(cand.Count == 1 && cand[0] == fullPkg, "标记改用完整包 → 只给完整包");
+cand = UpdateCandidatePicker.Pick([slimPkg], runtimeReady: false, currentIsSelfContained: true, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 0, "只有瘦包且本机跑不了 → 空清单（不能报已是最新）");
+cand = UpdateCandidatePicker.Pick([slimPkg], runtimeReady: true, currentIsSelfContained: false, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 1 && cand[0] == slimPkg, "瘦包机 + 只有瘦包 → 仍可用");
+cand = UpdateCandidatePicker.Pick([fullPkg], runtimeReady: false, currentIsSelfContained: true, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 1 && cand[0] == fullPkg, "只有完整包 → 总是可用");
+cand = UpdateCandidatePicker.Pick([], runtimeReady: true, currentIsSelfContained: true, migrationAllowed: true, preferFull: false);
+Check(cand.Count == 0, "无安装包 → 空清单");
+
+
 // ── 9. 边界补充（AppUri / UrlGuard / 转换器）────────────────────
 Console.WriteLine();
 Console.WriteLine("== 9. 解析与守卫边界 ==");

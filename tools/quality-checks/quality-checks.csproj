@@ -48,6 +48,8 @@
     <Compile Include="../../Services/LocalProxy/ProxyHelper/ProxyHosts.cs" />
     <Compile Include="../../Services/LocalProxy/ProxyHelper/ProxyCertificateStore.cs" />
     <Compile Include="../../Shared/Updating/RuntimeProbe.cs" />
+    <Compile Include="../../Shared/Updating/InstallLayout.cs" />
+    <Compile Include="../../Shared/Updating/UpdateCandidatePicker.cs" />
     <!-- ⚠️ 相对路径指向产品里的同一份文件：改了产品代码，这里跑的就是改后的 -->
     <Compile Include="..\..\Services\FeatureGate.cs" />
     <Compile Include="..\..\Core\UrlGuard.cs" />
