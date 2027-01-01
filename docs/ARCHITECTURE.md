@@ -1,102 +1,55 @@
-# 桌面端架构与接手指南
+# 架构与跨模块维护
 
-## 接到任务的第一步
+先按[模块索引](MODULE_INDEX.md)找到文件，再用本文判断规则放在哪一层。具体回归项目见[影响清单](CHANGE_IMPACT.md)。M 编号是检索线索，跨模块调用还要搜索代码。
 
-先读根目录 AGENTS.md 对应章节，再运行 git status --short 和 git diff --stat。未跟踪的文件也可能是上轮修复的一部分。记录基准提交、已有改动和用户能观察到的结果。先找第二个入口，再改第一个入口。用 git grep 搜索类名、XAML 事件名、设置键和项目文件的 Compile Include，同时检查未跟踪文件。
+## 职责边界
 
-在仓库根目录用 Windows PowerShell 运行以下命令。需要 .NET 10 SDK 和主项目要求的 Windows SDK。完整命令默认还原依赖，已还原且项目引用没变时可加 -NoRestore。-LocalOutput 只在本次进程中跳过 Directory.Build.props 的 E 盘重定向，输出到各项目 bin 和 obj。若该文件以后增加其他编译规则，先复核此选项。
+| 改动 | 归属与例子 | 边界 |
+|---|---|---|
+| 解析、筛选、校验、排序 | Core，例如 [LookupRules](../Core/Dictionary/LookupRules.cs) | 显式传入输入和时间。新规则不读窗口、磁盘或全局设置。离线测试链接产品源码 |
+| 网络、文件、设备 | Services，例如 [LogReader](../Services/LogReader.cs) | 服务持有资源，区分取消、部分完成和失败。画刷和控件留在界面层 |
+| 跨客户端协议 | [Shared](../Shared/README.md) | 核对所有项目的 Compile Include 和目标框架。AnnounceService 的既有界面依赖是特例 |
+| 交互与生命周期 | Pages、Views、Controls | 页面持有选择、焦点、计时与订阅。共享算法与窗口独有的显示差异分开 |
+| 偏好与升级 | [SettingsStore](../Services/SettingsStore.cs)、[FeatureGate](../Services/FeatureGate.cs) | 读取旧样例、保存、再次加载，比较其他偏好。前瞻开关分别测开和关 |
 
-~~~powershell
-.\tools\verify-refactor.ps1 -ArchitectureOnly
-.\tools\verify-refactor.ps1 -LocalOutput
-~~~
+## 启动与更新
 
-完整检查依次运行架构检查、质量测试、包测试和桌面 Debug 构建，失败即停。架构检查按源码文本匹配，只覆盖本轮指定的依赖和入口。重命名时同步更新检查并演示一次反例，禁止删断言换绿灯。它无法判定运行时行为、间接依赖和界面效果。
+- **M24、M25**　从 [App](../App.xaml.cs) 和 [StartupRules](../Core/StartupRules.cs) 追踪首启、主窗隐藏、启动画面和二次唤醒。最小化与启动画面是不同条件。OOBE 会话见 [OobeSession](../Views/Oobe/OobeSession.cs)。用旧配置、新装、未完成引导和右键带文件分别验证。
+- **M26**　[InstallLayout](../Shared/Updating/InstallLayout.cs) 判形态，[SlimPackageGate](../Shared/Updating/SlimPackageGate.cs) 查运行库，[UpdateSelection](../Shared/Updating/UpdateSelection.cs) 采样，[UpdateCandidatePicker](../Shared/Updating/UpdateCandidatePicker.cs) 筛选并排序。检查历史版本、同版重试和不同架构时从这里开始。
+- **M26**　[UpdateResume](../Services/Updating/UpdateResume.cs) 决定待装恢复，[UpdateFlow](../Services/Updating/UpdateFlow.cs) 在退出前复核、记录并调起安装器。[UpdateService](../Shared/Updating/UpdateService.cs) 消费本次结果，[RollbackCache](../Shared/Updating/RollbackCache.cs) 保留尝试与回退信息。[启动壳](../Bootstrapper/Program.cs) 还会处理启动失败。预读不应消耗重启标记。迁移能力、备份与恢复步骤见[构建指南](../BUILDING.md)。
+- **M27**　[网络恢复](../Services/LocalProxy/NetworkRecovery.cs) 先确认 hosts，刷新 DNS 成功才删记录。证书由代理服务单独清理。PAC 前后重读。外部软件修改代理或用户拒绝时，保留恢复依据。
 
-## 改动应该放在哪里
+## 投稿与内容
 
-| 需要改什么 | 首选位置 | 责任边界 |
-| --- | --- | --- |
-| 查询分派、格式、排序、校验 | Core 下按功能建纯规则，例如 Core/Dictionary/LookupRules.cs | 输入值和时间显式传入。新规则不读窗口、全局设置或磁盘，不引用 Services。优先链接同一源码做离线测试 |
-| 文件、网络、设备、系统操作 | Services 下对应功能目录 | 服务持有资源，返回数据或结果。新服务不操作具体控件。失败要区分取消、部分完成和失败，系统改动后重读确认 |
-| 多个客户端共用的协议 | Shared | 先查所有链接该文件的项目，保持旧目标框架兼容。禁止新增 WinUI 依赖。只改桌面交互时不要改协议 |
-| 交互、主题、剪贴板 | Controls、Pages、Views | 页面持有当次选择、焦点、计时器、取消令牌和可视状态。可复用的界面反馈放 Controls。禁止在两个窗口分别实现业务算法 |
-| 保存与升级 | 找现有设置读写入口和 AGENTS.md 第 6 节 | 沿用字段名、默认值和旧语义。缺失、非法、未知字段分别建样例，读写后核对用户的其他偏好。迁移需可重复执行 |
-| 预览版入口 | Services/FeatureGate.cs 与现有入口 | 只在入口选一次整套实现。新旧界面各自持有可变状态，退回旧版仍能使用。转正按第 13 节处理 |
+**M03 软件投稿**　旧深链、搜索和软件页都应进入 [SubmitWindow](../Views/SubmitWindow.xaml.cs)。步骤通过草稿交换数据，避免跨页读取控件。关闭保存草稿，成功留在结果页。字段从 [SubmitDraft.BuildPayload](../Views/Submit/SubmitDraft.cs) 发出，在 [SoftwareApp](../Data/SoftwareApp.cs) 读回。新增字段还要与站点投稿接口和站点读取白名单核对。测试用例要经过写入、读取和显示，单测请求成功不足以证明字段保留。
 
-以上是新增代码的依赖方向。日志读取、解析和统计已脱离 WinUI，画刷只在 Controls/LogBrushes.cs 中查找。Shared/Net/AnnounceService.cs 仍引用 Views，检查只豁免原有那行导入。这些例外不能复制到新模块。既有 Data 和 Core 文件要逐个核对依赖，目录名不代表纯逻辑。
+- [SubmissionRules](../Core/SubmissionRules.cs) 负责下载项、校验值和导出。[SubmissionTransport](../Services/SubmissionTransport.cs) 处理请求入口。模拟超时不能证明服务端尚未入库，避免自动重复投稿。
+- [PreviewImageProbe](../Shared/Net/PreviewImageProbe.cs) 检查扩展名、文件头、大小与像素。按常量构造上限及超限样本，另测第六张和伪造扩展名。[OssUpload](../Shared/Net/OssUpload.cs) 使用 preview 用途。草稿保存 `/api/preview?k=…` 规范地址，禁止保存临时签名和对象存储直链。服务端仍需独立校验。
 
-## 一次只交付一件可验证的事
+**M04、M16 软件图标**　[GithubContentSync](../Shared/Net/GithubContentSync.cs) 按变更 URL 调用 [AppIconCache.MarkStale](../Services/AppIconCache.cs)，[ContentIcons](../Services/ContentIcons.cs) 处理复用与刷新。命中缓存仍需检查 stale。改图测试同时保留另一张未变化图标，验证离线、重连、快速滚动和切页返回。不为一张图重建整个 GridView。大图按目标尺寸解码，XAML 图像对象在 UI 线程创建。
 
-1. 写一句验收条件，列出所有入口和必须保持的差异。先用旧实现跑一遍，留好失败样本。对已有改动单独备份，包含新增文件。
-2. 先补行为测试，再提取最小共享函数，最后换入口。只有两个入口确实遵循相同规则时才合并。不要顺手换框架、改布局、改版本、重排无关文件。
-3. 窗口关闭或页面卸载时取消任务、停止定时器并解除订阅。连续查询时仅最后一次结果可更新当前界面。切换线程后确认窗口仍有效。不得把窗口存入静态服务。
-4. 运行完整检查，比较改动前后的 XAML、资源、设置样例和可见文案。所需真机缺失时记录“未验证”。禁止用删除测试、兼容路径、必要注释来降低行数。
-5. 每批保留独立补丁或独立提交。发现回归时先反向检查补丁，再撤回对应改动。若有后续依赖，逆序撤回。冲突时停止自动回退，保护用户改动，禁止强制重置。
+**M05 首页公告**　[NoticeFeed](../Shared/Net/NoticeFeed.cs) 负责拉取和缓存，[Notice](../Data/Notice.cs) 解析。核对公告文件名、版本、有效期和两版首页。公告只读，不新增已读回传，不记录正文。沿用 Title、Message、ActionButton 和到期下架行为。
 
-## 本轮人工验收表
+## 容易漏测的第二入口
 
-| 入口 | 操作与预期 |
-| --- | --- |
-| 查词页和快捷浮窗分别操作 | 空输入无请求。自动、单词、中文、翻译各试一次。快速换词再关闭，无旧结果覆盖。比较复制文本、失败提示和浮窗焦点 |
-| 旧设置副本 | 历史缺时间列、大小写重复、超过十条，重启后核对顺序和时间对齐。检查无关设置不变 |
-| 日志页和详情窗 | 切换本次、历史与升级前目录。app.log 在前，其余按修改时间倒序。核对详情指定会话、截断阈值、跟随滚动、导出目录和隐私提醒 |
-| UI 基准 | 同一窗口大小下分别比较浅色、深色、100% 和 150% 缩放，保存前后截图。保留键盘与触控行为 |
-| 发版前独立验收 | 隔离环境验证启动、运行库缺失、升级中断与回滚、撤销证书、网络恢复。真机验证 PPT 触控、U 盘、多屏贴图、侧栏与服务端联调。不得把编译结果填入此栏 |
+| 模块 | 规则与入口 | 特别容易漏掉的行为 |
+|---|---|---|
+| M01 查词 | LookupRules、[查词页](../Pages/DictionaryPage.xaml.cs)、[快捷浮窗](../Views/QuickLookupWindow.xaml.cs) | 空输入不发请求，快速切词不显示过期结果。旧历史缺时间、大小写重复时检查顺序 |
+| M02 日志 | LogReader.TryAppend、[LogListBehavior](../Controls/LogListBehavior.cs) | 页面和详情窗保留各自截断阈值。追加、文件截断、重开、跟随、主题和导出均检查 |
+| M12 函数 | [函数图像页](../Pages/FunctionPlotPage.xaml.cs) 与网页资源 | 无 WebView2 时保留原生兜底。表达式不可当代码执行 |
+| M18 磁盘 | [DiskUsage](../Services/DiskUsage.cs) | 扫描生成目录树，进入子目录复用结果，取消与拒绝访问不能卡住界面 |
+| M19 文章 | [DocBlock](../Services/Docs/DocBlock.cs)、[解析](../Services/Docs/MarkdownDocParser.cs)、[显示](../Controls/DocView.cs)、[文本读取](../Services/Docs/DocReading.cs) | 同时检查页面与 AI 读取。正文中的竖线不应误判为表格。调整路由时同步核对[文章来源](README.md#数据来源)中的应用内链接 |
+| M20 编辑 | [MicaEditorWindow](../Views/Markdown/MicaEditorWindow.xaml.cs)、[编辑](../WebTools/mica/index.html)、[导出](../WebTools/mica/export.html)、[演示](../WebTools/mica/presentation.html) | 工具、托盘和文件关联共用窗口。验证保存、相对图片、导出后关闭、演示退出恢复焦点。保留第三方许可 |
+| M21 AI | [ChatSession](../Services/HubAi/ChatSession.cs)、[ToolRunner](../Services/HubAi/ToolRunner.cs) | 旧会话经 EnsureTree 补齐结构，续聊挂 CurrentId，重发保留父节点。取消后每个 tool_call 也要有对应响应。模型输出不能授予权限 |
+| M29、M31 浮窗 | U 盘到达、截图和贴图 | 拔出、跨屏、动画中关闭、焦点恢复与硬件操作需实机验证 |
 
-## 第二至第五阶段的维护入口
+## 侧栏与多屏
 
-下列代码已落地。离线断言和编译只验证其覆盖的条件。发版前请在隔离环境按表逐项验收，保留操作记录。先处理回归，再进入 dv1.3。
+1. **注册**　在 [SidebarModules.All](../Data/SidebarModule.cs) 确认稳定 Id 和 Kind。按已有 Palette、Page、Window、Action、Panel 分派。检查 SettingsStore 的 EnsureNewSidebarModules，迁移追加新编号，保留用户排序和隐藏选择。
+2. **定位**　[ToolSidebarWindow](../Views/ToolSidebarWindow.xaml.cs) 按边管理多个实例。[Layout](../Views/ToolSidebarWindow.Layout.cs) 处理工作区与 DPI，[SidebarGeometry](../Core/SidebarGeometry.cs) 接收物理像素，[Drag](../Views/ToolSidebarWindow.Drag.cs) 保存换边后的新轴比例。改变方向时调整布局，避免搬动控件丢失滚动和焦点。快捷应用图标走 [AppIconService](../Services/AppIconService.cs)。
+3. **交互**　菜单弹出时抑制自动收起，关闭时恢复。旧动画不能覆盖新状态。讲台动作结束再还原焦点，确认框尚未完成时保留焦点。区分真实边条拖动和[布局页拖动](../Pages/SidebarLibraryPage.Drag.cs)，分别验证鼠标、触摸长按、滚动和离页取消。
+4. **验收**　M08 与 M23 一起测。左右两侧同时显示，跨不同缩放和负坐标屏幕拖动，换边后重启，拔插显示器。性能对比使用同机相同操作，日志条数不能替代响应时间。
 
-| 功能 | 规则来源与保留差异 | 仍需验收 |
-| --- | --- | --- |
-| 日志 | Services/LogReader.cs 读取、解析、统计，Core/LogLevel.cs 定义级别。Controls/LogBrushes.cs 只管配色。两个窗口保留各自的截断阈值 | 同一会话在两处切换主题、过滤、滚动、导出，对比截断范围内的结果 |
-| 投稿 | Core/SubmissionRules.cs 管下载项、校验值和导出。Services/SubmissionTransport.cs 负责按顺序尝试入口。投稿统一走向导，旧提交页已删除；草稿、认证处理器、加密和必填提示只在向导内保留。Shared/Net/SubmitClient.cs 保留未替换 | 使用测试端点验证双击、取消重试、服务器明确拒绝与断网恢复，禁止用真实投稿试运行。模拟超时无法证明服务端未入库 |
-| 侧栏 | Core/SidebarGeometry.cs 只收物理像素。Layout 负责工作区与 DPI，Drag 负责指针、保存与窗口同步。换边保存新轴比例。每次拖动的位置日志只记前 3 次和之后每 30 次，其他诊断独立 | 双屏负坐标、跨 DPI、双侧联动、自由换边后重启、显示器拔插。同机测量响应时间。日志数量不能代替延迟指标 |
-| 启动 | Core/StartupRules.cs 区分主窗隐藏、首启延后和启动画面。启动画面另查用户设置、互斥量与审计。最小化不强制禁用启动画面 | 旧配置、新用户、右键带文件、最小化、命令面板、二次启动。确认无重复主窗 |
-| 更新 | Shared/Updating/InstallLayout.cs 核对 runtimeconfig 和运行库文件，形态冲突时禁用瘦包，完整包迁移要求新版 m1 瘦包，UpdateCandidatePicker 只排候选，UpdateSelection 采样运行库与本版本标记。Services/Updating/UpdateResume.cs 只负责重启标记与待装决策。UpdateFlow 仍负责安装前校验、清理待装记录、写尝试版本与包类型、拉起安装器及退出。瘦包安装失败记「改用完整包」，完整包失败才阻止版本；预读不能消费标记 | 快照机测试完整包→瘦包迁移、瘦包失败后下次改用完整包、发布缺完整包时明确提示、错误版本、15 分钟过期、无法启动安装器、证书撤销、断电、回滚后再次启动。不能跳过包验证 |
-| 网络恢复 | Services/LocalProxy/NetworkRecovery.cs 先确认 hosts，再刷新 DNS，成功才删记录。证书清理由 ProxyAccelerationService 的 finally 单独负责。PAC 写入前后均重读，无端口记录的候选脚本只在正常前台启动确认。隐藏、首次引导或拒绝时保留 | 隔离机模拟外部代理变更、访问拒绝、恢复期间退出、证书清理失败和多次重试。不要把本机代理当作测试夹具 |
+## 扩展设计约束
 
-### 下一位 Agent 的首项任务
-
-从日志双窗口验收开始。记录基准提交、系统版本、缩放和主题。按上表自上而下填写通过、失败或未验证，遇到失败给出最小复现。一次只修改对应行的规则和测试。涉及用户配置或真实系统操作时，保存可还原的测试副本。没有设备时保留未验证项，禁止把模拟结果改写成实机通过。
-
-## dv1.3 扩展约束
-
-- 插件系统先做静态清单和假插件。声明稳定标识、协议版本、所需能力、启停与释放行为。未知版本、冲突标识、未授权能力默认拒绝。界面只展示宿主登记的操作。加载外部代码之前单独设计隔离与信任机制，进程内接口不能充当安全隔离。
-- 智教联动先做协议适配器和模拟端。业务层只收标准化事件及操作结果。超时、断线、乱序和重复消息需要样例。以事件标识去重，重连时重新读状态。默认关闭，关闭后释放连接，不影响本地课堂工具。
-- AI 沿用 Services/HubAi/ToolRunner.cs 的只读白名单。模型输出、插件声明、远端消息都不能授予权限。执行前由宿主检查操作与参数，未知操作拒绝，记录脱敏结果。不得借联动或插件绕开只读限制。任何扩大权限的方案另行评审。
-- 三者先分别通过关闭、启用、异常、恢复、旧配置升级测试，再做组合联调。不要预先建设通用事件总线或把所有状态放入一个全局对象。
-
-## 交接时复制这张清单
-
-- 基准提交和已有未提交改动 — 填写来源与备份位置
-- 本批唯一目标 — 填写用户可观察的行为和保留差异
-- 入口与唯一规则来源 — 填写文件、调用方、设置键和旧版回退点
-- 已运行 — 填写命令、退出码、测试数、截图或日志
-- 未验证 — 填写缺少的设备、环境或样例，禁止写成已通过
-- 回退 — 填写补丁路径、依赖顺序和回退后复测项
-- 下一步 — 指定一个文件、一项改动和一条可复现验收条件
-
-## 第六至第十阶段维护入口
-
-| 改动 | 代码入口 | 验收条件 |
-| --- | --- | --- |
-| AI 面板 | Pages/HubAiPage.Request.cs、Messages.cs、Snapshot.cs | 取消后重发，切页再返回，核对消息顺序、快照与只读权限 |
-| 侧栏库拖动 | Pages/SidebarLibraryPage.Drag.cs、Ghost.cs | 长按后离页，检查拖影、计时器和渲染事件均释放，再进入只触发一次 |
-| U 盘浮窗 | Views/UsbArrivalFlyoutWindow 的 Dock、Interaction、Animation、Shape 分文件 | 拔出、跨屏、动画中关闭，复测定位与焦点 |
-| 日志跟随 | Services/LogReader.TryAppend、Controls/LogListBehavior | 两处打开同一日志，追加、截断、关闭再开，分别检查滚动和行数限制 |
-| 抽号与文本 | Core/NumberDraw、MarkdownSyntax、ByteDisplay | 双入口边界、重复抽取、导出与显示的一致性 |
-
-### 新增功能的最小模板
-
-- 页面或工具。先填入口、工具 Id、导航与旧版行为，再写 Loaded 订阅和 Unloaded 对称释放。列出重复进入和取消时的预期结果。
-- 设置。记录键名、类型、旧默认值和非法值处理。在 tools/quality-checks 补读旧配置、保存、二次加载的用例。
-- 服务。列出输入、输出、资源所有者、取消路径和失败后状态。把纯规则独立放在 Core，两个调用入口共用同一份源码。
-- 提交说明。填写影响的入口、保留差异、离线测试、实机未测项、补丁和回退顺序。
-
-### 源码扫描
-
-完整检查包含 tools/source-audit。使用 .NET 10 和 PowerShell 7，运行完整检查后执行 ./tools/source-audit/test.ps1。后者在临时目录复测五个场景。GitHub 工作流 desktop-checks.yml 供拉取请求和手动触发，尚需在远端验证。
-
-重复组按方法体至少 40 个完全相同的词法单元判断。私有方法按标识符只出现一次筛选，无法推断反射或条件编译。跳过工具、生成目录和重解析点。reviewed.txt 按路径和方法名保留现状，不代表可删除。先查实际调用再调整清单。新发现和已经失效的清单条目都会使检查失败。仅在核实原因后修改对应行，禁止批量刷新清单。
+涉及插件或外部教学系统时，先在模拟端验证协议版本、稳定标识、所需权限、启停与释放。未知操作、冲突标识和未授权能力默认拒绝。宿主在执行前检查参数，进程内接口不能隔离不受信任的代码。外部事件按标识去重，测试超时、乱序、断线和重连后的状态同步。关闭联动后，本地课堂工具仍可使用。
