@@ -51,20 +51,27 @@ dotnet publish ClassSoftwareHub.Desktop.csproj -c Release -r win-x64 -p:Platform
 # 运行时差异清单（完整包有、瘦包没有的文件）：瘦包装在完整包上时按它移走旧运行时
 node tools\gen-slim-manifest.mjs dist\app dist\app-slim dist\runtime-leftovers.txt
 
+if ($LASTEXITCODE) { throw "生成迁移清单失败" }
+# PowerShell 7，在副本中验证迁移及逐文件恢复
+./tools/test-slim-migration.ps1 -Published -Compiler "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+
 # 分别打包（产物名带不带 -slim 由 /DSlim 决定；瘦包会嵌入上一步的清单）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss
-& "$env:LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\ClassSoftwareHub.iss /DPayloadDir=..\dist\app-slim /DSlim=1
 ```
 
 - 瘦包要求本机已装 **.NET 10 基础运行时 + ASP.NET Core 10 运行时**（同一目录成对）、**Windows App Runtime 2.5+** 与 **VC++ x64 运行库**；安装器会先查，
   缺了就提示改用完整包。
 - 更新器选包时由 `UpdateCandidatePicker` 按「形态（读 runtimeconfig）+ 运行库 + 本版本标记」生成候选清单：
-  运行库齐备时瘦包在前、完整包兜底；完整包机器遇到新版本会顺带迁移到瘦包（旧版本不做迁移）。
+  运行库齐备时瘦包在前、完整包兜底；完整包仅对带 `-slim-m1-` 标识的新版本尝试迁移。已装瘦包仍可选旧格式瘦包。
   本机跑不了瘦包只给完整包；**缺完整包时明确提示而不是当成已是最新**。
 - 完整包 → 瘦包迁移靠瘦包安装器里嵌入的差异清单：旧运行时文件移进目录下 `.runtime-backup`，瘦包装完删掉；
-  中途失败由安装器移回原处。**清单缺失或含非法路径时拒绝迁移**，构建顺序别漏掉上面的生成步骤。
+  安装前核对清单、路径和 SHA-256。旧运行库内容不同或存在未知根目录 DLL 时停止迁移，下次检查改用完整包。
+  中途失败由安装器移回原处。若断电或恢复遇到同名文件，先备份整个目录，保留 `.runtime-backup` 并用完整包修复。
+  `journal.txt` 每行记录编号、SHA-256 和相对路径，对应 `编号.bak`。核对缺失文件及哈希后再人工恢复，避免覆盖现有文件。
+  确认应用启动正常后将备份移出安装目录，遗留备份会阻止后续瘦包更新。
 - 发版脚本传瘦包：`--slim dist\installer\...-slim.exe`（文件名必须以 `-slim.exe` 结尾）。
-  上传时脚本会把它改名成 `ClassSoftwareHub-Setup-slim-dv<版本>.exe`：GitHub 的资产列表按**字母序**返回，
+  脚本识别到安装器内的 `CSH-Migrate1` 才会发布为 `ClassSoftwareHub-Setup-slim-m1-dv<版本>.exe`，旧包沿用 `-slim-dv`。请勿手工给旧包添加标识：GitHub 的资产列表按**字母序**返回，
   原来的 `…-slim.exe`（`-` 0x2D）会排在 `….exe`（`.` 0x2E）前面，1.3 及更早的客户端「取第一个含 md5 的资产」
   就会把**瘦包的 md5 配给完整包**，校验永远不过。改到版本号前面后两个名字都以 `…Setup-` 开头，`d` < `s`，
   完整包与它的 .md5 稳定排在前面。客户端仍按「名字里含 `-slim`」识别瘦包，不受位置影响。

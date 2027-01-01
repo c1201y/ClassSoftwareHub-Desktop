@@ -366,6 +366,7 @@ Check(UpdateChannels.ToText(UpdateChannel.Insider) == "insider" && UpdateChannel
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.4.exe") == "1.2.4", "从完整包文件名取版本");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.5-insider1.1.exe") == "1.2.5-insider1.1", "从预览包文件名取版本");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-slim-dv1.2.4.exe") == "1.2.4", "瘦包文件名也取出版本");
+Check(RollbackCache.VersionFromFileName("Setup-dv1.3.0-slim.exe") == "1.3.0" && RollbackCache.VersionFromFileName("Setup-slim-m1-dv1.3.0.exe") == "1.3.0", "本地与发布瘦包解析同一版本");
 Check(RollbackCache.VersionFromFileName("x-DV1.0.0.EXE") == "1.0.0", "大小写不敏感");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-1.2.4.exe") is null, "无 -dv 标记返回 null");
 Check(RollbackCache.VersionFromFileName("ClassSoftwareHub-Setup-dv1.2.4.zip") is null, "非 exe 返回 null");
@@ -395,7 +396,7 @@ Check(InstallLayout.ClassifyRuntimeConfig(null) == InstallForm.Unknown && Instal
         File.WriteAllText(Path.Combine(layoutDir.FullName, "coreclr.dll"), "");
         File.WriteAllText(Path.Combine(layoutDir.FullName, "hostfxr.dll"), "");
         File.WriteAllText(Path.Combine(layoutDir.FullName, "hostpolicy.dll"), "");
-        Check(InstallLayout.Detect(layoutDir.FullName) == InstallForm.Slim, "runtimeconfig 优先于残留 coreclr（混装按瘦包）");
+        Check(InstallLayout.Detect(layoutDir.FullName) == InstallForm.Unknown, "混装目录不可继续瘦包更新");
         File.Delete(Path.Combine(layoutDir.FullName, InstallLayout.RuntimeConfigName));
         Check(InstallLayout.IsSelfContained(layoutDir.FullName), "缺 runtimeconfig 时三件套齐全回退判完整包");
         File.Delete(Path.Combine(layoutDir.FullName, "coreclr.dll"));
@@ -405,7 +406,7 @@ Check(InstallLayout.ClassifyRuntimeConfig(null) == InstallForm.Unknown && Instal
 }
 
 UpdatePackage Pkg(string name) => new(name, new Uri("https://example.com/" + name), 100, "", "");
-UpdatePackage slimPkg = Pkg("ClassSoftwareHub-Setup-slim-dv1.3.0.exe");
+UpdatePackage slimPkg = Pkg("ClassSoftwareHub-Setup-slim-m1-dv1.3.0.exe");
 UpdatePackage fullPkg = Pkg("ClassSoftwareHub-Setup-dv1.3.0.exe");
 UpdatePackage[] bothPkgs = [slimPkg, fullPkg];
 Check(UpdateCandidatePicker.IsSlimName("a-slim-b.exe") && !UpdateCandidatePicker.IsSlimName("ClassSoftwareHub-Setup-dv1.3.0.exe"), "瘦包按文件名 -slim 识别");
@@ -427,6 +428,22 @@ cand = UpdateCandidatePicker.Pick([fullPkg], runtimeReady: false, currentIsSelfC
 Check(cand.Count == 1 && cand[0] == fullPkg, "只有完整包 → 总是可用");
 cand = UpdateCandidatePicker.Pick([], runtimeReady: true, currentIsSelfContained: true, migrationAllowed: true, preferFull: false);
 Check(cand.Count == 0, "无安装包 → 空清单");
+var oldSlim = Pkg("Setup-slim-dv1.4.0.exe");
+Check(!UpdateCandidatePicker.Pick([oldSlim], true, true, true, false).Any(), "完整包拒绝旧迁移器");
+Check(UpdateCandidatePicker.Pick([oldSlim], true, false, true, false).Single() == oldSlim, "瘦包升级保留旧命名兼容");
+Check(UpdateCandidatePicker.Pick([slimPkg,fullPkg], true, true, true, true).Single() == fullPkg, "迁移失败保留同版本完整包");
+var cpu = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
+var other = cpu == System.Runtime.InteropServices.Architecture.X64 ? "arm64" : "x64";
+Check(!UpdateCandidatePicker.Pick([Pkg($"Setup-{other}.exe")], true, false, true, false).Any(), "拒绝纯异架构发布");
+var nativeSlim = Pkg($"Setup-{cpu}-slim-m1-dv1.3.0.exe");
+Check(UpdateCandidatePicker.Pick([fullPkg,nativeSlim], true, true, true, false).SequenceEqual(new[]{nativeSlim,fullPkg}), "同架构瘦包保留中性完整包");
+Check(RollbackCache.MatchesOutcome("id 37", "id", out var resultCode) && resultCode == 37, "安装结果匹配本次 ID");
+Check(!RollbackCache.MatchesOutcome("old 1", "id", out _) && !RollbackCache.MatchesOutcome("2", "id", out _), "忽略迟到或无 ID 的旧结果");
+Check(RollbackCache.MatchesOutcome("3010", null, out var legacyCode) && legacyCode == 3010, "旧安装结果兼容");
+Check(!RollbackCache.MatchesOutcome("id invalid", "id", out _), "无效结果不封锁版本");
+var instant = DateTime.UtcNow;
+Check(!RollbackCache.ShouldBlock("2.0", "2.0", "2.0") && RollbackCache.ShouldBlock("2.0", "2.0", "2.1") && RollbackCache.ShouldBlock("2.0", "2.0", null), "同版本重试优先，完整包失败后恢复跳过");
+Check(!RollbackCache.ShouldExpire(instant, instant.AddMinutes(-2)) && RollbackCache.ShouldExpire(instant, instant.AddDays(-2)), "安装中的记录保留，超时记录过期");
 
 
 // ── 9. 边界补充（AppUri / UrlGuard / 转换器）────────────────────

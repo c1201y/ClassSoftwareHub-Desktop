@@ -145,7 +145,14 @@ internal static class Program
                 return;
             }
 
-            RollbackCache.WriteBlockMarker(currentVersion, "缺少运行库，已回滚");
+            if (InstallLayout.Detect(AppDomain.CurrentDomain.BaseDirectory) == InstallForm.Slim)
+                RollbackCache.WritePreferFull(currentVersion, "启动时缺少运行库，需完整包");
+            else
+            {
+                if (RollbackCache.CompareVersions(RollbackCache.ReadPreferFullVersion() ?? "", currentVersion) == 0)
+                    RollbackCache.ClearPreferFull();
+                RollbackCache.WriteBlockMarker(currentVersion, "缺少运行库，已回滚");
+            }
 
             if (RollbackCache.Launch(candidate, out var error)) return;
 

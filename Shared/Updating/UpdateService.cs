@@ -135,7 +135,7 @@ public sealed class UpdateService
                 RollbackCache.ClearBlockMarker();
                 AppLog.Info("update", $"回滚记录作废｜当前版本={currentVersion} 已能正常运行");
             }
-            else if (VersionCompare.Compare(blocked, newest.Version) == 0)
+            else if (RollbackCache.ShouldBlock(blocked, newest.Version, RollbackCache.ReadPreferFullVersion()))
             {
                 AppLog.Warn("update",
                     $"检查更新｜结果=跳过｜原因=该版本在本机曾无法运行（已回滚）｜被挡版本={blocked}｜通道={ch}");
@@ -612,8 +612,7 @@ public sealed class UpdateService
     ///
     /// ⚠️ 必须以 <c>/V:ON</c> 启用延迟变量扩展，才能在安装器退出后取到其退出码
     ///    （<c>%errorlevel%</c> 在整行解析时即被展开，取到的是 ping 的退出码，无意义）。
-    ///    路径含 <c>!</c> 时延迟扩展会破坏路径，此时退回不记录退出码；
-    ///    读取方将 null 视为无记录，不产生误报。
+    ///    经环境变量延迟展开路径及参数，保留路径和任务参数中的感叹号。
     /// </summary>
     private static void LaunchThroughCmd(string installerPath, string commandLine)
     {
@@ -626,12 +625,9 @@ public sealed class UpdateService
         var outcome = InstallOutcomePath;
         try { File.Delete(outcome); } catch { /* 上一次的残留，盖不掉也无妨 */ }
 
-        var canRecord = installerPath.IndexOf('!') < 0 && outcome.IndexOf('!') < 0;
-        var arguments = canRecord
-            ? $"/V:ON /c {delay} & {commandLine} & echo !errorlevel! >\"{outcome}\""
-            : $"/c {delay} & {commandLine}";
-
-        var psi = new ProcessStartInfo("cmd.exe")
+        // 延迟展开结果不会再次解析其中的 ! 或 %。仅把固定命令写入命令行。
+        var arguments = $"/D /V:ON /c {delay} & !CSH_COMMAND! & echo !CSH_ID! !errorlevel! >\"!CSH_RESULT!\"";
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
             Arguments = arguments,
             UseShellExecute = false,
@@ -640,6 +636,10 @@ public sealed class UpdateService
 
         try
         {
+            psi.Environment["CSH_COMMAND"] = commandLine;
+            psi.Environment["CSH_ID"] = RollbackCache.ActiveAttemptId ?? "";
+            psi.Environment["CSH_RESULT"] = outcome;
+            psi.Environment.Remove("ERRORLEVEL");
             // 仅启动 cmd 进程即返回（调用方随后必须立即退出应用）；
             // 退出码由 cmd 在安装器结束后写入文件，本进程不等待。
             Process.Start(psi)?.Dispose();
@@ -647,6 +647,7 @@ public sealed class UpdateService
         }
         catch (Exception ex)
         {
+            RollbackCache.ClearAttempt();
             throw new InvalidOperationException($"启动安装程序失败：{ex.Message}", ex);
         }
     }
@@ -664,8 +665,9 @@ public sealed class UpdateService
     /// ⚠️ 3010 / 1641 是「安装成功、等待重启」，按 0 处理并置 <see cref="RebootRequired"/>，
     ///    否则上层按「非 0 = 失败」会误报「上次更新可能没有成功」并诱导用户反复重装。
     /// </summary>
-    public static int? ConsumeInstallOutcome()
+    public static int? ConsumeInstallOutcome(out bool retryFull)
     {
+        retryFull = false;
         // 先读走"这次本来要装哪个版本、拉的是哪种包"（由 UpdateFlow 在拉起安装器前写入）。
         var attemptVersion = RollbackCache.ReadAttemptVersion();
         var attemptSlim = RollbackCache.ReadAttemptSlim();
@@ -673,31 +675,34 @@ public sealed class UpdateService
         try
         {
             var path = InstallOutcomePath;
-            if (!File.Exists(path)) return null;
-
-            var text = File.ReadAllText(path).Trim();
-            try { File.Delete(path); } catch { /* 删不掉的话下次再读一次，不会死循环 */ }
-            if (!int.TryParse(text, out var code)) return null;
-            RollbackCache.ClearAttempt();
-
-            if (code is 3010 or 1641)
+            var id = RollbackCache.ReadAttemptId();
+            if (!File.Exists(path) || !RollbackCache.MatchesOutcome(File.ReadAllText(path).Trim(), id, out var code))
             {
-                RollbackCache.ClearPreferFull();
-                RebootRequired = true;
-                AppLog.Info("update", $"上次安装｜结果=成功但需重启｜原始退出码={code}｜处置=重启后完成安装");
+                // 安装器可能还没退出。仅让超时的尝试过期，不据此推断安装失败。
+                if (File.Exists(RollbackCache.AttemptPath) &&
+                    RollbackCache.ShouldExpire(DateTime.UtcNow, File.GetLastWriteTimeUtc(RollbackCache.AttemptPath)))
+                    RollbackCache.ClearAttempt();
+                return null;
+            }
+            File.Delete(path);
+            RollbackCache.ClearAttempt();
+            if (code == 1602) return null; // MSI 用户取消
+
+            if (code is 0 or 3010 or 1641)
+            {
+                RebootRequired = code != 0;
+                // 启动壳可能已因瘦包缺组件发起回滚，不能用安装器的成功码抹掉它。
+                if (!attemptSlim && !string.IsNullOrEmpty(attemptVersion) &&
+                    VersionCompare.Compare(RollbackCache.ReadPreferFullVersion(), attemptVersion) == 0)
+                    RollbackCache.ClearPreferFull();
                 return 0;
             }
-
-            if (code == 0)
-            {
-                // 装成功了：之前「这个版本改用完整包」的标记作废（2027-01-01）。
-                RollbackCache.ClearPreferFull();
-            }
-            else if (!string.IsNullOrEmpty(attemptVersion) && attemptSlim)
+            if (!string.IsNullOrEmpty(attemptVersion) && attemptSlim)
             {
                 // 瘦包安装失败（运行库复查不过 / 迁移被拒等）：不阻止整个版本，
                 // 只记「该版本改用完整包」—— 下次检查用完整包重试一次（2027-01-01）。
                 RollbackCache.WritePreferFull(attemptVersion, $"上次瘦包安装未成功（退出码 {code}）");
+                retryFull = VersionCompare.Compare(RollbackCache.ReadPreferFullVersion(), attemptVersion) == 0;
                 AppLog.Warn("update",
                     $"上次瘦包安装未成功｜退出码={code}｜已标记该版本改用完整包={attemptVersion}");
             }
@@ -707,6 +712,8 @@ public sealed class UpdateService
             // 形成「失败 → 回滚 → 再装」死循环。
             if (code != 0 && !string.IsNullOrEmpty(attemptVersion) && !attemptSlim)
             {
+                if (VersionCompare.Compare(RollbackCache.ReadPreferFullVersion(), attemptVersion) == 0)
+                    RollbackCache.ClearPreferFull();
                 RollbackCache.WriteBlockMarker(attemptVersion, $"上次静默安装失败（退出码 {code}）");
                 AppLog.Warn("update", $"上次安装未成功｜退出码={code}｜已记录跳过版本={attemptVersion}");
             }

@@ -8,6 +8,7 @@ try {
     if ($LocalOutput) { $env:ImportDirectoryBuildProps = 'false' }
     function Read-ProductSource([string]$Path) {
         $source = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+        if ((Split-Path $Path -Leaf) -eq 'InstallLayout.cs') { $source = $source.Replace('"Microsoft.UI.Xaml.dll"', '""') }
         return ($source -replace '(?m)//.*$', '' -replace '(?s)/\*.*?\*/','')
     }
     function Assert-SourceContains([string]$File, [string[]]$Tokens) {

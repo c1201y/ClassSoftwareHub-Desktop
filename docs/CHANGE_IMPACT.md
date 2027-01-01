@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | M01 | 查词与翻译 | Pages/DictionaryPage.xaml.cs | 双入口切模式，连续查词后关浮窗，核对历史和复制内容 | Dictionary,Lookup,DictEntry,Lexicon,Translation,Pronunciation |
 | M02 | 日志与崩溃 | Services/LogReader.cs | 同一会话双窗过滤，追加和截断后核对行数，关闭后停止跟随 | AppLog,Log[A-Z],LocalLogs,LevelChip,CrashReporter,PerfLog |
-| M03 | 投稿与预览 | Views/SubmitWindow.xaml.cs | 投稿旧页与向导各导出一次，测试端拒绝后保留草稿且不重复发送 | (?<!Feedback)Submit,Submission,OssUpload,PreviewImage |
+| M03 | 投稿与预览 | Views/SubmitWindow.xaml.cs | 旧深链、命令行和软件页均打开向导，核对导出，测试端拒绝后保留草稿且不重复发送 | (?<!Feedback)Submit,Submission,OssUpload,PreviewImage |
 | M04 | 软件与下载 | Pages/SoftwarePage.xaml.cs | 首次联网加载，取消后重试下载，核对详情、缓存和安装入口 | Software,(?<!Oobe)Download,Services/Package,ContentStore,ContentIcons,ContentInfo,ContentUpdater,NewlyAdded,DetailPage,AppCategory,StoreLink |
 | M05 | 公告与首页 | Pages/WelcomePage.xaml.cs | 两版首页分别断网重开，验证公告回退和卡片导航 | (?<!Oobe)WelcomePage,NoticeFeed,Data/Notice,EchoCave,QuickLink |
 | M06 | 导航与搜索 | Pages/ShellPage.xaml.cs | 搜索和深链进入同一页，后退后选中项一致 | ShellPage,NavLayout,NavTransitions,SearchIndex,AppUri,Pinyin,StableRank,ShellConfig |

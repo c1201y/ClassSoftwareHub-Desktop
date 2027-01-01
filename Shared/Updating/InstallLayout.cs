@@ -40,19 +40,17 @@ public static class InstallLayout
             if (!Directory.Exists(dir)) return InstallForm.Unknown;
 
             var rc = Path.Combine(dir!, string.IsNullOrEmpty(runtimeConfigName) ? RuntimeConfigName : runtimeConfigName!);
-            if (File.Exists(rc))
-            {
-                var form = ClassifyRuntimeConfig(File.ReadAllText(rc));
-                if (form != InstallForm.Unknown) return form;
-            }
-
-            // runtimeconfig 缺失/读不出：退回三件套同时存在才算完整包，避免把残缺目录当自包含。
-            if (File.Exists(Path.Combine(dir!, "coreclr.dll"))
-                && File.Exists(Path.Combine(dir!, "hostfxr.dll"))
-                && File.Exists(Path.Combine(dir!, "hostpolicy.dll")))
-                return InstallForm.Full;
-
-            return InstallForm.Unknown;
+            var config = File.Exists(rc) ? File.ReadAllText(rc) : "";
+            var form = ClassifyRuntimeConfig(config);
+            bool Has(string file) => File.Exists(Path.Combine(dir!, file));
+            if (form == InstallForm.Slim)
+                return Has("coreclr.dll") || Has("hostfxr.dll") || Has("hostpolicy.dll") ||
+                    Has("System.Private.CoreLib.dll") || Has("Microsoft.UI.Xaml.dll") || Has("Microsoft.WindowsAppRuntime.dll")
+                    ? InstallForm.Unknown : InstallForm.Slim;
+            if (form == InstallForm.Unknown && config.IndexOf("\"frameworks\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                return InstallForm.Unknown;
+            return Has("coreclr.dll") && Has("hostfxr.dll") && Has("hostpolicy.dll")
+                ? InstallForm.Full : InstallForm.Unknown;
         }
         catch (Exception)
         {
@@ -67,7 +65,7 @@ public static class InstallLayout
     {
         if (string.IsNullOrEmpty(json)) return InstallForm.Unknown;
         if (json!.IndexOf("\"includedFrameworks\"", StringComparison.OrdinalIgnoreCase) >= 0)
-            return InstallForm.Full;
+            return json.IndexOf("\"frameworks\"", StringComparison.OrdinalIgnoreCase) >= 0 ? InstallForm.Unknown : InstallForm.Full;
         if (json.IndexOf("\"frameworks\"", StringComparison.OrdinalIgnoreCase) >= 0)
             return InstallForm.Slim;
         return InstallForm.Unknown;

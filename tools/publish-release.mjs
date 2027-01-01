@@ -100,12 +100,14 @@ const md5Path = exePath + '.md5';
 await writeFile(md5Path, `${md5}  ${basename(exePath)}\n`, 'utf8');
 
 // 瘦包同样算哈希并写同名 .md5。文件名必须带 -slim，客户端的选包逻辑按这个名字判断。
+let migrationCapable = false;
 let slimPath = '';
 let slimMd5Path = '';
 let slimMB = '';
 if (slimInstaller) {
   slimPath = resolve(slimInstaller);
   const slimBuf = await readFile(slimPath);
+  migrationCapable = slimBuf.includes(Buffer.from("CSH-Migrate1", "utf16le"));
   const slimMd5 = createHash('md5').update(slimBuf).digest('hex');
   slimMB = (slimBuf.length / 1024 / 1024).toFixed(1);
   slimMd5Path = slimPath + '.md5';
@@ -198,7 +200,7 @@ console.log('2/2 上传资产…');
  */
 function uploadAssetName(base) {
   const m = base.match(/^(ClassSoftwareHub-Setup)-(.*)-slim(\.exe(?:\.md5)?)$/i);
-  return m ? `${m[1]}-slim-${m[2]}${m[3]}` : base;
+  return m ? `${m[1]}-slim-${migrationCapable ? "m1-" : ""}${m[2]}${m[3]}` : base;
 }
 
 const uploads = [

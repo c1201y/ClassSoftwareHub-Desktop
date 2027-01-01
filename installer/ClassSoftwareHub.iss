@@ -74,7 +74,11 @@ AppPublisherURL={#AppSite}
 AppSupportURL={#AppSite}
 VersionInfoVersion=1.2.7.0
 VersionInfoCompany=ClassSoftwareHub开发团队
+#ifdef Slim
+VersionInfoDescription=ClassSoftwareHub Setup CSH-Migrate1
+#else
 VersionInfoDescription=ClassSoftwareHub Setup
+#endif
 VersionInfoCopyright=Copyright © 2026 ClassSoftwareHub开发团队
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
@@ -190,7 +194,8 @@ const
 var
   // 完整包 → 瘦包迁移状态（2027-01-01）：清单内容、备份目录、是否已移走旧运行时文件。
   MigrateLines: TArrayOfString;
-  MigrateCount: Integer;
+  MigrateCount, MovedCount: Integer;
+  Moved: TArrayOfString;
   MigrateActive: Boolean;
   MigrateAppDir: String;
   MigrateBackupDir: String;
@@ -206,130 +211,219 @@ end;
 { 当前目录是不是自带运行时的完整包（自包含发布）。
   权威信号是 runtimeconfig.json 的 includedFrameworks（与桌面版 InstallLayout 同口径）；
   读不到才退回三件套嗅探。⛔ 别只看 coreclr.dll。 }
-function DirIsSelfContained(const Dir: String): Boolean;
+function HasRuntimeHint(const Dir: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'coreclr.dll') or
+    FileExists(AddBackslash(Dir) + 'hostfxr.dll') or
+    FileExists(AddBackslash(Dir) + 'hostpolicy.dll') or
+    FileExists(AddBackslash(Dir) + 'System.Private.CoreLib.dll') or
+    FileExists(AddBackslash(Dir) + 'Microsoft.UI.Xaml.dll') or
+    FileExists(AddBackslash(Dir) + 'Microsoft.WindowsAppRuntime.dll');
+end;
+
+function LayoutOf(const Dir: String): Integer;
 var
   Lines: TArrayOfString;
   I: Integer;
+  Full, Slim, Trio: Boolean;
 begin
-  Result := False;
-  // ⚠️ 是 ClassSoftwareHub.runtimeconfig.json（没有 .exe），不是 exe 文件名加点。
+  Result := 0;
+  Full := False;
+  Slim := False;
   if LoadStringsFromFile(AddBackslash(Dir) + 'ClassSoftwareHub.runtimeconfig.json', Lines) then
-  begin
     for I := 0 to GetArrayLength(Lines) - 1 do
-      if Pos('"includedFrameworks"', Lines[I]) > 0 then
-      begin
-        Result := True;
-        Exit;
-      end;
-    Exit;
-  end;
-  Result :=
-    FileExists(AddBackslash(Dir) + 'coreclr.dll') and
+    begin
+      if Pos('"includedframeworks"', Lowercase(Lines[I])) > 0 then Full := True;
+      if Pos('"frameworks"', Lowercase(Lines[I])) > 0 then Slim := True;
+    end;
+  Trio := FileExists(AddBackslash(Dir) + 'coreclr.dll') and
     FileExists(AddBackslash(Dir) + 'hostfxr.dll') and
     FileExists(AddBackslash(Dir) + 'hostpolicy.dll');
+  if Full and Slim then Exit;
+  if Slim then begin
+    if not HasRuntimeHint(Dir) then Result := 2;
+  end else if Trio then Result := 1;
 end;
 
-{ 清单里的相对路径只从这里过：相对、无盘符、无 ..、无通配符、不以分隔符开头。 }
-function IsSafeRelativePath(const Rel: String): Boolean;
+function DirIsSelfContained(const Dir: String): Boolean;
+begin
+  Result := LayoutOf(Dir) = 1;
+end;
+
+function ReadAttributes(Name: String): Integer;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function SafeLocation(Path: String): Boolean;
+var Attr: Integer; Parent: String;
 begin
   Result := False;
-  if Rel = '' then Exit;
-  if (Rel[1] = '\') or (Rel[1] = '/') then Exit;
-  if (Pos(':', Rel) > 0) or (Pos('*', Rel) > 0) or (Pos('?', Rel) > 0) then Exit;
-  if Pos('..', Rel) > 0 then Exit;
+  while Path <> '' do begin
+    Attr := ReadAttributes(Path);
+    if (Attr <> -1) and ((Attr and $400) <> 0) then Exit;
+    Parent := ExtractFileDir(Path);
+    if Parent = Path then Break;
+    Path := Parent;
+  end;
   Result := True;
 end;
 
-{ 读入并校验差异清单（完整包有、瘦包没有的文件）：一条非法就整份拒绝；空清单不算可迁移。 }
-function LoadMigrateManifest(): Boolean;
-var
-  I: Integer;
-  Rel: String;
+function IsSafeRelativePath(const Rel: String): Boolean;
+var I: Integer;
 begin
   Result := False;
+  if Rel = '' then Exit;
+  if (Rel[1] = '\') or (Pos('..', Rel) > 0) or (Pos('classsoftwarehub.', Lowercase(Rel)) = 1) then Exit;
+  for I := 1 to Length(Rel) do
+    if Pos(Rel[I], 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-\') = 0 then Exit;
+  Result := True;
+end;
+
+function ValidateManifest(): Boolean;
+var I: Integer; Rel: String; Markers: Integer;
+begin
+  Result := False;
+  Markers := 0;
   MigrateCount := 0;
-  try
-    ExtractTemporaryFile('runtime-leftovers.txt');
-    if not LoadStringsFromFile(ExpandConstant('{tmp}\runtime-leftovers.txt'), MigrateLines) then Exit;
-  except
-    Exit;
-  end;
-  for I := 0 to GetArrayLength(MigrateLines) - 1 do
-  begin
-    Rel := Trim(MigrateLines[I]);
-    if Rel = '' then Continue;
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do begin
+    if MigrateLines[I] = '' then Continue;
+    if MigrateLines[I][1] = '=' then Continue;
+    if Pos('|', MigrateLines[I]) <> 65 then Exit;
+    Rel := Lowercase(Copy(MigrateLines[I], 66, MaxInt));
     if not IsSafeRelativePath(Rel) then Exit;
+    if Rel = 'coreclr.dll' then Markers := Markers or 1;
+    if Rel = 'hostfxr.dll' then Markers := Markers or 2;
+    if Rel = 'hostpolicy.dll' then Markers := Markers or 4;
     MigrateCount := MigrateCount + 1;
   end;
-  Result := MigrateCount > 0;
+  Result := (Markers = 7) and (MigrateCount > 0);
 end;
 
-{ 把已移进备份目录的文件移回安装目录并删掉备份目录（失败 / 取消时的退路）。 }
-procedure MigrateRestore();
-var
-  I: Integer;
-  Rel, Src, Dst: String;
+function LoadMigrateManifest(): Boolean;
+begin
+  Result := False;
+  try
+    ExtractTemporaryFile('runtime-leftovers.txt');
+    if LoadStringsFromFile(ExpandConstant('{tmp}\runtime-leftovers.txt'), MigrateLines) then
+      Result := ValidateManifest();
+  except
+    Log(GetExceptionMessage);
+  end;
+end;
+
+function BackupFile(I: Integer): String;
+begin
+  Result := AddBackslash(MigrateBackupDir) + IntToStr(I) + '.bak';
+end;
+
+{ 仅处理本次确实移出的文件。任何还原失败都保留原始副本和清单。 }
+procedure EndMigration(Restore: Boolean);
+var I: Integer; Src, Dst: String; Ok, Done: Boolean;
 begin
   if not MigrateActive then Exit;
-  for I := 0 to GetArrayLength(MigrateLines) - 1 do
-  begin
-    Rel := Trim(MigrateLines[I]);
-    if Rel = '' then Continue;
-    if not IsSafeRelativePath(Rel) then Continue;
-    Src := AddBackslash(MigrateBackupDir) + Rel;
-    if not FileExists(Src) then Continue;
-    Dst := AddBackslash(MigrateAppDir) + Rel;
-    ForceDirectories(ExtractFileDir(Dst));
-    if not RenameFile(Src, Dst) then
-      Log('恢复旧运行时文件失败：' + Rel);
+  Done := True;
+  for I := 0 to MovedCount - 1 do begin
+    Src := BackupFile(I);
+    Dst := AddBackslash(MigrateAppDir) + Moved[I];
+    Ok := False;
+    if SafeLocation(Src) and SafeLocation(Dst) then begin
+      if Restore then begin
+        if not FileExists(Dst) then Ok := RenameFile(Src, Dst);
+      end else Ok := DeleteFile(Src);
+    end;
+    if not Ok then begin
+      Done := False;
+      Log('保留迁移备份，未完成处理：' + Src + ' -> ' + Dst);
+    end;
   end;
-  DelTree(MigrateBackupDir, True, True, True);
+  if Done and SafeLocation(MigrateBackupDir) then begin
+    DeleteFile(AddBackslash(MigrateBackupDir) + 'journal.txt');
+    RemoveDir(MigrateBackupDir);
+  end;
   MigrateActive := False;
+  if not Done then
+    SuppressibleMsgBox('运行库备份未能完全处理，请保留目录并使用完整包修复：' + MigrateBackupDir, mbError, MB_OK, IDOK);
 end;
 
-{ 安装成功后清掉备份目录。 }
+procedure MigrateRestore();
+begin
+  EndMigration(True);
+end;
+
 procedure MigrateFinish();
 begin
-  if not MigrateActive then Exit;
-  DelTree(MigrateBackupDir, True, True, True);
-  MigrateActive := False;
+  EndMigration(False);
 end;
 
-{ 按差异清单把旧运行时文件逐个移进安装目录下的备份目录（同盘改名，不复制内容）。
-  任一步失败立即还原已移走的文件。 }
+function KnownLibrary(const Name: String): Boolean;
+var I: Integer; Row: String;
+begin
+  Result := True;
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do begin
+    Row := MigrateLines[I];
+    if (CompareText(Row, '=' + Name) = 0) or
+       (CompareText(Copy(Row, 66, MaxInt), Name) = 0) then Exit;
+  end;
+  Result := False;
+end;
+
+function KnownLibrariesOnly(const Dir: String): Boolean;
+var F: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(AddBackslash(Dir) + '*.dll', F) then Exit;
+  try
+    repeat
+      if not KnownLibrary(F.Name) then Exit;
+    until not FindNext(F);
+    Result := True;
+  finally
+    FindClose(F);
+  end;
+end;
+
+function CheckPayload(const Dir: String): Boolean;
+var I: Integer; Src: String;
+begin
+  Result := False;
+  for I := 0 to GetArrayLength(MigrateLines) - 1 do begin
+    if MigrateLines[I] = '' then Continue;
+    if MigrateLines[I][1] = '=' then Continue;
+    Src := AddBackslash(Dir) + Copy(MigrateLines[I], 66, MaxInt);
+    if not SafeLocation(Src) or DirExists(Src) then Exit;
+    if FileExists(Src) and (CompareText(GetSHA256OfFile(Src), Copy(MigrateLines[I], 1, 64)) <> 0) then Exit;
+  end;
+  Result := True;
+end;
+
 function MigrateMoveOut(const AppDir: String): Boolean;
-var
-  I: Integer;
-  Rel, Src, Dst: String;
+var I: Integer; Src, Rel, Journal: String;
 begin
   Result := False;
   MigrateAppDir := AppDir;
   MigrateBackupDir := AddBackslash(AppDir) + '.runtime-backup';
-  ForceDirectories(MigrateBackupDir);
+  if not SafeLocation(AppDir) or not KnownLibrariesOnly(AppDir) or not CheckPayload(AppDir) then Exit;
+  SetArrayLength(Moved, MigrateCount);
+  MovedCount := 0;
+  if not CreateDir(MigrateBackupDir) then Exit;
   MigrateActive := True;
-
-  for I := 0 to GetArrayLength(MigrateLines) - 1 do
-  begin
-    Rel := Trim(MigrateLines[I]);
-    if Rel = '' then Continue;
-    if not IsSafeRelativePath(Rel) then
-    begin
-      MigrateRestore();
-      Exit;
+  Journal := AddBackslash(MigrateBackupDir) + 'journal.txt';
+  try
+    for I := 0 to GetArrayLength(MigrateLines) - 1 do begin
+      if MigrateLines[I] = '' then Continue;
+      if MigrateLines[I][1] = '=' then Continue;
+      Rel := Copy(MigrateLines[I], 66, MaxInt);
+      Src := AddBackslash(AppDir) + Rel;
+      if not FileExists(Src) then Continue;
+      if not SafeLocation(Src) or not SafeLocation(Journal) then Exit;
+      if not SaveStringToFile(Journal, IntToStr(MovedCount) + '|' + MigrateLines[I] + #13#10, True) then Exit;
+      Moved[MovedCount] := Rel;
+      if not RenameFile(Src, BackupFile(MovedCount)) then Exit;
+      MovedCount := MovedCount + 1;
     end;
-    Src := AddBackslash(AppDir) + Rel;
-    if not FileExists(Src) then Continue;
-    Dst := AddBackslash(MigrateBackupDir) + Rel;
-    ForceDirectories(ExtractFileDir(Dst));
-    if not RenameFile(Src, Dst) then
-    begin
-      Log('移走旧运行时文件失败：' + Rel);
-      MigrateRestore();
-      Exit;
-    end;
+    Result := not HasRuntimeHint(AppDir);
+  finally
+    if not Result then MigrateRestore();
   end;
-
-  Result := True;
 end;
 #endif
 
@@ -363,9 +457,22 @@ begin
 
   #ifdef Slim
   OldWasFull := DirIsSelfContained(WizardDirValue);
+  if DirExists(AddBackslash(WizardDirValue) + '.runtime-backup') or
+     ((LayoutOf(WizardDirValue) = 0) and
+      (HasRuntimeHint(WizardDirValue) or FileExists(AddBackslash(WizardDirValue) + 'ClassSoftwareHub.exe') or
+       FileExists(AddBackslash(WizardDirValue) + 'ClassSoftwareHub.runtimeconfig.json'))) then
+  begin
+    Result := '安装状态异常或存在未处理备份。请保留 .runtime-backup 并使用完整包修复。';
+    Exit;
+  end;
   if OldWasFull and (not LoadMigrateManifest()) then
   begin
-    Result := '此安装包缺少运行时迁移清单，无法从完整包转为精简安装。请使用完整安装包更新。';
+    Result := '此安装包缺少有效的迁移清单，请使用完整包更新。';
+    Exit;
+  end;
+  if OldWasFull and (not SafeLocation(WizardDirValue) or not KnownLibrariesOnly(WizardDirValue) or not CheckPayload(WizardDirValue)) then
+  begin
+    Result := '检测到无法确认来源的运行库或路径，请使用完整包更新。';
     Exit;
   end;
   #endif
@@ -408,9 +515,9 @@ begin
       Exit;
     end;
 
-    if not MigrateMoveOut(WizardDirValue) then
+    if AppIsRunning() or (not MigrateMoveOut(WizardDirValue)) then
     begin
-      Result := '移除旧运行时文件失败，安装已取消，原有安装保持不变。';
+      Result := '无法安全迁移运行库，请保留现有文件及备份，改用完整包。';
       Exit;
     end;
   end;
@@ -686,110 +793,6 @@ begin
   OpenUrl(WebView2Page);
 end;
 
-{ 把文件名里的数字补成四位，得到一个能按字典序比较的版本键：
-  "…-dv1.2.10.exe" → "…-dv000100020010.exe"，于是 1.2.10 > 1.2.9（直接用字符串比会反过来）。
-  ⛔ 不要改用 FileAge/FileSize 排序：Pascal Script 里没有 FileAge，Int64 比较会报 Type mismatch。 }
-function VersionSortKey(const Text: String): String;
-var
-  i: Integer;
-  Num, Ch: String;
-begin
-  Result := '';
-  Num := '';
-
-  for i := 1 to Length(Text) do
-  begin
-    Ch := Copy(Text, i, 1);
-    if (Ch >= '0') and (Ch <= '9') then
-      Num := Num + Ch
-    else
-    begin
-      if Num <> '' then
-      begin
-        while Length(Num) < 4 do Num := '0' + Num;
-        Result := Result + Num;
-        Num := '';
-      end;
-      if Ch <> '.' then Result := Result + Ch;
-    end;
-  end;
-
-  if Num <> '' then
-  begin
-    while Length(Num) < 4 do Num := '0' + Num;
-    Result := Result + Num;
-  end;
-end;
-
-{ 本地缓存的回滚包（表2-5，2026-12-13）
-  ⛔ 只在本机 updates 目录里找，**绝不联网下载**：找不到就走"无法回滚"的分支。
-  只认完整包 —— 名字带 -slim 的是瘦包，而机器缺运行库时它正是装不起来的那个，拿它回滚等于原地踏步。
-  也没必要拿自己（正在运行的这个安装包）当回滚目标。 }
-function FindRollbackInstaller(): String;
-var
-  FindRec: TFindRec;
-  Dir, Name, Lower, Best, SelfName, Key, BestKey: String;
-begin
-  Result := '';
-  Dir := ExpandConstant('{localappdata}\ClassSoftwareHub\updates');
-  if not DirExists(Dir) then Exit;
-
-  SelfName := Lowercase(ExtractFileName(ExpandConstant('{srcexe}')));
-  Best := '';
-  BestKey := '';
-
-  if FindFirst(AddBackslash(Dir) + '*.exe', FindRec) then
-  begin
-    try
-      repeat
-        Name := FindRec.Name;
-        Lower := Lowercase(Name);
-
-        if (Pos('-slim', Lower) = 0) and (Pos('setup', Lower) > 0) and (Lower <> SelfName) then
-        begin
-          Key := VersionSortKey(Lower);
-          if (Best = '') or (Key > BestKey) then
-          begin
-            BestKey := Key;
-            Best := Name;
-          end;
-        end;
-      until not FindNext(FindRec);
-    finally
-      FindClose(FindRec);
-    end;
-  end;
-
-  if Best <> '' then
-    Result := AddBackslash(Dir) + Best;
-end;
-
-/// <summary>
-/// 记一笔「这个版本在本机装不起来/跑不起来，已回滚」（2026-12-15）。
-/// 与启动壳、桌面版的 RollbackCache 读同一份 %LOCALAPPDATA%\ClassSoftwareHub\rollback.txt：
-/// 桌面版检查更新时据此跳过该版本，否则旧版启动后会自动下载并再次安装坏包，形成死循环。
-/// 写不进去只是少一层保护，不拦回滚本身。
-/// </summary>
-function WriteRollbackMarker(const BlockedVersion, Reason: String): Boolean;
-var
-  Path, Dir: String;
-begin
-  Result := False;
-  try
-    Path := ExpandConstant('{localappdata}\ClassSoftwareHub\rollback.txt');
-    Dir := ExtractFileDir(Path);
-    if not DirExists(Dir) then
-      if not ForceDirectories(Dir) then
-        Exit;
-    Result := SaveStringToFile(Path,
-      'blocked=' + BlockedVersion + #13#10 +
-      'at=' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') + #13#10 +
-      'reason=' + Reason + #13#10, False);
-  except
-    Result := False;
-  end;
-end;
-
 function InitializeSetup(): Boolean;
 var
   Why: String;
@@ -797,8 +800,6 @@ var
   // 只有瘦包才会用到（完整包里运行库是自带的，不需要检查）；不包 #ifdef 会报 Hint 未使用
   #ifdef Slim
   Missing: String;
-  RollbackPath: String;
-  R: Integer;
   #endif
 begin
   Result := True;
@@ -832,40 +833,10 @@ begin
 
   if Missing <> '' then
   begin
-    // ① 本地有缓存包 —— 优先回滚，而不是把用户推到网上去（2026-12-13 Nick 定）。
-    //    应用内更新是静默装的，没人可问：直接装回旧版，否则用户看到的是「更新完打不开」。
-    RollbackPath := FindRollbackInstaller();
-    if RollbackPath <> '' then
-    begin
-      if WizardSilent()
-         or (MsgBox(
-               '这个安装包不含运行库，而这台电脑缺少下面这些组件：' + #13#10 + Missing + #13#10 + #13#10 +
-               '不过本地缓存着上一个版本的完整安装包：' + #13#10 +
-               '· ' + ExtractFileName(RollbackPath) + #13#10 + #13#10 +
-               '要现在用它回滚安装吗？（旧版本是自带运行库的，装完即可使用）',
-               mbConfirmation, MB_YESNO) = IDYES) then
-      begin
-        // 先记下"这一版在这台机器上跑不起来"，再拉起旧包回滚 —— 旧版启动后的自动更新检查
-        // 会跳过它，避免"更新 → 缺运行库 → 回滚 → 旧版又自动装回来"的死循环。
-        if Exec(RollbackPath, '/SILENT /SP- /NORESTART', '', SW_SHOW, ewNoWait, R) then
-          WriteRollbackMarker('{#DesktopVersion}', '已启动回滚安装');
-        Result := False;
-        Exit;
-      end;
-
-      Result := False;
-      Exit;
-    end;
-
-    // ② 本地也没有 —— 如实说清「无法自动重装」，⛔ 不从网络下载安装包
-    Missing :=
-      '这个安装包不含运行库，需要机器上已经装好下面这些组件：' + #13#10 + Missing + #13#10 + #13#10 +
-      '缺少这些组件时装上去是打不开的。本地也没有留着可用的旧版本安装包，无法自动回滚重装。';
-
+    // 安装尚未写入任何文件。保留现有版本，由更新器改用同版本完整包。
     if WizardSilent() then
     begin
-      MsgBox(Missing + #13#10 + #13#10 +
-             '请改用「含运行时」的完整安装包。', mbCriticalError, MB_OK);
+      Log('缺少运行库，保留原安装：' + Missing);
       Result := False;
       Exit;
     end;

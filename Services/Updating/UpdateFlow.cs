@@ -931,9 +931,14 @@ public static class UpdateFlow
 
         // 本地覆盖也记尝试版本与包类型：若包有问题装失败，下次启动会按包类型处理
         // （瘦包 → 改用完整包，完整包 → 跳过这个版本）。
-        RollbackCache.WriteAttempt(
-            RollbackCache.VersionFromFileName(Path.GetFileName(installerPath)) ?? "",
-            UpdateCandidatePicker.IsSlimName(Path.GetFileName(installerPath)));
+        var name = Path.GetFileName(installerPath);
+        var version = RollbackCache.VersionFromFileName(name) ?? "";
+        if (!UpdateSelection.ShouldUsePackage(version, name, ShellConfig.ShellVersion))
+        {
+            AppLog.Warn("update", "本地包与当前安装不兼容，请改用同架构完整包。");
+            return;
+        }
+        RollbackCache.WriteAttempt(version, UpdateCandidatePicker.IsSlimName(name));
         UpdateService.RunInstaller(installerPath);
         await Task.Delay(400);       // 让 cmd 来得及把延迟启动安排下去，再走
         ExitAppNow();
