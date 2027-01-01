@@ -408,7 +408,6 @@ public sealed partial class ShellPage : UserControl
         [typeof(SidebarLookPage)] = "sidebar-look",
         [typeof(SidebarToolsPage)] = "sidebar-tools",
         [typeof(Tools.AnnouncePage)] = "announce",
-        [typeof(SubmitPage)] = "submit",
         [typeof(DocLibraryPage)] = "docs",
         [typeof(DocArticlePage)] = "docs",
         [typeof(HubAiPage)] = "hubai",
@@ -772,11 +771,8 @@ public sealed partial class ShellPage : UserControl
                 NavigateFrame(typeof(Tools.AnnouncePage));
                 return;
             case "submit":
-                
-                
-                
-                
-                NavigateFrame(typeof(SubmitPage));
+                // 旧投稿页已删除：旧链接（csh://page/submit）与 --page=submit 改为直接打开投稿向导。
+                ClassSoftwareHub.Desktop.Views.Submit.SubmitWizardWindow.Show();
                 return;
             case "about":
                 

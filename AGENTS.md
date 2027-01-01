@@ -256,7 +256,7 @@
 
 | 环节 | 位置 |
 | --- | --- |
-| 桌面提交 | `Views/Submit/SubmitDraft.cs` 的 `BuildPayload`（旧页 `Pages/SubmitPage.xaml.cs` 已冻结） |
+| 桌面提交 | `Views/Submit/SubmitDraft.cs` 的 `BuildPayload`（唯一入口为投稿向导） |
 | 投稿接口 | 站点 `submit-worker/worker.js` 的 `fileContent` |
 | 站点读取 | 站点 `src/gallery/data/index.ts` 的 `PICK` |
 | 桌端读取 | `Data/SoftwareApp.cs` |
@@ -273,7 +273,7 @@
 | 4 | `SubmitExtraPage` | 官网、仓库、开发者、协议、提示条、商店、排序、预览图（全选填） |
 | 5 | `SubmitReviewPage` | 摘要、缺失项定位、提交、兜底 |
 
-- 三处 UI 入口（软件下载页、首页卡片、全站搜索）开窗口；`Pages/SubmitPage` 隐藏保留，只服务 `csh://page/submit` 与 `--page=submit`，⛔ 别删 `NavigateTagCore` 的 `case "submit"`，也别把 UI 入口接回旧页。
+- 三处 UI 入口（软件下载页、首页卡片、全站搜索）开窗口；旧提交页已删除，`csh://page/submit` 与 `--page=submit` 由 `NavigateTagCore` 的 `case "submit"` 直接打开投稿向导，⛔ 别把旧页加回来。
 - ID 由名称自动生成（`Services/SoftwareSlug` + `Core/PinyinTable`，`Assets/Pinyin/pinyin.tsv` 内嵌）；撞车加 `-2`；手改过（`IdEdited`）不再跟随名称。
 - 关窗即存草稿 `%LOCALAPPDATA%\ClassSoftwareHub\submit-draft-v2.json`（与旧页 `submit-draft.json` 分开）；联系方式只存密文，恢复后需重填。
 - 页面之间不互相读控件：校验跟每一步走（`ISubmitStep.Validate`），缺失项在核对页可点击跳回。
@@ -403,7 +403,6 @@ Start-Process explorer.exe -ArgumentList '"E:\ClassSoftwareHub 工作工具与�
 5. 打开工具的路有 4 条 —— 约定是「按 Id 反查工具表、别写 case」，case 仍留着。
 6. 首页 8 张卡片逐张手写 —— 改 `ItemsRepeater` + 数据表可省约 200 行。
 7. `in-app-links/article.md` 标识清单是手抄的 —— 可考虑由 `ToolCatalog` 与 `NavigateTagCore` 生成。
-8. 旧提交页 `Pages/SubmitPage`（1,139 行）已冻结，与向导各有一份 payload 组装逻辑，改字段容易只改一边。
 
 ---
 

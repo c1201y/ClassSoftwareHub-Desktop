@@ -42,10 +42,10 @@ try {
     }
     Assert-SourceContains 'Services/LogBrowser.cs' @('LogArchive.Write(')
     Assert-SourceContains 'tools/quality-checks/quality-checks.csproj' @('Core/Dictionary/LookupRules.cs','Services/LogArchive.cs')
-    foreach ($file in 'Pages/SubmitPage.xaml.cs','Views/Submit/SubmitDraft.cs') {
+    foreach ($file in 'Views/Submit/SubmitDraft.cs') {
         Assert-SourceContains $file @('SubmissionRules.Download(')
     }
-    foreach ($file in 'Pages/SubmitPage.xaml.cs','Views/Submit/Steps/SubmitReviewPage.xaml.cs') {
+    foreach ($file in 'Views/Submit/Steps/SubmitReviewPage.xaml.cs') {
         Assert-SourceContains $file @('SubmissionTransport.PostAsync(', 'SubmissionRules.BuildSubmissionFile(', 'new AuthHandler(')
     }
     Assert-SourceContains 'Views/ToolSidebarWindow.Drag.cs' @('SidebarGeometry.Ratio(', 'SidebarGeometry.SampleDrag(')

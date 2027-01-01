@@ -118,8 +118,7 @@ public sealed class DownloadDraft : INotifyPropertyChanged
 ///
 /// <para>
 /// 五个步骤页只读写这个对象，提交时由 <see cref="BuildPayload"/> 统一生成请求体。
-/// ⛔ 不要再让页面之间互相读控件：那正是旧提交页（<c>Pages/SubmitPage</c>）1139 行的来由 ——
-/// 恢复草稿要手抄 20 个字段、一键读取要逐个比对、下载项还维护四套平行列表。
+/// ⛔ 不要再让页面之间互相读控件：旧提交页正是因此膨胀到千行以上（恢复草稿要手抄 20 个字段、一键读取要逐个比对、下载项还维护四套平行列表），已删除。
 /// </para>
 /// </summary>
 public sealed class SubmitDraft : INotifyPropertyChanged

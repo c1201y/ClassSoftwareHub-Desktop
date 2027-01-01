@@ -672,8 +672,8 @@ public sealed partial class SoftwarePage : Page
 
     /// <summary>
     /// 「提交软件」入口。
-    /// 2026-11-12 起改开投稿向导窗口（非模态，可与清单对照）；旧提交页仍可通过
-    /// <c>csh://page/submit</c> 或命令行 <c>--page=submit</c> 打开，作为路由保留。
+    /// 2026-11-12 起改开投稿向导窗口（非模态，可与清单对照）；旧提交页已删除，
+    /// <c>csh://page/submit</c> 与命令行 <c>--page=submit</c> 现在也直接打开投稿向导。
     /// </summary>
     private void SubmitEntry_Click(object sender, RoutedEventArgs e)
         => ClassSoftwareHub.Desktop.Views.Submit.SubmitWizardWindow.Show();

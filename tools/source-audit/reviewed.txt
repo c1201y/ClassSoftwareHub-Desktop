@@ -1,7 +1,6 @@
 DUP Data/EasiNoteGuard.cs Start | Data/ProcessGuard.cs Start
 DUP Pages/DictionaryPage.xaml.cs ModeCombo_SelectionChanged | Views/QuickLookupWindow.xaml.cs ModeCombo_SelectionChanged
 DUP Pages/FeedbackFormPage.xaml.cs LoadIcon | Pages/FeedbackPage.xaml.cs LoadIcon
-DUP Pages/SubmitPage.xaml.cs ShowResult | Views/Submit/Steps/SubmitReviewPage.xaml.cs ShowResult
 DUP Pages/Tools/PickNumberToolPage.xaml.cs ApplySplit | Pages/Tools/TimerToolPage.xaml.cs ApplySplit
 DUP Pages/WelcomePage.xaml.cs BuildNoticeAction | Pages/WelcomePageV2.xaml.cs BuildNoticeAction
 DUP Pages/WelcomePage.xaml.cs BuildNoticeBar | Pages/WelcomePageV2.xaml.cs BuildNoticeBar
