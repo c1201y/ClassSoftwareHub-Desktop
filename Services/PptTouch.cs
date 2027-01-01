@@ -331,10 +331,16 @@ public static class PptTouch
         var thread = _thread;
         if (thread is null) return;
 
+        _active = false;
         var id = _threadId;
         if (id != 0) Native.PostThreadMessage(id, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
 
-        thread.Join(1000);
+        if (!thread.Join(1000))
+        {
+            AppLog.Warning("ppttouch", "等待放映监听线程退出超时，保留线程引用以防重复启动。");
+            PptPointerState.Stop();
+            return;
+        }
 
         _thread = null;
         _threadId = 0;
@@ -523,6 +529,35 @@ public static class PptTouch
 
     // ── 钩子线程 ──────────────────────────────────────────────
 
+    private readonly record struct SlideAction(IntPtr Target, int X, int Y, ushort Key, long Created);
+    private static System.Collections.Concurrent.BlockingCollection<SlideAction>? _actions;
+
+    private static void QueueAction(ushort key)
+    {
+        var pending = _actions;
+        if (pending != null && pending.TryAdd(new(_slideshowHwnd, _startX, _startY, key, Environment.TickCount64)))
+            Interlocked.Increment(ref _taps);
+    }
+
+    private static void Dispatch(System.Collections.Concurrent.BlockingCollection<SlideAction> pending)
+    {
+        using (pending)
+        {
+            foreach (var action in pending.GetConsumingEnumerable())
+            {
+                try
+                {
+                    if (!_active || !ReferenceEquals(pending, _actions) ||
+                        !InteractionRules.CanDeliver(action.Target, Native.GetForegroundWindow(),
+                            Environment.TickCount64 - action.Created, PptPointerState.IsToolMode)) continue;
+                    if (action.Key == 0) SendTapAt(action.X, action.Y);
+                    else SendKey(action.Key);
+                }
+                catch (Exception ex) { AppLog.Exception("ppttouch", ex, "发送放映操作"); }
+            }
+        }
+    }
+
     private static void HookThread()
     {
         _threadId = Native.GetCurrentThreadId();
@@ -541,6 +576,9 @@ public static class PptTouch
             return;
         }
 
+        var pending = new System.Collections.Concurrent.BlockingCollection<SlideAction>(8);
+        _actions = pending;
+        new Thread(() => Dispatch(pending)) { IsBackground = true, Name = "ppttouch-actions" }.Start();
         _active = true;
         AppLog.Info("ppttouch", "鼠标钩子已安装，放映时轻点翻页待命");
 
@@ -557,6 +595,8 @@ public static class PptTouch
         _hook = IntPtr.Zero;
         _hookProc = null;
         _active = false;
+        _actions = null;
+        pending.CompleteAdding();
         AppLog.Info("ppttouch", "鼠标钩子已卸载");
     }
 
@@ -768,8 +808,7 @@ public static class PptTouch
         // ⚠️ 光标已在落点附近时不发移动，只发按下抬起 —— 指针因此不会闪（见 SendTapAt）。
         if (elapsed <= TapMaxMs && movedSq <= (long)limit * limit)
         {
-            SendTapAt(_startX, _startY);
-            Interlocked.Increment(ref _taps);
+            QueueAction(0);
             LogAsync($"轻点：({_startX},{_startY})　{elapsed}ms　位移 {Math.Sqrt(movedSq):0.#}px");
             return;
         }
@@ -781,8 +820,7 @@ public static class PptTouch
         if (Math.Abs(dy) >= swipe && Math.Abs(dy) > Math.Abs(dx))
         {
             var next = dy < 0;
-            SendKey(next ? Native.VK_NEXT : Native.VK_PRIOR);
-            Interlocked.Increment(ref _taps);
+            QueueAction(next ? Native.VK_NEXT : Native.VK_PRIOR);
             LogAsync($"滑动翻{(next ? "下一页" : "上一页")}：({_startX},{_startY})→({info.pt.x},{info.pt.y})　{elapsed}ms");
             return;
         }

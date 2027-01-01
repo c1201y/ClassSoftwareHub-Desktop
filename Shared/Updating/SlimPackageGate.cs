@@ -6,7 +6,7 @@ namespace ClassSoftwareHub.Shared.Updating;
 /// 这台机器能不能装「不含运行时」的瘦包（2026-12-06；2026-12-13 补检测项）。
 ///
 /// <para>
-/// 瘦包是框架依赖发布：本机必须已经有 <b>.NET 桌面运行时</b>、<b>ASP.NET Core 运行时</b>、
+/// 瘦包是框架依赖发布：本机必须已经有 <b>.NET 基础运行时</b>、<b>ASP.NET Core 运行时</b>、
 /// <b>Windows App Runtime 2.5+</b> 与 <b>VC++ x64 运行库</b>。缺任何一样装上去就是打不开 —— 而且是以
 /// 「更新完应用起不来」的形式出现，比不更新更糟。
 /// （2026-12-24 中午曾删掉 Windows App Runtime 这一项，当天晚上恢复：删掉后旧运行时的机器会被发到瘦包，
@@ -34,9 +34,8 @@ public static class SlimPackageGate
     {
         try
         {
-            // 以前这里还会拦「当前目录是完整包（有 coreclr.dll）→ 不能换瘦包」。
-            // 2026-12-15 已去掉：瘦包安装器会在复制前清掉旧的自包含负载，完整包与瘦包可以互相覆盖；
-            // 这里只负责判断本机运行库够不够跑瘦包——运行库齐就能装。
+            if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "coreclr.dll")))
+                return new SlimDecision(false, "完整包保持完整包更新，避免混装。");
             var report = RuntimeProbe.Check();
             return new SlimDecision(report.Ready, report.Describe());
         }

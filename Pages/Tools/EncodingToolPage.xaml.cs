@@ -160,7 +160,7 @@ public sealed partial class EncodingToolPage : Page
 
             _fileHashes = hashes;
             ApplyFileHashes(hashes);
-            SourceText.Text = $"{info.Name}（{SizeText(info.Length)}）· {info.FullName}";
+            SourceText.Text = $"{info.Name}（{Core.ByteDisplay.SizeText(info.Length)}）· {info.FullName}";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -179,11 +179,6 @@ public sealed partial class EncodingToolPage : Page
         RefreshMatch();
     }
 
-    private static string SizeText(long bytes)
-        => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.##} GB"
-         : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0.##} MB"
-         : bytes >= 1L << 10 ? $"{bytes / (double)(1L << 10):0.#} KB"
-         : $"{bytes} B";
 
     private void ApplyFileHashes(Dictionary<string, string> hashes)
     {

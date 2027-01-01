@@ -712,7 +712,7 @@ public static class UpdateFlow
     public static async Task InstallPendingNowAsync(bool auto = false)
     {
         var path = App.Settings.Current.UpdatePendingPath;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        if (!UpdateService.IsUsableInstaller(path))
         {
             // 记一笔：用户点了「现在安装」但包没了（被清理 / 被手动删），否则又是一个"点了没反应"
             AppLog.Info("update", $"点「现在安装」但待装安装包已不在（记录值：{(string.IsNullOrEmpty(path) ? "空" : path)}），忽略");
@@ -729,13 +729,11 @@ public static class UpdateFlow
 
         if (auto)
         {
-            WriteTrayRelaunchFlag();
+            WriteTrayRelaunchFlag(attemptedVersion);
 
             // 自动装也先清存档：装失败时不要每次启动都再自动装一遍，
             // 失败提示交给启动时的退出码检查（ConsumeInstallOutcome）。
-            App.Settings.Current.UpdatePendingPath = "";
-            App.Settings.Current.UpdatePendingTag = "";
-            App.Settings.Save();
+            ClearPending();
         }
 
         // 记下这次尝试的版本：装失败后下次启动据此写阻止标记，防「失败 → 回滚 → 自动再装」死循环。
@@ -752,12 +750,12 @@ public static class UpdateFlow
 
     private static string TrayRelaunchFlag => Path.Combine(UpdateService.UpdatesDir, "relaunch-to-tray.flag");
 
-    private static void WriteTrayRelaunchFlag()
+    private static void WriteTrayRelaunchFlag(string version)
     {
         try
         {
             Directory.CreateDirectory(UpdateService.UpdatesDir);
-            File.WriteAllText(TrayRelaunchFlag, "1");
+            File.WriteAllText(TrayRelaunchFlag, version);
         }
         catch (Exception ex)
         {
@@ -770,18 +768,25 @@ public static class UpdateFlow
     /// 吃一次「重开进托盘」标记：读到即删，返回 true 表示这一趟是自动更新后的重启。
     /// 只认一次 —— 用户手动再开应用时必须是正常界面。
     /// </summary>
-    public static bool ConsumeTrayRelaunchFlag()
+    public static bool ConsumeTrayRelaunchFlag(bool consume = true)
     {
         try
         {
-            if (!File.Exists(TrayRelaunchFlag)) return false;
-            File.Delete(TrayRelaunchFlag);
-            return true;
+            return UpdateResume.Tray(TrayRelaunchFlag, DateTime.UtcNow, ShellConfig.ShellVersion,
+                ShellConfig.VersionPrefix, consume);
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Warn("update", "读取托盘重启标记失败：" + ex.Message);
             return false;
         }
+    }
+
+    private static void ClearPending()
+    {
+        App.Settings.Current.UpdatePendingPath = "";
+        App.Settings.Current.UpdatePendingTag = "";
+        App.Settings.Save();
     }
 
     /// <summary>
@@ -796,26 +801,15 @@ public static class UpdateFlow
     public static bool TryInstallOnNextLaunch()
     {
         var s = App.Settings.Current;
-        if (UpdateInstallModes.Parse(s.UpdateInstallMode) != UpdateInstallModes.OnNextLaunch) return false;
-
         var path = s.UpdatePendingPath ?? "";
-        if (path.Length == 0) return false;
-
-        // 存档指向的版本就是当前版本 —— 说明已经装过了，清掉别重复装。
-        if (s.UpdatePendingTag == Core.ShellConfig.VersionPrefix + Core.ShellConfig.ShellVersion)
+        var action = UpdateResume.Decide(s.UpdateInstallMode, path, s.UpdatePendingTag,
+            ShellConfig.VersionPrefix + ShellConfig.ShellVersion, p => UpdateService.IsUsableInstaller(p));
+        if (action == PendingAction.Skip) return false;
+        if (action != PendingAction.Install)
         {
-            s.UpdatePendingPath = "";
-            s.UpdatePendingTag = "";
-            App.Settings.Save();
-            return false;
-        }
-
-        if (!File.Exists(path))
-        {
-            AppLog.Warn("update", $"启动时安装：待装包已不在（{path}），清掉存档照常进入");
-            s.UpdatePendingPath = "";
-            s.UpdatePendingTag = "";
-            App.Settings.Save();
+            if (action == PendingAction.Missing)
+                AppLog.Warn("update", $"启动时安装：待装包已不在（{path}），清掉存档照常进入");
+            ClearPending();
             return false;
         }
 
@@ -826,9 +820,7 @@ public static class UpdateFlow
             attemptedVersion = RollbackCache.VersionFromFileName(Path.GetFileName(path)) ?? "";
 
         // 先清存档：安装失败也不会在下次启动时再退一次。
-        s.UpdatePendingPath = "";
-        s.UpdatePendingTag = "";
-        App.Settings.Save();
+        ClearPending();
 
         try
         {
@@ -863,7 +855,7 @@ public static class UpdateFlow
     /// </summary>
     public static async Task InstallLocalAsync(string installerPath)
     {
-        if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
+        if (!UpdateService.IsUsableInstaller(installerPath))
         {
             AppLog.Info("update", $"覆盖安装被忽略：路径为空或文件不存在（{installerPath}）");
             return;

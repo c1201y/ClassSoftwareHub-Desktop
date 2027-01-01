@@ -40,6 +40,8 @@ public sealed partial class FeatureGateDialog : ContentDialog
     {
         foreach (var def in FeatureGateCatalog.All)
         {
+            if (def.Key is FeatureGateKeys.SidebarV2 or FeatureGateKeys.PluginSystem
+                or FeatureGateKeys.EduLink or FeatureGateKeys.AgentWrite) continue;
             var toggle = new ToggleSwitch
             {
                 OnContent = "开",

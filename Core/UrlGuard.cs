@@ -45,13 +45,14 @@ public static class UrlGuard
                && (IPAddress.Loopback.Equals(ip) || IPAddress.IPv6Loopback.Equals(ip));
     }
 
-    private static bool IsPublic(IPAddress ip)
+    internal static bool IsPublic(IPAddress ip)
     {
+        if (ip.IsIPv4MappedToIPv6) return IsPublic(ip.MapToIPv4());
         if (ip.AddressFamily == AddressFamily.InterNetworkV6)
         {
             if (IPAddress.IPv6Loopback.Equals(ip) || IPAddress.IPv6Any.Equals(ip)) return false;
             var b = ip.GetAddressBytes();
-            if (b[0] == 0xfc || b[0] == 0xfd) return false;
+            if ((b[0] & 0xe0) != 0x20) return false;
             if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return false;
             return true;
         }
@@ -65,7 +66,7 @@ public static class UrlGuard
         if (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127) return false;
         if (bytes[0] == 192 && bytes[1] == 0 && bytes[2] == 0) return false;
         if (bytes[0] == 198 && (bytes[1] == 18 || bytes[1] == 19)) return false;
-        if (bytes[0] == 224 || bytes[0] >= 240) return false;
+        if (bytes[0] >= 224) return false;
         return true;
     }
 }

@@ -1,0 +1,31 @@
+name: Desktop checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check dependencies, duplicates, tests and desktop build
+        shell: pwsh
+        env:
+          MSBUILDDISABLENODEREUSE: '1'
+        run: ./tools/verify-refactor.ps1 -LocalOutput
+      - name: Test source audit rules
+        shell: pwsh
+        run: ./tools/source-audit/test.ps1
+      - name: Test development templates
+        shell: pwsh
+        run: ./tools/test-templates.ps1
+      - name: Build runtime bootstrapper
+        shell: pwsh
+        run: dotnet build Bootstrapper/ClassSoftwareHub.Bootstrapper.csproj -c Release -p:Platform=x64

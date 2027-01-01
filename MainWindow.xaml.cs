@@ -655,8 +655,7 @@ public sealed partial class MainWindow : Window
             // 没安排成功就别退：把单实例锁收回来继续用当前实例。
             try
             {
-                var mutex = new Mutex(initiallyOwned: false, Core.ShellConfig.MutexName, out _);
-                try { mutex.WaitOne(0, false); } catch (AbandonedMutexException) { }
+                if (!App.ReacquireInstanceLock()) ExitApp();
             }
             catch { }
             Core.AppLog.Fail("exit", ex, "安排重启失败，本次不退出");

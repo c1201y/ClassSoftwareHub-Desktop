@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
+using static ClassSoftwareHub.Desktop.Services.LogBrowser;
 using System.Linq;
 using System.Text;
 using ClassSoftwareHub.Desktop.Controls;
@@ -49,7 +49,7 @@ public sealed partial class LogViewerPage : Page
     private const double NearBottomPx = 40;
 
     private readonly LevelChipBar _chips;
-    private DispatcherQueueTimer? _followTimer;
+    private readonly LogListBehavior _follow = new();
     private bool _suppress;
     private List<LogEntry> _all = new();
 
@@ -84,6 +84,7 @@ public sealed partial class LogViewerPage : Page
         _chips = new LevelChipBar(ChipHost);
         _chips.SelectionChanged += ApplyFilter;
 
+        Unloaded += (_, _) => StopFollow();
         Loaded += (_, _) =>
         {
             if (SessionBox.ItemsSource is null) ReloadSessions();
@@ -93,103 +94,12 @@ public sealed partial class LogViewerPage : Page
 
     // ── 数据 ────────────────────────────────────────────────
 
-    /// <summary>一次运行（一个会话目录）。</summary>
-    private sealed class LogSession
-    {
-        public string Name { get; init; } = "";
-        public string FullPath { get; init; } = "";
-        public DateTime Started { get; init; }
-        public long Bytes { get; init; }
-        public int Files { get; init; }
-        public bool IsCurrent { get; init; }
-        public bool IsLegacy { get; init; }
-
-        /// <summary>
-        /// 下拉里显示什么：当前那次标「本次运行」，升级前归档单独标一句，
-        /// 其余显示「月-日 时:分:秒 · N 个文件」。
-        /// ⚠️ 不显示完整目录名（<c>2026-10-11_00-13-41</c>）：太长会把控制行撑爆。
-        /// </summary>
-        public string Display =>
-            IsCurrent ? $"本次运行 · {Started:HH:mm:ss}"
-            : IsLegacy ? "升级前的历史日志"
-            : $"{Started:MM-dd HH:mm:ss} · {Files} 个文件";
-
-        public override string ToString() => Display;
-    }
-
-    private sealed class LogFile
-    {
-        public string Path { get; init; } = "";
-        public string Name { get; init; } = "";
-        public long Size { get; init; }
-        public DateTime Modified { get; init; }
-
-        /// <summary>
-        /// 下拉里直接带用途短名（用户不知道一堆 log 是干嘛的）。只放短名 —— 整句太长；
-        /// 大小与时间也不放进下拉（它们随写入变化，摆快照值只会误导）。
-        /// </summary>
-        public string Display => $"{Name}　{LogReader.Describe(Name).Short}";
-        public override string ToString() => Display;
-    }
-
-    /// <summary>会话目录下的 <c>*.log</c>（只扫顶层；会话目录里也放不下别的东西）。</summary>
-    private static List<LogFile> ScanFiles(string dir)
-    {
-        var list = new List<LogFile>();
-        try
-        {
-            if (!Directory.Exists(dir)) return list;
-
-            foreach (var path in Directory.GetFiles(dir, "*.log"))
-            {
-                try
-                {
-                    var info = new FileInfo(path);
-                    list.Add(new LogFile
-                    {
-                        Path = path,
-                        Name = info.Name,
-                        Size = info.Length,
-                        Modified = info.LastWriteTime,
-                    });
-                }
-                catch { /* 单个文件读不到就跳过，别拖垮整张列表 */ }
-            }
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:159", __ex); }
-
-        // app.log 恒排第一（它是主文件），其余按最后写入倒序
-        return list
-            .OrderByDescending(f => f.Name.Equals("app.log", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(f => f.Modified)
-            .ToList();
-    }
-
     /// <summary>重建会话下拉，并尽量留在原来那个会话上（默认「本次运行」）。</summary>
     private void ReloadSessions()
     {
         var wanted = (SessionBox.SelectedItem as LogSession)?.Name;
 
-        List<LogSession> items;
-        try
-        {
-            items = LogHome.Scan()
-                .Select(s => new LogSession
-                {
-                    Name = s.Name,
-                    FullPath = s.FullPath,
-                    Started = s.StartedLocal,
-                    Bytes = s.Bytes,
-                    Files = s.FileCount,
-                    IsCurrent = s.IsCurrent,
-                    IsLegacy = s.IsLegacy,
-                })
-                .ToList();
-        }
-        catch
-        {
-            items = new List<LogSession>();
-        }
+        var items = Sessions();
 
         _suppress = true;
         SessionBox.ItemsSource = items;
@@ -399,7 +309,7 @@ public sealed partial class LogViewerPage : Page
         get
         {
             if (_listScroll is not null) return _listScroll;
-            _listScroll = FindDescendantScrollViewer(LogList);
+            _listScroll = LogListBehavior.FindDescendantScrollViewer(LogList);
             if (_listScroll is not null)
             {
                 // ⚠️ WinUI 的 ViewChanged 参数上没有偏移属性，要从 ScrollViewer 本身读。
@@ -415,36 +325,12 @@ public sealed partial class LogViewerPage : Page
         }
     }
 
-    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject? node)
-    {
-        while (node is not null)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is ScrollViewer sv) return sv;
-                var deep = FindDescendantScrollViewer(child);
-                if (deep is not null) return deep;
-            }
-            return null;
-        }
-        return null;
-    }
+
 
     // ── 主题画刷查表（SystemFillColor* 按项取不到，§D-3） ─────
 
     private void LogList_ContainerContentChanging(object sender, ContainerContentChangingEventArgs args)
-    {
-        if (args.Phase != 0 || args.Item is not LogEntry entry) return;
-
-        if (args.ItemContainer.ContentTemplateRoot is Grid root)
-        {
-            var brush = LogReader.BrushOf(entry.Level);
-            if (root.FindName("LevelIcon") is FontIcon icon) icon.Foreground = brush;
-            if (root.FindName("LevelLabel") is TextBlock text) text.Foreground = brush;
-        }
-    }
+        => LogListBehavior.Paint(args);
 
     // ── 文件说明弹窗 ────────────────────────────────────────
 
@@ -468,7 +354,7 @@ public sealed partial class LogViewerPage : Page
                 _ => $"这是 {session.Started:yyyy-MM-dd HH:mm:ss} 那次运行留下的文件。",
             },
             TextWrapping = TextWrapping.Wrap,
-            Foreground = LogReader.BrushOf(LogLevel.Info),
+            Foreground = LogBrushes.BrushOf(LogLevel.Info),
         });
 
         var items = (FileBox.ItemsSource as IEnumerable<LogFile>)?.ToList() ?? new List<LogFile>();
@@ -489,7 +375,7 @@ public sealed partial class LogViewerPage : Page
                     {
                         Text = d.Long,
                         TextWrapping = TextWrapping.Wrap,
-                        Foreground = LogReader.BrushOf(LogLevel.Info),
+                        Foreground = LogBrushes.BrushOf(LogLevel.Info),
                     },
                 },
             });
@@ -499,7 +385,7 @@ public sealed partial class LogViewerPage : Page
         {
             Text = "每个文件夹是一次运行，可在「设置 → 存储 → 本地日志」里按天保留或单独删除。",
             TextWrapping = TextWrapping.Wrap,
-            Foreground = LogReader.BrushOf(LogLevel.Info),
+            Foreground = LogBrushes.BrushOf(LogLevel.Info),
         });
 
         var dialog = new ContentDialog
@@ -630,70 +516,13 @@ public sealed partial class LogViewerPage : Page
     /// 这样"哪天出的问题"一眼可见，不会几份 app.log 混成一锅。
     /// </summary>
     private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var root = AppLog.Root;
-            if (!Directory.Exists(root)) { Say("没有可导出的日志。"); return; }
-
-            var sessions = LogHome.Scan();
-            if (sessions.Count == 0) { Say("没有可导出的日志。"); return; }
-
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            if (string.IsNullOrEmpty(desktop)) desktop = root;
-
-            var zip = Path.Combine(desktop, $"ClassSoftwareHub-日志-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-            if (File.Exists(zip)) File.Delete(zip);
-
-            var count = 0;
-            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
-            {
-                foreach (var s in sessions)
-                {
-                    foreach (var file in ScanFiles(s.FullPath))
-                    {
-                        try
-                        {
-                            using var src = new FileStream(file.Path, FileMode.Open, FileAccess.Read,
-                                                           FileShare.ReadWrite | FileShare.Delete);
-                            var entry = archive.CreateEntry($"{s.Name}/{file.Name}", CompressionLevel.Optimal);
-                            using var dst = entry.Open();
-                            src.CopyTo(dst);
-                            count++;
-                        }
-                        catch { /* 个别文件被独占就跳过，别让整次导出失败 */ }
-                    }
-                }
-            }
-
-            Say($"已导出 {sessions.Count} 次运行的 {count} 个日志文件到：{zip}。发送前请先打开看一眼，里面可能有本机路径与设备信息。");
-        }
-        catch (Exception ex)
-        {
-            Say("导出失败：" + ex.Message);
-        }
-    }
+        => LogBrowser.Export(text => Say(text));
 
     // ── 静默跟随（取代原来的"自动刷新"开关） ────────────────
 
-    private void StartFollow()
-    {
-        StopFollow();
+    private void StartFollow() => _follow.Start(DispatcherQueue, FollowMs, FollowTick);
 
-        var queue = DispatcherQueue;
-        if (queue is null) return;
-
-        _followTimer = queue.CreateTimer();
-        _followTimer.Interval = TimeSpan.FromMilliseconds(FollowMs);
-        _followTimer.Tick += (_, _) => FollowTick();
-        _followTimer.Start();
-    }
-
-    private void StopFollow()
-    {
-        try { _followTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogViewerPage", "Pages/LogViewerPage.xaml.cs:694", __ex); }
-        _followTimer = null;
-    }
+    private void StopFollow() => _follow.Stop();
 
     /// <summary>
     /// 静默跟随：**只跟"本次运行"那个会话**，且**只在你停在末尾时**才动手。
@@ -748,24 +577,8 @@ public sealed partial class LogViewerPage : Page
     /// </summary>
     private bool AppendNew(LogFile f, long size)
     {
-        var (text, truncated) = LogReader.ReadTail(f.Path, LogReader.ListMaxBytes, LogReader.ListMaxLines);
-        if (truncated) return false;
-
-        // 序号接着老条目往下编：续读出来那截前缀的序号是重编的，我们只用它的 Raw 比对，不看序号
-        var fresh = LogReader.Parse(text, Path.GetFileNameWithoutExtension(f.Name), _all.Count + 1);
-        if (!LogReader.IsExtensionOf(_all, fresh)) return false;
-
-        var levels = _chips.FilterLevels;
-        var kw = FilterBox.Text ?? "";
-
-        for (var i = _all.Count; i < fresh.Count; i++)
-        {
-            var e = fresh[i];
-            _all.Add(e);
-            // 新增行单独过一遍筛选 —— 和整表用的是同一个 Filter，口径不会漂
-            if (LogReader.Filter(new[] { e }, levels, kw).Count > 0) _view.Add(e);
-        }
-
+        if (!LogReader.TryAppend(f.Path, LogReader.ListMaxBytes, LogReader.ListMaxLines,
+            _all, _view, _chips.FilterLevels, FilterBox.Text ?? "")) return false;
         _loadedSize = size;
         RefreshStats(f);
         return true;

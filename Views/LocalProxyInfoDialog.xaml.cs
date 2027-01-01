@@ -46,7 +46,7 @@ public sealed partial class LocalProxyInfoDialog : ContentDialog
         Add("通道选择", "自动挑选较快的加速通道；不可用时依次尝试其他通道，全部失败则直接连接 GitHub。");
         Add("转发范围", "GitHub 页面、静态资源、接口与文件下载；其他网站一律不接管。");
         Add("权限与证书", global
-            ? "全局加速由单独提权的辅助进程（仅此进程需管理员）运行；本地根证书保存在 %LOCALAPPDATA%\\ClassSoftwareHub\\ProxyHelper\\root.pfx，并按主机签发临时叶证书。"
+            ? "全局加速由单独提权的辅助进程运行。根证书私钥仅保存在进程内存中，停用时撤销信任。"
             : "软件加速不需要管理员权限，也不安装本地根证书。");
         Add("生效范围", "加速仅本次运行有效，程序退出后自动关闭；下次启动需重新开启。");
         Add("本地数据", $"指标快照：{Path.Combine(AppPaths.DataDir, "local-proxy-metrics.json")}\n加速日志：应用日志中模块 local-proxy（界面只保留最近 240 条，不记录完整地址与令牌）");

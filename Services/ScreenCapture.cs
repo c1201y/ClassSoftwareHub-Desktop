@@ -47,44 +47,8 @@ public static class ScreenCapture
     private const int SmCxVirtualScreen = 78;
     private const int SmCyVirtualScreen = 79;
 
-    /// <summary>解码中的图片流要有人"扶着"，不然 GC 可能把流收走、图变空白。</summary>
-    private static readonly List<InMemoryRandomAccessStream> KeepAlive = new();
-
-    /// <summary>
-    /// 这些流最多共占多少字节。
-    ///
-    /// ⚠️ 原来按**张数**封顶（24 张）。但抓的是整个虚拟桌面：4K 单屏一张约 33MB，
-    /// 双 4K 约 66MB —— 24 张就是 0.8～1.6GB 常驻，教学机 8G 内存直接顶不住。
-    /// 改成按总字节数封顶，跟屏幕多大无关。
-    /// </summary>
-    private const long KeepAliveBudgetBytes = 256L * 1024 * 1024;
-
-    /// <summary>
-    /// 扶住一个刚解码好的流，并把超预算的老流**释放掉**。
-    /// 只从列表里移除是不够的：流的位图要等 GC 才回收，而几十 MB 的大对象 GC 并不积极。
-    /// 最保守也留最新的一张（正在显示的那张绝不能被释放）。
-    /// </summary>
-    private static void Keep(InMemoryRandomAccessStream stream)
-    {
-        KeepAlive.Add(stream);
-
-        while (KeepAlive.Count > 1 && TotalKeptBytes() > KeepAliveBudgetBytes)
-        {
-            var oldest = KeepAlive[0];
-            KeepAlive.RemoveAt(0);
-            try { oldest.Dispose(); } catch { /* 释放失败也不能影响截屏 */ }
-        }
-    }
-
-    private static long TotalKeptBytes()
-    {
-        long total = 0;
-        foreach (var s in KeepAlive)
-        {
-            try { total += (long)s.Size; } catch { /* 流已失效就按 0 算 */ }
-        }
-        return total;
-    }
+    // 只为仍被使用的图像保留解码源，不按创建顺序淘汰正在显示的贴图。
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapImage, InMemoryRandomAccessStream> Sources = new();
 
     /// <summary>整个虚拟桌面（多屏也覆盖）的物理像素范围。</summary>
     public static (int X, int Y, int W, int H) VirtualScreen() => (
@@ -96,7 +60,7 @@ public static class ScreenCapture
     /// <summary>抓一块屏幕区域（**物理像素**坐标，允许负值 = 副屏）。</summary>
     public static ScreenFrame? Grab(int x, int y, int w, int h)
     {
-        if (w <= 0 || h <= 0 || w > 20000 || h > 20000) return null;
+        if (!InteractionRules.FitsFrame(w, h)) return null;
 
         var hdcScreen = GetDC(IntPtr.Zero);
         if (hdcScreen == IntPtr.Zero) return null;
@@ -127,6 +91,7 @@ public static class ScreenCapture
             if (hbmp == IntPtr.Zero || bits == IntPtr.Zero) return null;
 
             hOld = SelectObject(hdcMem, hbmp);
+            if (hOld == IntPtr.Zero || hOld == new IntPtr(-1)) { hOld = IntPtr.Zero; return null; }
             if (!BitBlt(hdcMem, 0, 0, w, h, hdcScreen, x, y, SrcCopy | (int)CaptureBlt)) return null;
 
             var pixels = new byte[w * h * 4];
@@ -157,7 +122,7 @@ public static class ScreenCapture
     /// <summary>从帧上裁一块（坐标是**帧内**的物理像素）→ BMP 字节。越界自动夹住。</summary>
     public static byte[]? ToBmp(ScreenFrame frame, int cropX, int cropY, int cropW, int cropH)
     {
-        if (frame.Bgra.Length == 0) return null;
+        if (frame.Width <= 0 || frame.Height <= 0 || (long)frame.Width * frame.Height > frame.Bgra.Length / 4) return null;
         if (cropW <= 0 || cropH <= 0) return null;
 
         var x = Math.Clamp(cropX, 0, frame.Width - 1);
@@ -170,7 +135,8 @@ public static class ScreenCapture
         const int headerSize = 14 + 40;
         var size = headerSize + outStride * h;
 
-        using var ms = new MemoryStream(size);
+        var result = new byte[size];
+        using var ms = new MemoryStream(result);
         using var bw = new BinaryWriter(ms);
 
         bw.Write((byte)'B');
@@ -195,7 +161,7 @@ public static class ScreenCapture
             bw.Write(frame.Bgra, (y + row) * stride + x * 4, outStride);
 
         bw.Flush();
-        return ms.ToArray();
+        return result;
     }
 
     /// <summary>BMP 字节 → 可显示的图片（"冻屏"背景、贴图窗口都用它）。</summary>
@@ -216,7 +182,7 @@ public static class ScreenCapture
             var img = new BitmapImage();
             await img.SetSourceAsync(ras);
 
-            Keep(ras);
+            Sources.Add(img, ras);
             return img;
         }
         catch

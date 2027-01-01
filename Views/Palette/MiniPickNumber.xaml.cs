@@ -217,29 +217,7 @@ public sealed partial class MiniPickNumber : UserControl
 
     /// <summary>抽 k 个号码（Fisher–Yates，跟完整版页面同一套算法）。</summary>
     private List<int>? PickOnce(int k)
-    {
-        var size = PoolSize;
-        if (size <= 0 || k > size) return null;
-
-        List<int> available;
-        if (NoRepeat)
-        {
-            var usedSet = new HashSet<int>(_used);
-            available = Enumerable.Range(Lo, size).Where(n => !usedSet.Contains(n)).ToList();
-            if (available.Count < k) return null;
-        }
-        else
-        {
-            available = Enumerable.Range(Lo, size).ToList();
-        }
-
-        for (var i = available.Count - 1; i > 0; i--)
-        {
-            var j = RandInt(i + 1);
-            (available[i], available[j]) = (available[j], available[i]);
-        }
-        return available.Take(k).ToList();
-    }
+        => Core.NumberDraw.Draw(Lo, PoolSize, k, NoRepeat ? _used : null, RandInt);
 
     /// <summary>抽 k 个人名（同一套洗牌）。</summary>
     private List<string>? PickNamesOnce(int k)

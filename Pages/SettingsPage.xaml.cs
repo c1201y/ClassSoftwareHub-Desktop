@@ -893,7 +893,7 @@ public sealed partial class SettingsPage : Page
     
     private StackPanel BuildInstallerRow(InstallerFileInfo f)
     {
-        var meta = $"{FormatSize(f.Length)}　·　{f.ModifiedUtc.LocalDateTime:yyyy-MM-dd HH:mm}"
+        var meta = $"{Core.ByteDisplay.FormatSize(f.Length)}　·　{f.ModifiedUtc.LocalDateTime:yyyy-MM-dd HH:mm}"
                    + (f.HasMd5File ? "　·　含校验文件" : "");
 
         var name = new TextBlock
@@ -1236,7 +1236,7 @@ public sealed partial class SettingsPage : Page
                              ?? Microsoft.UI.Xaml.ElementTheme.Default,
             XamlRoot = this.XamlRoot,
             Title = "清除缓存",
-            Content = $"将删除 {stale.Count} 个旧版本缓存目录，释放约 {FormatSize(bytes)}。\n\n"
+            Content = $"将删除 {stale.Count} 个旧版本缓存目录，释放约 {Core.ByteDisplay.FormatSize(bytes)}。\n\n"
                     + "当前正在使用的缓存目录会保留（里面的素材正被界面读取）；"
                     + "素材在下次用到时会自动重新解包，不影响设置与任何数据。",
             PrimaryButtonText = "清除",
@@ -1250,7 +1250,7 @@ public sealed partial class SettingsPage : Page
 
         var message = result.Removed == 0
             ? $"没有删除任何目录：{result.Failed} 个缓存目录正被占用，下次启动时会自动清理。"
-            : $"已删除 {result.Removed} 个缓存目录，释放 {FormatSize(result.FreedBytes)}。";
+            : $"已删除 {result.Removed} 个缓存目录，释放 {Core.ByteDisplay.FormatSize(result.FreedBytes)}。";
         if (result.Removed > 0 && result.Failed > 0)
             message += $"\n另有 {result.Failed} 个目录正被占用，下次启动时会自动清理。";
 
@@ -1502,7 +1502,7 @@ public sealed partial class SettingsPage : Page
         CacheDirText.Text = $"存放位置：{Services.CacheHome.Root}";
         CacheSummaryText.Text = items.Count == 0
             ? "还没有版本缓存目录（用到素材时会自动建立）。"
-            : $"共 {items.Count} 个版本目录 · {FormatSize(bytes)} · {files} 个文件";
+            : $"共 {items.Count} 个版本目录 · {Core.ByteDisplay.FormatSize(bytes)} · {files} 个文件";
 
         _cachePage = RenderPagedList(CacheList, items, _cachePage, BuildCacheRow,
                                      CachePager, CachePageText, CachePrevButton, CacheNextButton);
@@ -1511,7 +1511,7 @@ public sealed partial class SettingsPage : Page
     
     private StackPanel BuildCacheRow(Services.CacheInstanceInfo inst)
     {
-        var meta = $"{FormatSize(inst.Bytes)}　·　{inst.FileCount} 个文件　·　建立于 {inst.CreatedLocal:yyyy-MM-dd HH:mm}"
+        var meta = $"{Core.ByteDisplay.FormatSize(inst.Bytes)}　·　{inst.FileCount} 个文件　·　建立于 {inst.CreatedLocal:yyyy-MM-dd HH:mm}"
                    + (inst.IsCurrent ? "　·　当前正在使用" : "");
 
         var name = new TextBlock
@@ -1625,13 +1625,6 @@ public sealed partial class SettingsPage : Page
         return page;
     }
 
-    private static string FormatSize(long bytes)
-    {
-        if (bytes >= 1024 * 1024 * 1024) return $"{bytes / 1024.0 / 1024 / 1024:0.0#} GB";
-        if (bytes >= 1024 * 1024) return $"{bytes / 1024.0 / 1024:0.0#} MB";
-        if (bytes >= 1024) return $"{bytes / 1024.0:0} KB";
-        return $"{bytes} B";
-    }
 
     
 

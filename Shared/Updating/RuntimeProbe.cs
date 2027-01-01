@@ -34,7 +34,7 @@ public sealed class RuntimeReport
         VcRuntime = vcRuntime;
 
         var missing = new List<string>();
-        if (!desktopRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " 桌面运行时");
+        if (!desktopRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " 基础运行时");
         if (!aspNetCoreRuntime) missing.Add(".NET " + RuntimeProbe.MinDesktopMajor + " ASP.NET Core 运行时");
         if (!windowsAppRuntime) missing.Add("Windows App Runtime " + RuntimeProbe.MinAppRuntime + " 或更高");
         if (!vcRuntime) missing.Add("Microsoft Visual C++ 运行库（x64）");
@@ -74,7 +74,7 @@ public sealed class RuntimeReport
 ///
 /// <para>
 /// 四项齐全才算能跑：
-/// ① <b>.NET 桌面运行时</b>（不是只有 .NET Core 运行时 —— WinUI 3 要 WindowsDesktop）；
+/// ① <b>Microsoft.NETCore.App</b> 与 ASP.NET Core 位于同一 shared 目录。
 /// ② <b>ASP.NET Core 运行时</b>（2026-12-27 全局加速引入 Yarp 后，瘦包的 runtimeconfig.json
 ///    同时要求 Microsoft.AspNetCore.App 10.0.0；只装桌面运行时的机器会弹英文缺 .NET 提示）；
 /// ③ <b>Windows App Runtime</b>（框架依赖时不随包附带，系统里没有或低于 2.5 就找不到 WinUI DLL）；
@@ -109,8 +109,7 @@ public static class RuntimeProbe
     /// </summary>
     public static RuntimeReport Check(bool includeAppRuntime)
     {
-        var desktop = FindDesktopRuntime();
-        var aspNetCore = FindAspNetCoreRuntime();
+        FindPair(SharedRoots(), out var desktop, out var aspNetCore);
         string? appRuntime = includeAppRuntime ? FindWindowsAppRuntime() : "未检查";
 
         return new RuntimeReport(
@@ -122,69 +121,31 @@ public static class RuntimeProbe
 
     // ── .NET 共享框架运行时 ──────────────────────────────────
 
-    /// <summary>找 .NET 桌面运行时，返回最高版本号；没有返回 <c>null</c>。</summary>
-    private static string? FindDesktopRuntime() => FindSharedFx("Microsoft.WindowsDesktop.App");
-
-    /// <summary>找 ASP.NET Core 运行时（瘦包自 insider1.5 起依赖），返回最高版本号。</summary>
-    private static string? FindAspNetCoreRuntime() => FindSharedFx("Microsoft.AspNetCore.App");
-
-    /// <summary>
-    /// 按共享框架名找运行时，返回最高版本号；没有返回 <c>null</c>。
-    ///
-    /// <para>
-    /// 三处都扫：<c>DOTNET_ROOT</c>（自定义安装）、Program Files（机器级）、
-    /// LocalAppData（用户级按用户安装）。都扫不到再查官方安装器写的 sharedfx 键兜底。
-    /// </para>
-    /// </summary>
-    private static string? FindSharedFx(string fxName)
+    // 同一 apphost 只选一个 .NET 根，不能把两个安装目录的零件合并判断。
+    internal static void FindPair(IEnumerable<string> roots, out string? core, out string? asp)
     {
-        var roots = new List<string>();
-
-        var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        if (!string.IsNullOrWhiteSpace(dotnetRoot))
-            roots.Add(Path.Combine(dotnetRoot!, "shared", fxName));
-
-        roots.Add(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "dotnet", "shared", fxName));
-
-        roots.Add(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Microsoft", "dotnet", "shared", fxName));
-
+        core = asp = null;
         foreach (var root in roots)
         {
-            var version = HighestVersionIn(root);
-            if (version is not null) return version;
+            var c = HighestVersionIn(Path.Combine(root, "Microsoft.NETCore.App"), "coreclr.dll");
+            var a = HighestVersionIn(Path.Combine(root, "Microsoft.AspNetCore.App"), "Microsoft.AspNetCore.dll");
+            if (c == null) continue;
+            core = c;
+            if (a != null) { asp = a; return; }
         }
+    }
 
-        // 兜底：注册表 sharedfx 下每个值名就是一个版本号
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(
-                @"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\" + fxName);
-
-            if (key is not null)
-            {
-                var found = key.GetValueNames()
-                    .Select(name => Version.TryParse(name, out var v) ? v : null)
-                    .Where(v => v is not null && v.Major >= MinDesktopMajor)
-                    .OrderByDescending(v => v)
-                    .FirstOrDefault();
-
-                if (found is not null) return found.ToString();
-            }
-        }
-        catch
-        {
-            // 读不到注册表不影响结论 —— 前面目录扫描已经覆盖绝大多数安装方式
-        }
-
-        return null;
+    private static IEnumerable<string> SharedRoots()
+    {
+        var custom = Environment.GetEnvironmentVariable("DOTNET_ROOT_X64");
+        if (string.IsNullOrWhiteSpace(custom)) custom = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        if (!string.IsNullOrWhiteSpace(custom)) yield return Path.Combine(custom!, "shared");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "shared");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "dotnet", "shared");
     }
 
     /// <summary>目录下名为版本号的子目录里，取满足主版本要求的最高一个。</summary>
-    private static string? HighestVersionIn(string dir)
+    private static string? HighestVersionIn(string dir, string marker)
     {
         // 目录枚举可能被安全软件 / 磁盘繁忙瞬时打断（表现为「有时说有、有时说没有」）：
         // 枚举抛异常时重试两次，别把一次瞬时 IO 失败当成没装运行时。
@@ -195,10 +156,11 @@ public static class RuntimeProbe
                 if (!Directory.Exists(dir)) return null;
 
                 return Directory.EnumerateDirectories(dir)
+                    .Where(d => File.Exists(Path.Combine(d, marker)))
                     .Select(Path.GetFileName)
                     .Where(name => !string.IsNullOrEmpty(name) && Version.TryParse(name, out _))
                     .Select(name => Version.Parse(name!))
-                    .Where(v => v.Major >= MinDesktopMajor)
+                    .Where(v => v.Major == MinDesktopMajor)
                     .OrderByDescending(v => v)
                     .Select(v => v.ToString())
                     .FirstOrDefault();
@@ -262,9 +224,9 @@ public static class RuntimeProbe
     /// Microsoft.WindowsAppRuntime.2_2.5.1.0_x64__8wekyb3d8bbwe              ← 2.x 时代，版本在第三段
     /// </code>
     /// </summary>
-    private static Version? ParseAppRuntimeVersion(string packageName, string prefix)
+    internal static Version? ParseAppRuntimeVersion(string packageName, string prefix)
     {
-        if (packageName.Length <= prefix.Length) return null;
+        if (packageName.IndexOf("_x64_", StringComparison.OrdinalIgnoreCase) < 0 || packageName.Length <= prefix.Length) return null;
 
         // ⛔ 用 Substring 而不是 range 索引器（value[..] / value[n..]）：本文件被 net48 的启动壳
         //    链接编译，那里没有 System.Range / System.Index。

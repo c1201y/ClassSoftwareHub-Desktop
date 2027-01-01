@@ -15,7 +15,7 @@ namespace ClassSoftwareHub.Desktop.Controls;
 /// 选中态不走 Accent：一排 Accent 药丸既刺眼，又违反"一页 Accent 一到两处"（§3）。
 ///
 /// ⚠️⚠️ "无"那一侧一律用 <c>Colors.Transparent</c> 现造，**不要**去查
-///   <c>…TransparentBrush</c> 这类主题键：查不到时 <see cref="LogReader.Look"/> 会兜底成
+///   <c>…TransparentBrush</c> 这类主题键：查不到时 <see cref="LogBrushes.Look"/> 会兜底成
 ///   不透明灰 ⇒ 关掉的芯片反而多出一圈灰边、比选中的还显眼（2026-10-11 实拍踩到）。
 ///   透明本身与主题无关，不算"写死颜色"（§2 禁的是 RGB 主题色）。
 /// </summary>
@@ -30,12 +30,12 @@ internal static class ChipLook
         }
 
         var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var hover = LogReader.Look("SubtleFillColorSecondaryBrush");
-        var press = LogReader.Look("SubtleFillColorTertiaryBrush");
-        var onFill = LogReader.Look("ControlFillColorSecondaryBrush");
-        var onEdge = LogReader.Look("CardStrokeColorDefaultBrush");
-        var onText = LogReader.Look("TextFillColorPrimaryBrush");
-        var onTextDim = LogReader.Look("TextFillColorSecondaryBrush");
+        var hover = LogBrushes.Look("SubtleFillColorSecondaryBrush");
+        var press = LogBrushes.Look("SubtleFillColorTertiaryBrush");
+        var onFill = LogBrushes.Look("ControlFillColorSecondaryBrush");
+        var onEdge = LogBrushes.Look("CardStrokeColorDefaultBrush");
+        var onText = LogBrushes.Look("TextFillColorPrimaryBrush");
+        var onTextDim = LogBrushes.Look("TextFillColorSecondaryBrush");
 
         Set("ToggleButtonBackground", none);
         Set("ToggleButtonBackgroundPointerOver", hover);

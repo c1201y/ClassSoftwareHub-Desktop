@@ -21,8 +21,33 @@
   </PropertyGroup>
 
   <ItemGroup>
+
+    <Compile Include="../../Core/NumberDraw.cs" />
+    <Compile Include="../../Core/ByteDisplay.cs" />
+    <Compile Include="../../Core/MarkdownSyntax.cs" />
+    <Compile Include="../../Services/LocalProxy/NetworkRecovery.cs" />
+    <Compile Include="../../Core/StartupRules.cs" />
+    <Compile Include="../../Services/Updating/UpdateResume.cs" />
+    <Compile Include="../../Services/Updating/UpdateInstallModes.cs" />
+    <Compile Include="../../Core/SidebarGeometry.cs" />
+    <Compile Include="../../Core/SubmissionRules.cs" />
+    <Compile Include="../../Services/SubmissionTransport.cs" />
+    <Compile Include="../../Services/LogReader.cs" />
+    <Compile Include="../../Core/LogLevel.cs" />
+    <Compile Include="../../Services/LogArchive.cs" Link="LogArchive.cs" />
     <Compile Include="Stubs.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="../../Core/Dictionary/LookupRules.cs" />
+    <Compile Include="../../Core/Dictionary/DictEntry.cs" />
+    <Compile Include="../../Core/Dictionary/LexiconFormat.cs" />
+    <Compile Include="../../Core/Dictionary/TranslationResult.cs" />
+    <Compile Include="../../Services/InteractionRules.cs" />
+    <Compile Include="../../Services/Usb/UsbRecentFiles.cs" />
+    <Compile Include="../../Services/Usb/UsbModels.cs" />
+    <Compile Include="../../Services/HubAi/PublicPages.cs" />
+    <Compile Include="../../Services/LocalProxy/ProxyHelper/ProxyHosts.cs" />
+    <Compile Include="../../Services/LocalProxy/ProxyHelper/ProxyCertificateStore.cs" />
+    <Compile Include="../../Shared/Updating/RuntimeProbe.cs" />
     <!-- ⚠️ 相对路径指向产品里的同一份文件：改了产品代码，这里跑的就是改后的 -->
     <Compile Include="..\..\Services\FeatureGate.cs" />
     <Compile Include="..\..\Core\UrlGuard.cs" />

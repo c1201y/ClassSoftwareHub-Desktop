@@ -24,6 +24,6 @@
         <TextBlock TextWrapping="Wrap"
                    Text="全局加速会让本机浏览器等程序访问 GitHub 时都走加速，启用时需要确认一次系统授权。" />
         <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.65"
-                   Text="只影响 GitHub 相关域名；切回软件加速或关闭功能时自动停止并还原。" />
+                   Text="启用期间会修改 hosts 并临时信任本地根证书。停用时将还原规则并移除证书。" />
     </StackPanel>
 </ContentDialog>

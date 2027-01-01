@@ -5,8 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using ClassSoftwareHub.Desktop.Core;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 
 namespace ClassSoftwareHub.Desktop.Services;
 
@@ -15,7 +13,7 @@ namespace ClassSoftwareHub.Desktop.Services;
 ///
 /// ⚠️ <see cref="LevelGlyph"/> / <see cref="LevelText"/> 只管"是什么"，**颜色不走绑定** ——
 /// SystemFillColor* 那批画刷在 DataTemplate 里按项取不到，统一由
-/// <see cref="LogReader.BrushOf"/> 在代码里查表赋值（§D-3）。
+/// LogBrushes.BrushOf 在代码里查表赋值（§D-3）。
 /// </summary>
 public sealed class LogEntry
 {
@@ -97,7 +95,7 @@ public sealed class LogStats
 /// 各写一份迟早会漂移（这正是 2026-10-11 抽出它的原因）。
 ///
 /// 解析要能吃下这些形态：
-///   · 新格式：<c>[2026-10-11 00:13:41.123] [警告] [tray] 消息</c>（<see cref="AppLog"/>）；
+///   · 新格式：<c>[2026-10-11 00:13:41.123] [警告] [tray] 消息</c>（AppLog）；
 ///   · 旧格式：<c>[2026-10-02 14:00:00] 消息</c> —— 级别按关键词推断；
 ///   · 只有时间的方括号：<c>[15:07:30.950] 消息</c>；
 ///   · 裸前缀时间：<c>16:33:15.765 消息</c>（theme.log）；
@@ -169,40 +167,6 @@ public static class LogReader
         < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
         _ => $"{bytes / 1048576.0:0.#} MB",
     };
-
-    // ── 级别配色（SystemFillColor* 只能代码查表，§D-3） ──────
-
-    private static Brush? _debugBrush, _infoBrush, _warningBrush, _errorBrush, _neutralBrush;
-
-    public static Brush BrushOf(LogLevel level) => level switch
-    {
-        LogLevel.Debug => _debugBrush ??= Look("TextFillColorTertiaryBrush"),
-        LogLevel.Warning => _warningBrush ??= Look("SystemFillColorCautionBrush"),
-        LogLevel.Error => _errorBrush ??= Look("SystemFillColorCriticalBrush"),
-        _ => _infoBrush ??= Look("TextFillColorSecondaryBrush"),
-    };
-
-    /// <summary>「全部」这类不带级别的强调色。</summary>
-    public static Brush NeutralBrush => _neutralBrush ??= Look("TextFillColorPrimaryBrush");
-
-    /// <summary>
-    /// 按 key 取主题画刷。⚠️ 这是取 <c>SystemFillColor*</c> / <c>ControlFillColor*</c>
-    /// 这类"主题字典里的画刷"的**唯一**门路 —— 它们不能在 XAML 里按项取（§D-3），
-    /// 也不能在代码里用 <c>new SolidColorBrush(写死 RGB)</c> 顶（§2）。
-    /// </summary>
-    public static Brush Look(string key)
-    {
-        try
-        {
-            if (Application.Current?.Resources is { } res)
-            {
-                if (res.TryGetValue(key, out var value) && value is Brush b) return b;
-                if (res[key] is Brush fallback) return fallback;
-            }
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogReader", "Services/LogReader.cs:203", __ex); }
-        return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 128, 128, 128));
-    }
 
     // ── 读取 ────────────────────────────────────────────────
 
@@ -423,6 +387,21 @@ public static class LogReader
                             || e.Module.Contains(kw, StringComparison.OrdinalIgnoreCase)
                             || e.Stamp.Contains(kw, StringComparison.OrdinalIgnoreCase)))
             .ToList();
+    }
+
+    // 重新读取的文本包含旧前缀，序号必须从 1 起算。逐批筛选，避免每行构建一个临时集合。
+    internal static bool TryAppend(string path, int maxBytes, int maxLines, List<LogEntry> all,
+        ICollection<LogEntry> view, IReadOnlyCollection<LogLevel>? levels, string keyword)
+    {
+        var (text, truncated) = ReadTail(path, maxBytes, maxLines);
+        if (truncated) return false;
+        var fresh = Parse(text, Path.GetFileNameWithoutExtension(path));
+        if (!IsExtensionOf(all, fresh)) return false;
+        var first = all.Count;
+        var visible = Filter(fresh.Skip(first), levels, keyword);
+        for (int i = first; i < fresh.Count; i++) all.Add(fresh[i]);
+        foreach (var entry in visible) view.Add(entry);
+        return true;
     }
 
     /// <summary>

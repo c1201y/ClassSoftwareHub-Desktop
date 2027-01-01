@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
+using static ClassSoftwareHub.Desktop.Services.LogBrowser;
 using System.Linq;
 using ClassSoftwareHub.Desktop.Controls;
 using ClassSoftwareHub.Desktop.Core;
@@ -51,7 +51,7 @@ public sealed partial class LogDetailWindow : Window
     private readonly LevelChipBar _chips;
 
     private AppWindow? _appWindow;
-    private DispatcherQueueTimer? _followTimer;
+    private readonly LogListBehavior _follow = new();
     private ScrollViewer? _listScroll;
 
     private bool _suppress;
@@ -282,83 +282,12 @@ public sealed partial class LogDetailWindow : Window
 
     // ── 数据 ─────────────────────────────────────────────────────────────
 
-    private sealed class LogSession
-    {
-        public string Name { get; init; } = "";
-        public string FullPath { get; init; } = "";
-        public DateTime Started { get; init; }
-        public int Files { get; init; }
-        public bool IsCurrent { get; init; }
-        public bool IsLegacy { get; init; }
-
-        public string Display =>
-            IsCurrent ? $"本次运行 · {Started:HH:mm:ss}"
-            : IsLegacy ? "升级前的历史日志"
-            : $"{Started:MM-dd HH:mm:ss} · {Files} 个文件";
-
-        public override string ToString() => Display;
-    }
-
-    private sealed class LogFile
-    {
-        public string Path { get; init; } = "";
-        public string Name { get; init; } = "";
-        public long Size { get; init; }
-        public DateTime Modified { get; init; }
-
-        public string Display => $"{Name}　{LogReader.Describe(Name).Short}";
-        public override string ToString() => Display;
-    }
-
-    private static List<LogFile> ScanFiles(string dir)
-    {
-        var list = new List<LogFile>();
-        try
-        {
-            if (!Directory.Exists(dir)) return list;
-
-            foreach (var path in Directory.GetFiles(dir, "*.log"))
-            {
-                try
-                {
-                    var info = new FileInfo(path);
-                    list.Add(new LogFile { Path = path, Name = info.Name, Size = info.Length, Modified = info.LastWriteTime });
-                }
-                catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:327", __ex); }
-            }
-        }
-        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:330", __ex); }
-
-        return list
-            .OrderByDescending(f => f.Name.Equals("app.log", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(f => f.Modified)
-            .ToList();
-    }
-
     private void ReloadSessions()
     {
         var wanted = _wantSession ?? (SessionBox.SelectedItem as LogSession)?.Name;
         _wantSession = null;
 
-        List<LogSession> items;
-        try
-        {
-            items = LogHome.Scan()
-                .Select(s => new LogSession
-                {
-                    Name = s.Name,
-                    FullPath = s.FullPath,
-                    Started = s.StartedLocal,
-                    Files = s.FileCount,
-                    IsCurrent = s.IsCurrent,
-                    IsLegacy = s.IsLegacy,
-                })
-                .ToList();
-        }
-        catch
-        {
-            items = new List<LogSession>();
-        }
+        var items = Sessions();
 
         _suppress = true;
         SessionBox.ItemsSource = items;
@@ -435,7 +364,7 @@ public sealed partial class LogDetailWindow : Window
     {
         MetricBar.Inlines.Clear();
 
-        var dim = LogReader.Look("TextFillColorTertiaryBrush");
+        var dim = LogBrushes.Look("TextFillColorTertiaryBrush");
 
         void Add(string label, string value, LogLevel? level = null, bool labelFirst = false)
         {
@@ -449,7 +378,7 @@ public sealed partial class LogDetailWindow : Window
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 FontFamily = new FontFamily("Consolas"),
             };
-            if (level is { } lv && value != "0") valueRun.Foreground = LogReader.BrushOf(lv);
+            if (level is { } lv && value != "0") valueRun.Foreground = LogBrushes.BrushOf(lv);
 
             var labelRun = new Run { Text = label, FontSize = 10.5, Foreground = dim };
             var gap = new Run { Text = " " };
@@ -517,7 +446,7 @@ public sealed partial class LogDetailWindow : Window
         get
         {
             if (_listScroll is not null) return _listScroll;
-            _listScroll = FindDescendantScrollViewer(LogList);
+            _listScroll = LogListBehavior.FindDescendantScrollViewer(LogList);
             if (_listScroll is not null)
             {
                 _listScroll.ViewChanged += (_, e) =>
@@ -530,34 +459,10 @@ public sealed partial class LogDetailWindow : Window
         }
     }
 
-    private static ScrollViewer? FindDescendantScrollViewer(DependencyObject? node)
-    {
-        while (node is not null)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var i = 0; i < count; i++)
-            {
-                var child = VisualTreeHelper.GetChild(node, i);
-                if (child is ScrollViewer sv) return sv;
-                var deep = FindDescendantScrollViewer(child);
-                if (deep is not null) return deep;
-            }
-            return null;
-        }
-        return null;
-    }
+
 
     private void LogList_ContainerContentChanging(object sender, ContainerContentChangingEventArgs args)
-    {
-        if (args.Phase != 0 || args.Item is not LogEntry entry) return;
-
-        if (args.ItemContainer.ContentTemplateRoot is Grid root)
-        {
-            var brush = LogReader.BrushOf(entry.Level);
-            if (root.FindName("LevelIcon") is FontIcon icon) icon.Foreground = brush;
-            if (root.FindName("LevelLabel") is TextBlock text) text.Foreground = brush;
-        }
-    }
+        => LogListBehavior.Paint(args);
 
     // ── 原文面板 ─────────────────────────────────────────────────────────
 
@@ -571,7 +476,7 @@ public sealed partial class LogDetailWindow : Window
         {
             RawTitle.Text = "原文";
             RawText.Text = "在上面的表格里选中一条日志，这里会显示它在文件里的原始内容。";
-            RawText.Foreground = LogReader.BrushOf(LogLevel.Info);
+            RawText.Foreground = LogBrushes.BrushOf(LogLevel.Info);
             return;
         }
 
@@ -579,7 +484,7 @@ public sealed partial class LogDetailWindow : Window
                         (entry.Module.Length > 0 ? $" · {entry.Module}" : "") +
                         (entry.Stamp.Length > 0 ? $" · {entry.Stamp}" : "");
         RawText.Text = entry.Raw.Length > 0 ? entry.Raw : entry.Message;
-        RawText.Foreground = LogReader.NeutralBrush;
+        RawText.Foreground = LogBrushes.NeutralBrush;
     }
 
     // ── 动作 ─────────────────────────────────────────────────────────────
@@ -675,46 +580,7 @@ public sealed partial class LogDetailWindow : Window
 
     /// <summary>把全部会话打成一个 zip 放到桌面（跟主页面那个导出同一套做法）。</summary>
     private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var sessions = LogHome.Scan();
-            if (sessions.Count == 0) { StatusText.Text = "没有可导出的日志。"; return; }
-
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            if (string.IsNullOrEmpty(desktop)) desktop = AppLog.Root;
-
-            var zip = Path.Combine(desktop, $"ClassSoftwareHub-日志-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-            if (File.Exists(zip)) File.Delete(zip);
-
-            var count = 0;
-            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
-            {
-                foreach (var s in sessions)
-                {
-                    foreach (var file in ScanFiles(s.FullPath))
-                    {
-                        try
-                        {
-                            using var src = new FileStream(file.Path, FileMode.Open, FileAccess.Read,
-                                                           FileShare.ReadWrite | FileShare.Delete);
-                            var entry = archive.CreateEntry($"{s.Name}/{file.Name}", CompressionLevel.Optimal);
-                            using var dst = entry.Open();
-                            src.CopyTo(dst);
-                            count++;
-                        }
-                        catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:706", __ex); }
-                    }
-                }
-            }
-
-            StatusText.Text = $"已导出 {sessions.Count} 次运行的 {count} 个日志文件到：{zip}。发送前请先打开看一眼，里面可能有本机路径与设备信息。";
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = "导出失败：" + ex.Message;
-        }
-    }
+        => LogBrowser.Export(text => StatusText.Text = text);
 
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -723,24 +589,9 @@ public sealed partial class LogDetailWindow : Window
 
     // ── 静默跟随 ─────────────────────────────────────────────────────────
 
-    private void StartFollow()
-    {
-        StopFollow();
+    private void StartFollow() => _follow.Start(DispatcherQueue, FollowMs, FollowTick);
 
-        var queue = DispatcherQueue;
-        if (queue is null) return;
-
-        _followTimer = queue.CreateTimer();
-        _followTimer.Interval = TimeSpan.FromMilliseconds(FollowMs);
-        _followTimer.Tick += (_, _) => FollowTick();
-        _followTimer.Start();
-    }
-
-    private void StopFollow()
-    {
-        try { _followTimer?.Stop(); } catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("LogDetailWindow", "Views/LogDetailWindow.xaml.cs:741", __ex); }
-        _followTimer = null;
-    }
+    private void StopFollow() => _follow.Stop();
 
     /// <summary>
     /// 只在「本次运行」且「停在末尾」时静默跟随（跟主页面同一套规矩）。
@@ -782,24 +633,8 @@ public sealed partial class LogDetailWindow : Window
     /// 返回 false = 新内容和旧的对不上，调用方要整套重读。</summary>
     private bool AppendNew(LogFile f, long size)
     {
-        var (text, truncated) = LogReader.ReadTail(f.Path, LogReader.DetailMaxBytes, LogReader.DetailMaxLines);
-        if (truncated) return false;
-
-        // 序号接着老条目往下编（前缀那段的序号是重编的，比对只看 Raw）
-        var fresh = LogReader.Parse(text, Path.GetFileNameWithoutExtension(f.Name), _all.Count + 1);
-        if (!LogReader.IsExtensionOf(_all, fresh)) return false;
-
-        var levels = _chips.FilterLevels;
-        var kw = FilterBox.Text ?? "";
-
-        for (var i = _all.Count; i < fresh.Count; i++)
-        {
-            var e = fresh[i];
-            _all.Add(e);
-            // 新增行单独过一遍筛选 —— 与整表用的是同一个 Filter，口径不会漂
-            if (LogReader.Filter(new[] { e }, levels, kw).Count > 0) _view.Add(e);
-        }
-
+        if (!LogReader.TryAppend(f.Path, LogReader.DetailMaxBytes, LogReader.DetailMaxLines,
+            _all, _view, _chips.FilterLevels, FilterBox.Text ?? "")) return false;
         _loadedSize = size;
         RefreshStats();
         return true;

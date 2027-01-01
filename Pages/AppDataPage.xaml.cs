@@ -1124,17 +1124,7 @@ public sealed partial class AppDataPage : Page
     }
 
     private async Task InfoAsync(string title, string body)
-    {
-        var dialog = new ContentDialog
-        {
-                RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = body, FontSize = 13, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = "关闭",
-        };
-        await dialog.ShowAsync();
-    }
+        => await Controls.MessageDialogs.Create(XamlRoot, title, body).ShowAsync();
 
     // ── 说明 ──────────────────────────────────────────────────────────
 

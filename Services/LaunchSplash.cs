@@ -93,31 +93,20 @@ public static class LaunchSplash
     {
         // 提权辅助进程无界面；自动更新后的托盘重启标记由 UpdateFlow 写入，命中即静默
         if (args.Any(a => a.Equals("--proxy-helper", StringComparison.OrdinalIgnoreCase))) return false;
-        if (File.Exists(Path.Combine(Services.Updating.UpdateService.UpdatesDir, "relaunch-to-tray.flag")))
+        if (Services.Updating.UpdateFlow.ConsumeTrayRelaunchFlag(consume: false))
             return false;
 
         // 审计、命令面板 / 独立窗口、右键菜单带文件、调试诊断参数
         if (Core.NetAudit.TryParse(args, out _)) return false;
-        foreach (var a in args)
-        {
-            if (a.Equals("--palette", StringComparison.OrdinalIgnoreCase)
-                || a.StartsWith("--window=", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--md", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--color", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--qr", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--hash", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--ghost", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--oobe-preview", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--crash-test", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--snip-test", StringComparison.OrdinalIgnoreCase)
-                || a.Equals("--snip-test-scroll", StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
+        if (Core.StartupRules.SkipSplash(args)) return false;
 
         // 首次配置 OOBE 显示的是引导页，不播启动画面
-        if (!File.Exists(App.Settings.FilePath)
-            || App.Settings.Current.OobeState == OobeStates.Pending)
-            return false;
+        try
+        {
+            using var data = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(App.Settings.FilePath));
+            if (data.RootElement.TryGetProperty("OobeState", out var state) && state.GetInt32() == OobeStates.Pending) return false;
+        }
+        catch (Exception) { return false; } // 配置尚未创建或不可读，交由主程序处理。
 
         // 已有实例在跑：这一趟只是唤回旧窗口，不弹启动画面
         try

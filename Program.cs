@@ -13,6 +13,11 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--recover-local-proxy")
+        {
+            try { Services.LocalProxy.ProxyAccelerationService.RecoverOnStartup(); return 0; }
+            catch (Exception) { return 1; }
+        }
         if (args.Any(a => string.Equals(a, "--proxy-helper", StringComparison.OrdinalIgnoreCase)))
             return Services.LocalProxy.ProxyHelperHost.Run(args);
 

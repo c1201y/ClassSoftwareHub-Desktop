@@ -205,8 +205,8 @@ public sealed partial class SubmitInfoPage : Page, ISubmitStep
 
         if (size > OssUpload.IconInputMaxBytes)
         {
-            IconHint.Text = $"这张图有 {HumanSize(size)}，请换一张小一些的"
-                            + $"（上限 {HumanSize(OssUpload.IconInputMaxBytes)}）。";
+            IconHint.Text = $"这张图有 {Core.ByteDisplay.HumanSize(size)}，请换一张小一些的"
+                            + $"（上限 {Core.ByteDisplay.HumanSize(OssUpload.IconInputMaxBytes)}）。";
             IconHint.Visibility = Visibility.Visible;
             return;
         }
@@ -244,7 +244,7 @@ public sealed partial class SubmitInfoPage : Page, ISubmitStep
             {
                 IconBar.Value = p.Fraction;
                 IconBar.IsIndeterminate = false;
-                IconHint.Text = $"正在上传 {HumanSize(p.Sent)} / {HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
+                IconHint.Text = $"正在上传 {Core.ByteDisplay.HumanSize(p.Sent)} / {Core.ByteDisplay.HumanSize(p.Total)}（{p.Fraction * 100:0}%）";
             });
 
             var result = await OssUpload.UploadAsync(path, OssPurpose.Icon, progress,
@@ -306,13 +306,6 @@ public sealed partial class SubmitInfoPage : Page, ISubmitStep
         return await picker.PickSingleFileAsync();
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / 1073741824.0:0.##} GB",
-        >= 1L << 20 => $"{bytes / 1048576.0:0.#} MB",
-        >= 1L << 10 => $"{bytes / 1024.0:0.#} KB",
-        _ => bytes + " B",
-    };
 
     // ── 导航壳接口 ───────────────────────────────────────────────────────
 

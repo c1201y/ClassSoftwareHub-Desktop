@@ -580,5 +580,4 @@ public sealed partial class ImageColorToolPage : Page
 
     private static string HslText(Hsl hsl) => $"hsl({hsl.H}, {hsl.S}%, {hsl.L}%)";
 
-    private static string HslShort(Hsl hsl) => $"{hsl.H}° {hsl.S}% {hsl.L}%";
 }

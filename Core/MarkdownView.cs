@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
+using static ClassSoftwareHub.Desktop.Core.MarkdownSyntax;
+
 namespace ClassSoftwareHub.Desktop.Core;
 
 /// <summary>
@@ -589,18 +591,6 @@ public static class MarkdownView
         return cells;
     }
 
-    private static int IndentOf(string raw)
-    {
-        var count = 0;
-        foreach (var ch in raw)
-        {
-            if (ch == ' ') count++;
-            else if (ch == '\t') count += 4;
-            else break;
-        }
-
-        return count;
-    }
 
     /// <summary>两个空格算一层，最多认六层，避免误缩进把内容推得太远。</summary>
     private static double NestedIndent(int leadingSpaces, double scale)

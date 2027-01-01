@@ -721,17 +721,7 @@ public sealed partial class UninstallPage : Page
     /// ⛔ 关闭钮一律写「关闭」，不用"知道了"这类口语（项目文案硬规约）。
     /// </summary>
     private async Task InfoAsync(string title, string body)
-    {
-        var dialog = new ContentDialog
-        {
-                RequestedTheme = (App.MainWindow?.Content as Microsoft.UI.Xaml.FrameworkElement)?.ActualTheme ?? Microsoft.UI.Xaml.ElementTheme.Default,
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = body, FontSize = 13, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = "关闭",
-        };
-        await dialog.ShowAsync();
-    }
+        => await Controls.MessageDialogs.Create(XamlRoot, title, body).ShowAsync();
 
     // ══════════════════════════════════════════════════════════════════════════
     //  状态二：卸载残留确认
@@ -969,7 +959,7 @@ public sealed partial class UninstallPage : Page
         var weakNote = chosen.Count(r => r.Item.Evidence == LeftoverEvidence.Weak);
         var text = chosen.Count == 0
             ? "未勾选任何项目"
-            : $"已选 {chosen.Count} 项" + (size > 0 ? $" · 约 {HumanSize(size)}" : "");
+            : $"已选 {chosen.Count} 项" + (size > 0 ? $" · 约 {Core.ByteDisplay.HumanSize(size)}" : "");
 
         // 不确定的那些要额外提醒一句 —— 它们是"名字对不上"的，勾了就是用户自己的判断
         if (weakNote > 0) text += $"（其中 {weakNote} 项为「不确定」）";
@@ -977,13 +967,6 @@ public sealed partial class UninstallPage : Page
         LeftoverSummary.Text = text;
     }
 
-    private static string HumanSize(long bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
-        < 1024L * 1024 * 1024 => $"{bytes / 1048576.0:0.#} MB",
-        _ => $"{bytes / 1073741824.0:0.##} GB",
-    };
 
     /// <summary>
     /// 执行清理。⚠️ 真正的删除在后台线程上跑（注册表遍历 + 文件移动都可能慢），
@@ -1158,7 +1141,7 @@ public sealed partial class UninstallPage : Page
                 Text = text, FontSize = 12, Opacity = opacity, TextWrapping = TextWrapping.Wrap,
             });
 
-        Line($"将移除 {count} 项残留条目" + (size > 0 ? $"，合计约 {HumanSize(size)}" : "") + "。", 0.9);
+        Line($"将移除 {count} 项残留条目" + (size > 0 ? $"，合计约 {Core.ByteDisplay.HumanSize(size)}" : "") + "。", 0.9);
 
         Line("移除前先行备份：注册表项导出为标准 .reg 文件，文件原样移入隔离区，"
              + "两者均位于本程序数据目录的 quarantine 下，可在「隔离区」中查看并取回。", 0.7);

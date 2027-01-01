@@ -1,3 +1,4 @@
+using ClassSoftwareHub.Desktop.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -176,7 +177,6 @@ public sealed partial class SubmitReviewPage : Page
 
     // ── 提交 ─────────────────────────────────────────────────────────────
 
-    private readonly record struct Reply(bool Success, string? Message, string? Error);
 
     /// <summary>由窗口底部的「提交」按钮调用。</summary>
     public async Task SubmitAsync()
@@ -199,7 +199,7 @@ public sealed partial class SubmitReviewPage : Page
 
         try
         {
-            var (reply, endpoint) = await PostAsync(payload);
+            var (reply, endpoint) = await SubmissionTransport.PostAsync(Http, SubmitEndpoint.Ordered(), SubmitTimeoutMs, payload);
 
             if (reply is null)
             {
@@ -244,40 +244,6 @@ public sealed partial class SubmitReviewPage : Page
         }
     }
 
-    /// <summary>按顺序试每个入口，返回第一个「确实是提交接口」的响应；全不通返回 (null, null)。</summary>
-    private static async Task<(Reply? reply, string? endpoint)> PostAsync(Dictionary<string, object?> payload)
-    {
-        foreach (var baseUrl in SubmitEndpoint.Ordered())
-        {
-            try
-            {
-                using var cts = new CancellationTokenSource(SubmitTimeoutMs);
-                using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                using var response = await Http.PostAsync(baseUrl + "/api/submit", content, cts.Token);
-                var text = await response.Content.ReadAsStringAsync(cts.Token);
-
-                using var document = JsonDocument.Parse(text);
-                var root = document.RootElement;
-
-                var hasSuccess = root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True;
-                var hasError = root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String;
-                if (!hasSuccess && !hasError) continue;   // 回源没生效时会返回 nginx 错误页
-
-                var message = root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String
-                    ? msg.GetString()
-                    : null;
-
-                return (new Reply(hasSuccess, message, hasError ? err.GetString() : null), baseUrl);
-            }
-            catch
-            {
-                // 连不上 / 超时 / 响应不是 JSON → 换下一个入口
-            }
-        }
-
-        return (null, null);
-    }
-
     private void ShowResult(bool ok, string title, string message)
     {
         if (title.Length == 0)
@@ -299,24 +265,8 @@ public sealed partial class SubmitReviewPage : Page
     private void Restart_Click(object sender, RoutedEventArgs e) => SubmitSession.Current?.Restart();
 
     private (string Name, string Text)? BuildSubmissionFile()
-    {
-        var data = _pending ?? _draft?.BuildPayload();
-        if (data is null) return null;
-
-        var id = data.TryGetValue("id", out var value) ? value?.ToString() ?? "submission" : "submission";
-        if (id.Trim().Length == 0) id = "submission";
-        id = id.Trim();
-
-        var now = DateTime.Now;
-        var body = new Dictionary<string, object?>(data)
-        {
-            ["_提交时间"] = now.ToString("yyyy-MM-dd HH:mm:ss"),
-            ["_原始ID冲突"] = App.Content.Apps.Any(app => app.Id == id) ? true : null,
-        };
-
-        return ($"{id}-{now:yyyyMMdd-HHmmss}.json",
-            JsonSerializer.Serialize(body, new JsonSerializerOptions { WriteIndented = true }));
-    }
+        => SubmissionRules.BuildSubmissionFile(_pending ?? _draft?.BuildPayload(), DateTime.Now,
+            id => App.Content.Apps.Any(app => app.Id == id));
 
     private async void DownloadSubmission_Click(object sender, RoutedEventArgs e)
     {

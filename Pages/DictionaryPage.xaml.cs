@@ -9,6 +9,8 @@ using ClassSoftwareHub.Desktop.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
+using static ClassSoftwareHub.Desktop.Controls.LookupFeedback;
+
 namespace ClassSoftwareHub.Desktop.Pages;
 
 /// <summary>收藏夹 TreeView 的节点内容。</summary>
@@ -42,7 +44,6 @@ public static class FavTreeRow
 /// </summary>
 public sealed partial class DictionaryPage : Page
 {
-    private const int HistoryLimit = 10;
     private const int SuggestLimit = 8;
 
     private bool _wordBusy;
@@ -152,32 +153,8 @@ public sealed partial class DictionaryPage : Page
     }
 
     /// <summary>按输入类型分派：自动判断 / 单词 / 词组 / 中文词语 / 中文句子 / 英文句子。</summary>
-    private void SubmitQuery(string? query)
-    {
-        var text = (query ?? "").Trim();
-        if (text.Length == 0) return;
-
-        switch (ModeCombo.SelectedIndex)
-        {
-            case 1:
-            case 2:
-                _ = SearchWordAsync(text, QueryModes.Word);
-                break;
-            case 3:
-                _ = LookupChineseWordsAsync(text);
-                break;
-            case 4:
-            case 5:
-                _ = TranslateAsync(text);
-                break;
-            default:
-                if (LexiconFormat.HasChinese(text) && !QueryModes.LooksLikeSentence(text))
-                    _ = LookupChineseWordsAsync(text);
-                else
-                    _ = SearchWordAsync(text, QueryModes.Auto);
-                break;
-        }
-    }
+    private void SubmitQuery(string? query) =>
+        _ = LookupRules.Submit(ModeCombo.SelectedIndex, query, SearchWordAsync, LookupChineseWordsAsync, TranslateAsync);
 
     private async Task SearchWordAsync(string? query, string mode = QueryModes.Word)
     {
@@ -572,56 +549,8 @@ public sealed partial class DictionaryPage : Page
     }
 
     private void CopyWord_Click(object sender, RoutedEventArgs e)
-        => CopyText(BuildCopyText(_lastEntry), WordNotice, "已复制到剪贴板。");
+        => CopyText(LookupRules.BuildCopyText(_lastEntry), WordNotice, "已复制到剪贴板。");
 
-    /// <summary>拼成能直接粘进教案的纯文本：词 + 音标 + 逐条释义 + 词形/派生/短语 + 例句。</summary>
-    private static string BuildCopyText(DictEntry? entry)
-    {
-        if (entry is null) return "";
-
-        var sb = new StringBuilder();
-        sb.Append(entry.Word);
-        if (entry.Phonetic.Length > 0) sb.Append(' ').Append(entry.Phonetic);
-        sb.AppendLine();
-
-        foreach (var sense in entry.Senses)
-        {
-            if (sense.Pos.Length > 0) sb.Append(sense.Pos).Append(' ');
-            sb.AppendLine(sense.Text);
-        }
-
-        if (entry.Forms.Count > 0)
-        {
-            sb.AppendLine();
-            foreach (var f in entry.Forms) sb.AppendLine(f.Name + "：" + f.Value);
-        }
-
-        if (entry.Derivatives.Count > 0)
-        {
-            sb.AppendLine().AppendLine("派生词");
-            foreach (var d in entry.Derivatives)
-            {
-                if (d.Pos.Length > 0) sb.Append(d.Pos).Append(' ');
-                sb.Append(d.Word);
-                if (d.Meaning.Length > 0) sb.Append(' ').Append(d.Meaning);
-                sb.AppendLine();
-            }
-        }
-
-        if (entry.Phrases.Count > 0)
-        {
-            sb.AppendLine().AppendLine("短语");
-            foreach (var p in entry.Phrases) sb.AppendLine(p.En + "  " + p.Zh);
-        }
-
-        foreach (var example in entry.Examples)
-        {
-            sb.AppendLine().AppendLine(example.En);
-            if (example.Zh.Length > 0) sb.AppendLine(example.Zh);
-        }
-
-        return sb.ToString().TrimEnd();
-    }
 
     // ═══════════════════════ 二、整句翻译 ═══════════════════════
 
@@ -1055,56 +984,12 @@ public sealed partial class DictionaryPage : Page
         return DateTimeOffset.Now;
     }
 
-    // ═══════════════════════ 公用 ═══════════════════════
-
-    private static void ShowNote(InfoBar bar, string note, InfoBarSeverity severity, string extra = "")
-    {
-        if (note.Length == 0 && extra.Length == 0) return;
-
-        bar.Severity = severity;
-        bar.Message = extra.Length > 0 ? note + "（" + extra + "）" : note;
-        bar.IsOpen = true;
-    }
-
-    private static void CopyText(string text, InfoBar bar, string message)
-    {
-        if (text.Length == 0) return;
-
-        try
-        {
-            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-            package.SetText(text);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-            ShowNote(bar, message, InfoBarSeverity.Success);
-        }
-        catch (Exception ex)
-        {
-            ShowNote(bar, "复制失败：" + ex.Message, InfoBarSeverity.Error);
-        }
-    }
 
     private void Remember(string word)
     {
         if (word.Length == 0) return;
-
         var settings = App.Settings.Current;
-        settings.DictionaryHistoryAt ??= new List<string>();
-        while (settings.DictionaryHistoryAt.Count < settings.DictionaryHistory.Count)
-            settings.DictionaryHistoryAt.Add(DateTimeOffset.Now.ToString("O"));
-
-        var index = settings.DictionaryHistory.FindIndex(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase));
-        if (index >= 0)
-        {
-            settings.DictionaryHistory.RemoveAt(index);
-            settings.DictionaryHistoryAt.RemoveAt(index);
-        }
-
-        settings.DictionaryHistory.Insert(0, word);
-        settings.DictionaryHistoryAt.Insert(0, DateTimeOffset.Now.ToString("O"));
-
-        while (settings.DictionaryHistory.Count > HistoryLimit) settings.DictionaryHistory.RemoveAt(settings.DictionaryHistory.Count - 1);
-        while (settings.DictionaryHistoryAt.Count > HistoryLimit) settings.DictionaryHistoryAt.RemoveAt(settings.DictionaryHistoryAt.Count - 1);
-
+        LookupRules.Record(settings.DictionaryHistory, settings.DictionaryHistoryAt ??= new(), word, DateTimeOffset.Now);
         App.Settings.Save();
         RenderHistoryCount();
     }

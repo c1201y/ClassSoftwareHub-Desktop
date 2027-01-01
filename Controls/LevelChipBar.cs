@@ -130,7 +130,7 @@ public sealed class LevelChipBar
             Glyph = glyph,
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = LogReader.BrushOf(level),
+            Foreground = LogBrushes.BrushOf(level),
         };
 
         var name = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };

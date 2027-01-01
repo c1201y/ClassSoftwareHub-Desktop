@@ -161,17 +161,23 @@ public static class LocalProxyService
     public static void Stop()
     {
         ProxyHelperClient.ShutdownSync();
+        StopServer(false);
+    }
+
+    private static void StopServer(bool exiting)
+    {
         lock (Gate)
         {
             LocalProxySystemProxy.Disable();
             SystemProxyError = "";
             if (_server is null) return;
-            try { _server.Stop(); } catch { }
+            try { _server.Stop(); }
+            catch (Exception ex) { AppLog.Swallow(nameof(LocalProxyService), nameof(StopServer), ex); }
             _server = null;
             LocalProxyRoute.Wrap = null;
-            LocalProxyLog.Info("加速服务已停止");
+            if (!exiting) LocalProxyLog.Info("加速服务已停止");
             SaveAndResetMetricsLocked();
-            AppLog.Info("local-proxy", "本地反代已停止");
+            AppLog.Info("local-proxy", exiting ? "本地反代已停止（退出）" : "本地反代已停止");
         }
     }
 
@@ -184,17 +190,7 @@ public static class LocalProxyService
         ProxyHelperClient.ShutdownSync();
         _sessionMode = LocalProxyModes.Software;
         PersistOffState();
-        lock (Gate)
-        {
-            LocalProxySystemProxy.Disable();
-            SystemProxyError = "";
-            if (_server is null) return;
-            try { _server.Stop(); } catch { }
-            _server = null;
-            LocalProxyRoute.Wrap = null;
-            SaveAndResetMetricsLocked();
-            AppLog.Info("local-proxy", "本地反代已停止（退出）");
-        }
+        StopServer(true);
     }
 
     private static void ApplySystemProxyStateLocked()

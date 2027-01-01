@@ -31,7 +31,7 @@ public sealed partial class MiniClock : UserControl
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(250);
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => Tick();
+        _timer.Tick += (_, _) => Tick(force: false);
 
         ActualThemeChanged += (_, _) => ApplyAppearance();
 
@@ -216,9 +216,13 @@ public sealed partial class MiniClock : UserControl
 
     // ══════════ 时间 / 按钮 ══════════
 
-    private void Tick()
+    private long _lastUnit = -1;
+    private void Tick(bool force = true)
     {
         var now = DateTime.Now;
+        long unit = now.Ticks / (_settings.ShowSeconds ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute);
+        if (!force && unit == _lastUnit) return;
+        _lastUnit = unit;
         TimeText.Text = ClockRender.TimeText(now, _settings.Hour12);
         SecText.Text = ClockRender.SecText(now);
         DateText.Text = ClockRender.DateText(now);
