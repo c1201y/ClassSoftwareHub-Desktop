@@ -2,14 +2,14 @@
 
 在[模块索引](MODULE_INDEX.md)搜索路径。先验证本行，再检查索引中引用本组的入口。改公共协议、共享数据或设置时逐一复测消费者。跨模块取并集。记录系统版本、操作、预期、实测和证据，缺设备标未验证。系统写入、真实安装与服务端联调仅用隔离环境和测试身份。
 
-每行都运行 [完整检查](START_HERE.md)。最后一列是区分大小写的仓库相对路径正则，逗号表示任选，首个匹配决定归属。新增路径未覆盖时补规则。
+同一批改动运行一次[完整检查](START_HERE.md#本地检查)，再按命中的每一行做回归。最后一列是区分大小写的仓库相对路径正则，逗号表示任选，首个匹配决定归属。新增路径未覆盖时补规则。验收文字也会写入索引，修改表格后按[本地检查](START_HERE.md#本地检查)重新生成。
 
 | 编号 | 功能 | 首查文件 | 必测场景与预期 | 匹配规则 |
 |---|---|---|---|---|
 | M01 | 查词与翻译 | Pages/DictionaryPage.xaml.cs | 双入口切模式，连续查词后关浮窗，核对历史和复制内容 | Dictionary,Lookup,DictEntry,Lexicon,Translation,Pronunciation |
 | M02 | 日志与崩溃 | Services/LogReader.cs | 同一会话双窗过滤，追加和截断后核对行数，关闭后停止跟随 | AppLog,Log[A-Z],LocalLogs,LevelChip,CrashReporter,PerfLog |
-| M03 | 投稿与预览 | Views/SubmitWindow.xaml.cs | 旧深链、命令行和软件页均打开向导，核对导出，测试端拒绝后保留草稿且不重复发送 | (?<!Feedback)Submit,Submission,OssUpload,PreviewImage |
-| M04 | 软件与下载 | Pages/SoftwarePage.xaml.cs | 首次联网加载，取消后重试下载，核对详情、缓存和安装入口 | Software,(?<!Oobe)Download,Services/Package,ContentStore,ContentIcons,ContentInfo,ContentUpdater,NewlyAdded,DetailPage,AppCategory,StoreLink |
+| M03 | 投稿与预览 | Views/SubmitWindow.xaml.cs | 旧深链、命令行和软件页均打开向导，核对导出，测试预览图超限与伪造文件，测试端拒绝后保留草稿且不重复发送 | (?<!Feedback)Submit,Submission,OssUpload,PreviewImage |
+| M04 | 软件与下载 | Pages/SoftwarePage.xaml.cs | 首次联网加载，取消后重试下载，换图只刷新受影响的 URL，核对详情与安装入口 | Software,(?<!Oobe)Download,Services/Package,ContentStore,ContentIcons,ContentInfo,ContentUpdater,NewlyAdded,DetailPage,AppCategory,StoreLink |
 | M05 | 公告与首页 | Pages/WelcomePage.xaml.cs | 两版首页分别断网重开，验证公告回退和卡片导航 | (?<!Oobe)WelcomePage,NoticeFeed,Data/Notice,EchoCave,QuickLink |
 | M06 | 导航与搜索 | Pages/ShellPage.xaml.cs | 搜索和深链进入同一页，后退后选中项一致 | ShellPage,NavLayout,NavTransitions,SearchIndex,AppUri,Pinyin,StableRank,ShellConfig |
 | M07 | 工具宿主 | Data/ToolDef.cs | 工具列表、深链、浮窗分别打开，隐藏项不入搜索，前瞻关闭走回退 | ToolDef,ToolCarrier,ToolHost,Pages/ToolsPage,SubjectTools,AppPicker,MainWindow.Web,WebView,ToolPalette |
@@ -25,13 +25,13 @@
 | M17 | 二维码与文件分享 | Pages/Tools/QrCodeToolPage.xaml.cs | 测试网传输后关窗，确认链接失效与资源释放 | Qr,Share/,Firewall |
 | M18 | 查找与磁盘 | Pages/Tools/DiskMapPage.xaml.cs | 无权限目录可跳过，取消扫描后重开，核对容量单位 | Disk,FileSearch,Treemap,ByteDisplay |
 | M19 | 文档库 | Pages/DocLibraryPage.xaml.cs | 打开本地样例，跟随链接再返回，重启检查阅读位置 | Docs/,DocArticle,DocLibrary,DocView,PageContextDoc |
-| M20 | Markdown与演示 | Views/Markdown/MicaEditorWindow.xaml.cs | 同一文档预览、导出和演示，检查代码块、外链与相对图片 | Markdown,MicaEditor,MicaPresentation |
+| M20 | Markdown与演示 | Views/Markdown/MicaEditorWindow.xaml.cs | 从托盘与文件关联打开同一文档，验证保存、导出、演示、代码块、外链和相对图片 | Markdown,MicaEditor,MicaPresentation |
 | M21 | AI顾问 | Pages/HubAiPage.xaml.cs | 取消后立即重发，切页核对消息顺序，拒绝未授权工具 | HubAi,AiTimeBudget,AiAction |
 | M22 | 反馈 | Pages/FeedbackPage.xaml.cs | 两页选择附件后取消，测试端失败不丢输入 | Feedback,FeedbackForm |
 | M23 | 设置与迁移 | Services/SettingsStore.cs | 老配置缺字段与非法值分别加载，保存两次，其他偏好不变 | (?<!Version)Settings,Migration,ConfigMigration,FeatureGate,Experimental |
 | M24 | 首次引导 | Views/Oobe/OobeSession.cs | 新用户离线再联网，返回上一步不丢选择，完成后重开不重复 | Oobe,WelcomeWindow |
 | M25 | 启动与托盘 | App.xaml.cs | 最小化启动再二次唤醒，关窗入托盘，右键带文件只打开一次 | ^App[.],^Program[.],^MainWindow(?![.]Updates),StartupRules,LaunchSplash,Tray,ShellNotify,Topmost,ShellLauncher,ShellTarget,ShellMenu,AppLinks |
-| M26 | 升级与运行库 | Services/Updating/UpdateFlow.cs | 快照机验证运行库缺失、升级取消、过期标记与回滚后再启动 | MainWindow[.]Updates,Updating/,Rollback,Version,Changelog,BuildIdentity,Bootstrapper,DotNet |
+| M26 | 升级与运行库 | Services/Updating/UpdateFlow.cs | 按[迁移指南](../BUILDING.md#瘦包优先与故障恢复)验证瘦包优先、历史包与混装保护、失败改用同版完整包、缺包提示、取消、过期标记与回滚重启 | MainWindow[.]Updates,Updating/,Rollback,Version,Changelog,BuildIdentity,Bootstrapper,DotNet |
 | M27 | 代理与恢复 | Services/LocalProxy/NetworkRecovery.cs | 隔离机修改外部代理后恢复，保留第三方配置，验证证书清理重试 | LocalProxy,ProxyHelper,NetTest,NetDiagnostics |
 | M28 | 设备身份与协议 | Shared/SharedHost.cs | 使用模拟端测试超时、身份失效、非法链接与脱敏日志 | Shared/,License/,LicenseDialog,AgeEncryption,ChaCha,Telemetry,Github,UrlGuard,HttpHead,NetAudit |
 | M29 | U盘与弹窗 | Services/Usb/UsbDeviceService.cs | 插拔测试盘、占用退出和多屏切换，确认监视器与动画释放 | Usb |

@@ -16,7 +16,7 @@
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE.txt)
 
 ClassSoftwareHub 桌面版是一款面向班级电教委员与机房维护场景的 Windows 客户端，将**软件下载**、**课堂工具**、**系统维护**与**常用操作**汇集在同一窗口。<br/>
-界面基于 WinUI 3 原生控件构建，遵循 Windows 系统观感；单 exe 运行，安装包不附带内容包。
+界面基于 WinUI 3 原生控件构建，遵循 Windows 系统观感；软件清单在首次联网后加载。
 
 #### [🌐 官方网站](https://www.classsoftwarehub.cn/) | [🚀 软件下载](https://github.com/c1201y/ClassSoftwareHub-Desktop/releases/latest) | [📚 帮助文档](https://docs.classsoftwarehub.cn/) | [🐛 提交反馈](https://github.com/c1201y/ClassSoftwareHub-Desktop/issues/new/choose)
 
@@ -146,7 +146,7 @@ QR 局域网传输、文件快搜、文件哈希校验与查阅单词浮窗同�
 **首先，请确保您的设备满足以下要求：**
 
 - Windows 10 1809（Build 17763）或更高版本，64 位
-- 安装包自带所需运行库，无需另行安装
+- 初次安装建议选择自带运行库的完整包。已满足运行库要求的设备可优先使用瘦包更新
 - 安装包不附带软件清单，首次启动需联网获取
 - WebView2 运行时为可选组件，仅在应用内显示网页时用到；缺少时不影响主要功能，安装向导会提供安装指引
 
@@ -197,7 +197,7 @@ QR 局域网传输、文件快搜、文件哈希校验与查阅单词浮窗同�
 
 > 以下内容面向开发者、贡献者与自行构建者；仅使用软件请阅读至「获取帮助＆加入社区」即可。
 
-本项目为单 exe 的 Windows 桌面客户端，无自建后端：界面基于 WinUI 3 原生控件构建，软件清单与公告从站点仓库在线获取、文档库按需读取，更新通过 GitHub Releases 分发。
+本仓库维护 Windows 桌面客户端和启动壳。投稿、激活等功能使用在线服务。开发前先看[任务导航](docs/START_HERE.md)。
 
 ### 项目概览
 
@@ -205,11 +205,10 @@ QR 局域网传输、文件快搜、文件哈希校验与查阅单词浮窗同�
 | ---- | ---------------------------------------------------------------------- |
 | 目标框架 | `net10.0-windows10.0.26100.0`，最低支持 Windows 10 1809（Build 17763），x64    |
 | 界面框架 | Windows App SDK（WinUI 3）                                               |
-| 代码规模 | 约 460 个 C# 文件、130 余个 XAML 文件，合计约 17 万行                                 |
 | 解决方案 | `ClassSoftwareHub-Desktop.sln`，包含主程序 `ClassSoftwareHub.Desktop.csproj` |
 | 启动壳  | `Bootstrapper/`（.NET Framework 4.8）：主程序启动前检测运行库，缺少时以中文说明并尝试用本地缓存包回滚    |
-| 安装包  | Inno Setup 6：完整包自包含运行库；另提供框架依赖的瘦包（体积约三分之一）                             |
-| 内容来源 | 软件清单与公告读取自站点仓库 `c1201y/ClassSoftwareHub`，文档库存放于本仓库 `文档库/`，安装包不附带任何内容   |
+| 安装包  | Inno Setup 6：完整包自包含运行库；另提供框架依赖的瘦包（满足运行库要求时优先更新）                             |
+| 内容来源 | 软件清单取自站点仓库，公告取自桌面端仓库，应用内文章按需同步。详见[数据来源](docs/README.md#数据来源) |
 | 更新通道 | 稳定通道（正式版）/ Insider 通道（预览版），均通过 GitHub Releases 分发并支持离线回滚               |
 
 ### 技术栈与依赖
@@ -240,44 +239,14 @@ WebTools/      函数图像、Markdown 预览等内嵌前端资源
 installer/     Inno Setup 脚本与语言文件
 tools/         构建签名、发版脚本、离线质量检查、打包测试等开发工具
 scripts/       文档投稿整理与校验脚本（供 GitHub Actions 调用）
-docs/          开发交接、更改交接书、质量基线等文档
+docs/          开发导航、模块索引、架构与回归清单
 公告/          客户端公告 JSON（文件名须与版本号精确一致）
 ```
 
-### 本地构建
-
-**环境要求**：Visual Studio 2022 或更新版本（含 .NET 10 SDK 与 Windows App SDK 组件）；编译安装包需要 Inno Setup 6。
-
-```powershell
-# 调试构建
-dotnet build ClassSoftwareHub.Desktop.csproj -c Debug
-
-# 运行（默认产物位置）
-.\bin\Debug\net10.0-windows10.0.26100.0\win-x64\ClassSoftwareHub.exe
-```
-
-- 完整构建、构建签名、双轨安装包与发版流程见 [BUILDING.md](BUILDING.md)。
-- 版本号格式为 `dv主.功能.补丁[-insider架构.迭代]`，改动时须四处一致：`Core/ShellConfig.cs` 的 `ShellVersion`、`csproj` 的 `Version` 与 `InformationalVersion`、`installer/ClassSoftwareHub.iss` 的 `DesktopVersion`、git tag。
-- 发版顺序：提交版本号 → 推送 `main` → 打轻量 tag → 运行 `tools/publish-release.mjs` 创建 Release 并上传资产。
-- 官方安装包带构建签名（`tools/build-stamp.mjs`，密钥不入库）；自行构建的包不带签名也可正常使用，服务端会将其视为社区版。
-
-### 质量检查
-
-仓库自带离线质量检查工程 `tools/quality-checks`：只链接产品源文件、不引 NuGet 测试框架，覆盖功能开关规则、URL 守卫、LRU 缓存、更新选包与回滚规则、灵动岛锚点等关键路径（共 142 项）：
-
-```powershell
-cd tools\quality-checks
-dotnet run -c Release
-```
-
-退出码为 0 即全部通过。
-
-GitHub Actions 内置以下工作流：手动触发的「打包安装包」（产出双轨安装包 artifact，不改版本号、不发 Release），以及「校验文档库」「整理文档投稿」两个文档流水线。
-
 ### 参与贡献
 
-- 提交 Pull Request 前请先阅读 [AGENTS.md](AGENTS.md)。其中规定了界面必须使用 WinUI 3 原生控件、文案使用书面语、卡片与页面骨架、侧边栏与导航结构等硬性约束，违反会导致返工。
-- 代码结构与设计取舍可参考 [开发交接](docs/开发交接-2026-12-14.md)、[更改交接书](docs/更改交接书-2026-12-24.md)、[质量基线](docs/质量基线-2026-12-19.md)；更新文档写法见 [更新文档模板](docs/更新文档模板.md)。
+- 第一次开发请从[开发导航](docs/START_HERE.md)开始，提交前核对[开发约定](AGENTS.md)与[受影响功能](docs/CHANGE_IMPACT.md)。
+- [模块索引](docs/MODULE_INDEX.md)按功能列出代码入口。[构建指南](BUILDING.md)包含调试、打包、更新恢复与发布预演。
 - 提交 Issue 时请写明系统版本与复现步骤；功能建议与使用问题可在同一处提交。
 
 ### 相关仓库
