@@ -1,16 +1,10 @@
-# 架构与跨模块维护
+﻿# 架构与跨模块维护
 
 先按[模块索引](MODULE_INDEX.md)找到文件，再用本文判断规则放在哪一层。具体回归项目见[影响清单](CHANGE_IMPACT.md)。M 编号是检索线索，跨模块调用还要搜索代码。
 
 ## 职责边界
 
-| 改动 | 归属与例子 | 边界 |
-|---|---|---|
-| 解析、筛选、校验、排序 | Core，例如 [LookupRules](../Core/Dictionary/LookupRules.cs) | 显式传入输入和时间。新规则不读窗口、磁盘或全局设置。离线测试链接产品源码 |
-| 网络、文件、设备 | Services，例如 [LogReader](../Services/LogReader.cs) | 服务持有资源，区分取消、部分完成和失败。画刷和控件留在界面层 |
-| 跨客户端协议 | [Shared](../Shared/README.md) | 核对所有项目的 Compile Include 和目标框架。AnnounceService 的既有界面依赖是特例 |
-| 交互与生命周期 | Pages、Views、Controls | 页面持有选择、焦点、计时与订阅。共享算法与窗口独有的显示差异分开 |
-| 偏好与升级 | [SettingsStore](../Services/SettingsStore.cs)、[FeatureGate](../Services/FeatureGate.cs) | 读取旧样例、保存、再次加载，比较其他偏好。前瞻开关分别测开和关 |
+<table class="mica-table"><tbody><tr><th>改动</th><th>归属与例子</th><th>边界</th></tr><tr><td>解析、筛选、校验、排序</td><td>Core，例如 LookupRules</td><td>显式传入输入和时间。新规则不读窗口、磁盘或全局设置。离线测试链接产品源码</td></tr><tr><td>网络、文件、设备</td><td>Services，例如 LogReader</td><td>服务持有资源，区分取消、部分完成和失败。画刷和控件留在界面层</td></tr><tr><td>跨客户端协议</td><td>Shared</td><td>核对所有项目的 Compile Include 和目标框架。AnnounceService 的既有界面依赖是特例</td></tr><tr><td>交互与生命周期</td><td>Pages、Views、Controls</td><td>页面持有选择、焦点、计时与订阅。共享算法与窗口独有的显示差异分开</td></tr><tr><td>偏好与升级</td><td>SettingsStore、FeatureGate</td><td>读取旧样例、保存、再次加载，比较其他偏好。前瞻开关分别测开和关</td></tr></tbody></table>
 
 ## 启动与更新
 
@@ -32,16 +26,7 @@
 
 ## 容易漏测的第二入口
 
-| 模块 | 规则与入口 | 特别容易漏掉的行为 |
-|---|---|---|
-| M01 查词 | LookupRules、[查词页](../Pages/DictionaryPage.xaml.cs)、[快捷浮窗](../Views/QuickLookupWindow.xaml.cs) | 空输入不发请求，快速切词不显示过期结果。旧历史缺时间、大小写重复时检查顺序 |
-| M02 日志 | LogReader.TryAppend、[LogListBehavior](../Controls/LogListBehavior.cs) | 页面和详情窗保留各自截断阈值。追加、文件截断、重开、跟随、主题和导出均检查 |
-| M12 函数 | [函数图像页](../Pages/FunctionPlotPage.xaml.cs) 与网页资源 | 无 WebView2 时保留原生兜底。表达式不可当代码执行 |
-| M18 磁盘 | [DiskUsage](../Services/DiskUsage.cs) | 扫描生成目录树，进入子目录复用结果，取消与拒绝访问不能卡住界面 |
-| M19 文章 | [DocBlock](../Services/Docs/DocBlock.cs)、[解析](../Services/Docs/MarkdownDocParser.cs)、[显示](../Controls/DocView.cs)、[文本读取](../Services/Docs/DocReading.cs) | 同时检查页面与 AI 读取。正文中的竖线不应误判为表格。调整路由时同步核对[文章来源](README.md#数据来源)中的应用内链接 |
-| M20 编辑 | [MicaEditorWindow](../Views/Markdown/MicaEditorWindow.xaml.cs)、[编辑](../WebTools/mica/index.html)、[导出](../WebTools/mica/export.html)、[演示](../WebTools/mica/presentation.html) | 工具、托盘和文件关联共用窗口。验证保存、相对图片、导出后关闭、演示退出恢复焦点。保留第三方许可 |
-| M21 AI | [ChatSession](../Services/HubAi/ChatSession.cs)、[ToolRunner](../Services/HubAi/ToolRunner.cs) | 旧会话经 EnsureTree 补齐结构，续聊挂 CurrentId，重发保留父节点。取消后每个 tool_call 也要有对应响应。模型输出不能授予权限 |
-| M29、M31 浮窗 | U 盘到达、截图和贴图 | 拔出、跨屏、动画中关闭、焦点恢复与硬件操作需实机验证 |
+<table class="mica-table"><tbody><tr><th>模块</th><th>规则与入口</th><th>特别容易漏掉的行为</th></tr><tr><td>M01 查词</td><td>LookupRules、查词页、快捷浮窗</td><td>空输入不发请求，快速切词不显示过期结果。旧历史缺时间、大小写重复时检查顺序</td></tr><tr><td>M02 日志</td><td>LogReader.TryAppend、LogListBehavior</td><td>页面和详情窗保留各自截断阈值。追加、文件截断、重开、跟随、主题和导出均检查</td></tr><tr><td>M12 函数</td><td>函数图像页 与网页资源</td><td>无 WebView2 时保留原生兜底。表达式不可当代码执行</td></tr><tr><td>M18 磁盘</td><td>DiskUsage</td><td>扫描生成目录树，进入子目录复用结果，取消与拒绝访问不能卡住界面</td></tr><tr><td>M19 文章</td><td>DocBlock、解析、显示、文本读取</td><td>同时检查页面与 AI 读取。正文中的竖线不应误判为表格。调整路由时同步核对文章来源中的应用内链接</td></tr><tr><td>M20 编辑</td><td>MicaEditorWindow、编辑、导出、演示</td><td>工具、托盘和文件关联共用窗口。验证保存、相对图片、导出后关闭、演示退出恢复焦点。保留第三方许可</td></tr><tr><td>M21 AI</td><td>ChatSession、ToolRunner</td><td>旧会话经 EnsureTree 补齐结构，续聊挂 CurrentId，重发保留父节点。取消后每个 tool<span data-mica-raw-punctuation="true">_</span>call 也要有对应响应。模型输出不能授予权限</td></tr><tr><td>M29、M31 浮窗</td><td>U 盘到达、截图和贴图</td><td>拔出、跨屏、动画中关闭、焦点恢复与硬件操作需实机验证</td></tr></tbody></table>
 
 ## 侧栏与多屏
 

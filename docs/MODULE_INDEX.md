@@ -1,51 +1,10 @@
-# 模块索引
+﻿# 模块索引
 
 覆盖 620 个产品 C# 和 XAML 文件，分为 40 组。先按功能查入口，再按编号查[关联验收](CHANGE_IMPACT.md)。工具注册见 [ToolCatalog](../Data/ToolDef.cs)，导航见 [NavigateTagCore](../Pages/ShellPage.xaml.cs)。其他构建、网页与发布入口见[接手导航](START_HERE.md)。
 
 下表按类型标识符静态匹配，仅列跨模块线索。同名、分部类可能多报，反射、字符串路由、绑定和条件编译可能漏报。查具体方法时同时搜 XAML 事件、工具 Id 与设置键。由 tools/source-audit 生成，请勿手改。
 
-| 编号 | 功能 | 首查文件 | 文件数 |
-|---|---|---|---:|
-| [M01](#m01) | 查词与翻译 | [Pages/DictionaryPage.xaml.cs](../Pages/DictionaryPage.xaml.cs) | 19 |
-| [M02](#m02) | 日志与崩溃 | [Services/LogReader.cs](../Services/LogReader.cs) | 17 |
-| [M03](#m03) | 投稿与预览 | [Views/SubmitWindow.xaml.cs](../Views/SubmitWindow.xaml.cs) | 23 |
-| [M04](#m04) | 软件与下载 | [Pages/SoftwarePage.xaml.cs](../Pages/SoftwarePage.xaml.cs) | 24 |
-| [M05](#m05) | 公告与首页 | [Pages/WelcomePage.xaml.cs](../Pages/WelcomePage.xaml.cs) | 11 |
-| [M06](#m06) | 导航与搜索 | [Pages/ShellPage.xaml.cs](../Pages/ShellPage.xaml.cs) | 9 |
-| [M07](#m07) | 工具宿主 | [Data/ToolDef.cs](../Data/ToolDef.cs) | 16 |
-| [M08](#m08) | 侧栏与固定项 | [Views/ToolSidebarWindow.Layout.cs](../Views/ToolSidebarWindow.Layout.cs) | 37 |
-| [M09](#m09) | 抽号与名单 | [Core/NumberDraw.cs](../Core/NumberDraw.cs) | 18 |
-| [M10](#m10) | 时钟与计时 | [Pages/Tools/TimerToolPage.xaml.cs](../Pages/Tools/TimerToolPage.xaml.cs) | 19 |
-| [M11](#m11) | 课堂喊话 | [Pages/Tools/AnnouncePage.xaml.cs](../Pages/Tools/AnnouncePage.xaml.cs) | 14 |
-| [M12](#m12) | 函数图像 | [Pages/FunctionPlotPage.xaml.cs](../Pages/FunctionPlotPage.xaml.cs) | 7 |
-| [M13](#m13) | 方程与数学 | [Pages/Tools/EquationPage.xaml.cs](../Pages/Tools/EquationPage.xaml.cs) | 10 |
-| [M14](#m14) | 化学配平 | [Pages/Tools/ChemistryPage.xaml.cs](../Pages/Tools/ChemistryPage.xaml.cs) | 7 |
-| [M15](#m15) | 哈希校验 | [Pages/Tools/EncodingToolPage.xaml.cs](../Pages/Tools/EncodingToolPage.xaml.cs) | 5 |
-| [M16](#m16) | 取色与图标 | [Pages/Tools/ImageColorToolPage.xaml.cs](../Pages/Tools/ImageColorToolPage.xaml.cs) | 10 |
-| [M17](#m17) | 二维码与文件分享 | [Pages/Tools/QrCodeToolPage.xaml.cs](../Pages/Tools/QrCodeToolPage.xaml.cs) | 8 |
-| [M18](#m18) | 查找与磁盘 | [Pages/Tools/DiskMapPage.xaml.cs](../Pages/Tools/DiskMapPage.xaml.cs) | 8 |
-| [M19](#m19) | 文档库 | [Pages/DocLibraryPage.xaml.cs](../Pages/DocLibraryPage.xaml.cs) | 17 |
-| [M20](#m20) | Markdown与演示 | [Views/Markdown/MicaEditorWindow.xaml.cs](../Views/Markdown/MicaEditorWindow.xaml.cs) | 8 |
-| [M21](#m21) | AI顾问 | [Pages/HubAiPage.xaml.cs](../Pages/HubAiPage.xaml.cs) | 27 |
-| [M22](#m22) | 反馈 | [Pages/FeedbackPage.xaml.cs](../Pages/FeedbackPage.xaml.cs) | 11 |
-| [M23](#m23) | 设置与迁移 | [Services/SettingsStore.cs](../Services/SettingsStore.cs) | 17 |
-| [M24](#m24) | 首次引导 | [Views/Oobe/OobeSession.cs](../Views/Oobe/OobeSession.cs) | 31 |
-| [M25](#m25) | 启动与托盘 | [App.xaml.cs](../App.xaml.cs) | 18 |
-| [M26](#m26) | 升级与运行库 | [Services/Updating/UpdateFlow.cs](../Services/Updating/UpdateFlow.cs) | 33 |
-| [M27](#m27) | 代理与恢复 | [Services/LocalProxy/NetworkRecovery.cs](../Services/LocalProxy/NetworkRecovery.cs) | 26 |
-| [M28](#m28) | 设备身份与协议 | [Shared/SharedHost.cs](../Shared/SharedHost.cs) | 22 |
-| [M29](#m29) | U盘与弹窗 | [Services/Usb/UsbDeviceService.cs](../Services/Usb/UsbDeviceService.cs) | 20 |
-| [M30](#m30) | PPT触控 | [Pages/PptTouchPage.xaml.cs](../Pages/PptTouchPage.xaml.cs) | 10 |
-| [M31](#m31) | 截图与贴图 | [Views/SnipOverlayWindow.xaml.cs](../Views/SnipOverlayWindow.xaml.cs) | 14 |
-| [M32](#m32) | 声音与亮度 | [Views/VolumeWindow.xaml.cs](../Views/VolumeWindow.xaml.cs) | 9 |
-| [M33](#m33) | 自动关机 | [Pages/AutoShutdownPage.xaml.cs](../Pages/AutoShutdownPage.xaml.cs) | 3 |
-| [M34](#m34) | 进程与白板守护 | [Pages/ProcessGuardPage.xaml.cs](../Pages/ProcessGuardPage.xaml.cs) | 6 |
-| [M35](#m35) | 系统功能与优化 | [Pages/SystemFeaturesPage.xaml.cs](../Pages/SystemFeaturesPage.xaml.cs) | 17 |
-| [M36](#m36) | 诊断与修复 | [Pages/SystemRepairPage.xaml.cs](../Pages/SystemRepairPage.xaml.cs) | 15 |
-| [M37](#m37) | 卸载与清理 | [Pages/UninstallPage.xaml.cs](../Pages/UninstallPage.xaml.cs) | 20 |
-| [M38](#m38) | 主题与窗口 | [Services/ThemeHost.cs](../Services/ThemeHost.cs) | 20 |
-| [M39](#m39) | 关于与法律 | [Pages/AboutPage.xaml.cs](../Pages/AboutPage.xaml.cs) | 10 |
-| [M40](#m40) | 资源与内存 | [Services/MemoryTrimmer.cs](../Services/MemoryTrimmer.cs) | 4 |
+<table class="mica-table"><tbody><tr><th>编号</th><th>功能</th><th>首查文件</th><th style="text-align:right">文件数</th></tr><tr><td>M01</td><td>查词与翻译</td><td>Pages/DictionaryPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M02</td><td>日志与崩溃</td><td>Services/LogReader.cs</td><td style="text-align:right">17</td></tr><tr><td>M03</td><td>投稿与预览</td><td>Views/SubmitWindow.xaml.cs</td><td style="text-align:right">23</td></tr><tr><td>M04</td><td>软件与下载</td><td>Pages/SoftwarePage.xaml.cs</td><td style="text-align:right">24</td></tr><tr><td>M05</td><td>公告与首页</td><td>Pages/WelcomePage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M06</td><td>导航与搜索</td><td>Pages/ShellPage.xaml.cs</td><td style="text-align:right">9</td></tr><tr><td>M07</td><td>工具宿主</td><td>Data/ToolDef.cs</td><td style="text-align:right">16</td></tr><tr><td>M08</td><td>侧栏与固定项</td><td>Views/ToolSidebarWindow.Layout.cs</td><td style="text-align:right">37</td></tr><tr><td>M09</td><td>抽号与名单</td><td>Core/NumberDraw.cs</td><td style="text-align:right">18</td></tr><tr><td>M10</td><td>时钟与计时</td><td>Pages/Tools/TimerToolPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M11</td><td>课堂喊话</td><td>Pages/Tools/AnnouncePage.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M12</td><td>函数图像</td><td>Pages/FunctionPlotPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M13</td><td>方程与数学</td><td>Pages/Tools/EquationPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M14</td><td>化学配平</td><td>Pages/Tools/ChemistryPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M15</td><td>哈希校验</td><td>Pages/Tools/EncodingToolPage.xaml.cs</td><td style="text-align:right">5</td></tr><tr><td>M16</td><td>取色与图标</td><td>Pages/Tools/ImageColorToolPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M17</td><td>二维码与文件分享</td><td>Pages/Tools/QrCodeToolPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M18</td><td>查找与磁盘</td><td>Pages/Tools/DiskMapPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M19</td><td>文档库</td><td>Pages/DocLibraryPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M20</td><td>Markdown与演示</td><td>Views/Markdown/MicaEditorWindow.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M21</td><td>AI顾问</td><td>Pages/HubAiPage.xaml.cs</td><td style="text-align:right">27</td></tr><tr><td>M22</td><td>反馈</td><td>Pages/FeedbackPage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M23</td><td>设置与迁移</td><td>Services/SettingsStore.cs</td><td style="text-align:right">17</td></tr><tr><td>M24</td><td>首次引导</td><td>Views/Oobe/OobeSession.cs</td><td style="text-align:right">31</td></tr><tr><td>M25</td><td>启动与托盘</td><td>App.xaml.cs</td><td style="text-align:right">18</td></tr><tr><td>M26</td><td>升级与运行库</td><td>Services/Updating/UpdateFlow.cs</td><td style="text-align:right">33</td></tr><tr><td>M27</td><td>代理与恢复</td><td>Services/LocalProxy/NetworkRecovery.cs</td><td style="text-align:right">26</td></tr><tr><td>M28</td><td>设备身份与协议</td><td>Shared/SharedHost.cs</td><td style="text-align:right">22</td></tr><tr><td>M29</td><td>U盘与弹窗</td><td>Services/Usb/UsbDeviceService.cs</td><td style="text-align:right">20</td></tr><tr><td>M30</td><td>PPT触控</td><td>Pages/PptTouchPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M31</td><td>截图与贴图</td><td>Views/SnipOverlayWindow.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M32</td><td>声音与亮度</td><td>Views/VolumeWindow.xaml.cs</td><td style="text-align:right">9</td></tr><tr><td>M33</td><td>自动关机</td><td>Pages/AutoShutdownPage.xaml.cs</td><td style="text-align:right">3</td></tr><tr><td>M34</td><td>进程与白板守护</td><td>Pages/ProcessGuardPage.xaml.cs</td><td style="text-align:right">6</td></tr><tr><td>M35</td><td>系统功能与优化</td><td>Pages/SystemFeaturesPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M36</td><td>诊断与修复</td><td>Pages/SystemRepairPage.xaml.cs</td><td style="text-align:right">15</td></tr><tr><td>M37</td><td>卸载与清理</td><td>Pages/UninstallPage.xaml.cs</td><td style="text-align:right">20</td></tr><tr><td>M38</td><td>主题与窗口</td><td>Services/ThemeHost.cs</td><td style="text-align:right">20</td></tr><tr><td>M39</td><td>关于与法律</td><td>Pages/AboutPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M40</td><td>资源与内存</td><td>Services/MemoryTrimmer.cs</td><td style="text-align:right">4</td></tr></tbody></table>
 
 ## M01
 

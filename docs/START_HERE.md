@@ -1,4 +1,4 @@
-# 桌面端开发导航
+﻿# 桌面端开发导航
 
 第一次改代码，先读[开发约定](../AGENTS.md)，再做下面的抽号示例。已有明确任务时，直接搜索[模块索引](MODULE_INDEX.md)里的功能名或文件名，记下 M 编号，在[变更影响清单](CHANGE_IMPACT.md)找到同一行的验收条件。只需阅读与任务有关的章节。
 
@@ -17,17 +17,7 @@ SDK 列表应包含 10.x。快速检查应显示 `Architecture checks passed`，
 
 ## 按任务选择入口
 
-| 要做的事 | 从这里开始 | 改完再确认 |
-|---|---|---|
-| 修复已有功能 | [模块索引](MODULE_INDEX.md) → [职责边界](ARCHITECTURE.md) | 搜类名、XAML 事件、设置键、Id 和命令行入口，避免遗漏浮窗或旧路由 |
-| 新页面、工具、设置或服务 | [模板与接入步骤](../templates/README.md) | M06 导航、M07 工具、M23 设置。接入侧栏还要检查 M08 |
-| 调整主题、按钮或窗口 | [界面约定](../AGENTS.md) 和 [ThemeHost](../Services/ThemeHost.cs) | M38，深浅色、100% 与 150% 缩放、键盘、触控和重复打开 |
-| 改软件投稿、预览图或图标 | [投稿与内容](ARCHITECTURE.md#投稿与内容) | M03、M04、M16，校验草稿、失败重试与缓存失效 |
-| 改函数图像或 Markdown | [函数图像网页](../WebTools/function-plot/index.html)、[Mica 编辑器](../Views/Markdown/MicaEditorWindow.xaml.cs) | M12 原生兜底，M20 检查编辑、导出和演示，分别测离线及 WebView2 不可用 |
-| 改应用内文章 | [文章来源](README.md#数据来源)、[投稿转换](../scripts/issue-to-doc.mjs)、[校验器](../scripts/validate-docs.mjs) | 例如文章库已检出到相邻目录，运行 `node scripts/validate-docs.mjs "../ClassSoftwareHub-Docs/文档库"`，再验 M19 阅读和跳转。不要传入本仓库的 docs |
-| 修改共享协议 | [共享层约定](../Shared/README.md)、[接入说明](防滥用接入指南.md)、[喊话接口](教室喊话-服务端接口.md) | M28 和对应功能，核对链接源码的其他项目。只对模拟端或获准的测试端联调 |
-| 修改更新、安装或发版 | [构建指南](../BUILDING.md)、[安装器](../installer/ClassSoftwareHub.iss)、[打包工作流](../.github/workflows/build-installer.yml) | M26。生成两份负载和清单后运行 `./tools/test-slim-migration.ps1 -Published`。发版文案用[模板](更新文档模板.md) |
-| 修改开发检查 | [验证脚本](../tools/verify-refactor.ps1)、[暂存检查](../tools/check-staged.ps1)、[远端检查](../.github/workflows/desktop-checks.yml) | 在隔离副本分别试正常改动、违规依赖、重复方法、测试失败及部分暂存 |
+<table class="mica-table"><tbody><tr><th>要做的事</th><th>从这里开始</th><th>改完再确认</th></tr><tr><td>修复已有功能</td><td>模块索引 → 职责边界</td><td>搜类名、XAML 事件、设置键、Id 和命令行入口，避免遗漏浮窗或旧路由</td></tr><tr><td>新页面、工具、设置或服务</td><td>模板与接入步骤</td><td>M06 导航、M07 工具、M23 设置。接入侧栏还要检查 M08</td></tr><tr><td>调整主题、按钮或窗口</td><td>界面约定 和 ThemeHost</td><td>M38，深浅色、100% 与 150% 缩放、键盘、触控和重复打开</td></tr><tr><td>改软件投稿、预览图或图标</td><td>投稿与内容</td><td>M03、M04、M16，校验草稿、失败重试与缓存失效</td></tr><tr><td>改函数图像或 Markdown</td><td>函数图像网页、Mica 编辑器</td><td>M12 原生兜底，M20 检查编辑、导出和演示，分别测离线及 WebView2 不可用</td></tr><tr><td>改应用内文章</td><td>文章来源、投稿转换、校验器</td><td>例如文章库已检出到相邻目录，运行 node scripts/validate-docs.mjs "../ClassSoftwareHub-Docs/文档库"，再验 M19 阅读和跳转。不要传入本仓库的 docs</td></tr><tr><td>修改共享协议</td><td>共享层约定、接入说明、喊话接口</td><td>M28 和对应功能，核对链接源码的其他项目。只对模拟端或获准的测试端联调</td></tr><tr><td>修改更新、安装或发版</td><td>构建指南、安装器、打包工作流</td><td>M26。生成两份负载和清单后运行 ./tools/test-slim-migration.ps1 -Published。发版文案用模板</td></tr><tr><td>修改开发检查</td><td>验证脚本、暂存检查、远端检查</td><td>在隔离副本分别试正常改动、违规依赖、重复方法、测试失败及部分暂存</td></tr></tbody></table>
 
 ## 示例：抽号结果在两个入口不一致
 
@@ -38,12 +28,7 @@ SDK 列表应包含 10.x。快速检查应显示 `Architecture checks passed`，
 
 ## 本地检查
 
-| 什么时候 | 在仓库根目录执行 | 能发现什么 |
-|---|---|---|
-| 编辑中 | `./tools/verify-refactor.ps1 -ArchitectureOnly` | 指定源码的依赖与入口违规，不能代替编译 |
-| 交付代码前 | `./tools/verify-refactor.ps1 -LocalOutput` | 架构、源码审计、模块索引、质量测试、包测试和桌面 Debug 构建，失败即停 |
-| 验证检查器与模板 | `./tools/source-audit/test.ps1` 和 `./tools/test-templates.ps1` | 扫描器正反例和模板片段，不会操作真实界面 |
-| 修改启动壳 | `dotnet build Bootstrapper/ClassSoftwareHub.Bootstrapper.csproj -c Release -p:Platform=x64` | 单独编译启动壳，主项目构建不覆盖它 |
+<table class="mica-table"><tbody><tr><th>什么时候</th><th>在仓库根目录执行</th><th>能发现什么</th></tr><tr><td>编辑中</td><td>./tools/verify-refactor.ps1 -ArchitectureOnly</td><td>指定源码的依赖与入口违规，不能代替编译</td></tr><tr><td>交付代码前</td><td>./tools/verify-refactor.ps1 -LocalOutput</td><td>架构、源码审计、模块索引、质量测试、包测试和桌面 Debug 构建，失败即停</td></tr><tr><td>验证检查器与模板</td><td>./tools/source-audit/test.ps1 和 ./tools/test-templates.ps1</td><td>扫描器正反例和模板片段，不会操作真实界面</td></tr><tr><td>修改启动壳</td><td>dotnet build Bootstrapper/ClassSoftwareHub.Bootstrapper.csproj -c Release -p:Platform=x64</td><td>单独编译启动壳，主项目构建不覆盖它</td></tr></tbody></table>
 
 首次克隆运行 `./tools/enable-hooks.ps1`。如已有钩子，保留原配置，在原 pre-commit 调用 `pwsh -NoProfile -NonInteractive -File tools/check-staged.ps1` 并传递失败退出码。撤销本脚本配置用 `./tools/enable-hooks.ps1 -Disable`。提交检查在临时目录验证暂存快照，工作区通过但提交失败时，先对比 `git diff` 和 `git diff --cached`。
 
