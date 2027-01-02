@@ -1,4 +1,5 @@
 using ClassSoftwareHub.Desktop.Core.Dictionary;
+using ClassSoftwareHub.Desktop.Data;
 using ClassSoftwareHub.Desktop.Services.LocalProxy;
 using System.Text.Json;
 using ClassSoftwareHub.Desktop.Services.Usb;
@@ -19,6 +20,32 @@ void Check(bool ok, string what)
 {
     if (ok) { pass++; Console.WriteLine($"  OK    {what}"); }
     else { fail++; Console.WriteLine($"  FAIL  {what}"); }
+}
+
+{
+    // 2027-01-02 上游新修复：直接链接产品规则，不操作进程、注册表或实际网络。
+    var auditNow = new DateTime(2027, 1, 2, 8, 2, 0);
+    var due = TimePointMatcher.DueToday(auditNow, ["08:02", "08:00", "08:02", "07:58", "08:03", "bad"]);
+    var fired = new HashSet<string>();
+    var claimed = TimePointMatcher.Claim(due, fired, " rule-a");
+    Check(claimed.SequenceEqual([auditNow.AddMinutes(-2), auditNow]) && fired.Count == 2, "多个到点时刻同轮认领、去重、按时间顺序");
+    Check(TimePointMatcher.Claim(due, fired, " rule-a").Count == 0, "同日同规则不重复认领");
+    Check(TimePointMatcher.Claim(due, fired, " rule-b").Count == 2, "独立规则的记账互不影响");
+    fired.Add("2027-01-01 08:00 old");
+    for (int i = 0; i < 600; i++) fired.Add($"2027-01-02 08:00 fixture-{i}");
+    TimePointMatcher.PruneOtherDays(fired, auditNow);
+    Check(fired.Count == 604 && !fired.Any(k => k.StartsWith("2027-01-01")), "仅清除旧日期记账，超过512仍保留当前日");
+    Check(SearchIndexText.Clip("  a\t\n  b  ") == "a b", "搜索文本压缩空白");
+    Check(SearchIndexText.Clip("A😀B", 2) == "A…" && SearchIndexText.Clip("A😀B", 3) == "A😀…", "搜索摘要不拆 UTF-16 代理对");
+    Check(SearchIndexText.Clip(null) == "" && SearchIndexText.Clip("a", 0) == "…", "搜索文本空输入及零长度上限");
+    PageFilePlan[] duplicatePlans = [new("d:", PageFileMode.SystemManaged), new("c", PageFileMode.Custom, 1024, 2048), new("C:", PageFileMode.SystemManaged)];
+    PageFilePlan[] expectedPlans = [new("C:", PageFileMode.Custom, 1024, 2048), new("D:", PageFileMode.SystemManaged)];
+    Check(PageFileRules.SameAs(duplicatePlans, expectedPlans), "分页配置重复盘符按首条归一比较");
+    Check(!PageFileRules.SameAs(duplicatePlans, [new("C:", PageFileMode.SystemManaged), new("D:", PageFileMode.SystemManaged)]), "同盘模式不同不可误判相等");
+    Check(PageFileRules.Parse(PageFileRules.BuildEntries(duplicatePlans, "C:"), "C:").SequenceEqual(expectedPlans), "分页规则构造解析与首条归一一致（无注册表写入）");
+    Check(QrFileShareServer.IsSafeHttpLink("https://example.invalid/中文 空格") && QrFileShareServer.IsSafeHttpLink("http://example.invalid/"), "二维码链接允许合法 http(s) 地址");
+    Check(!QrFileShareServer.IsSafeHttpLink("ftp://example.invalid/") && !QrFileShareServer.IsSafeHttpLink("https://example.invalid/\n")
+        && !QrFileShareServer.IsSafeHttpLink(null), "二维码链接拒绝其他协议、控制字符与空值（无网络请求）");
 }
 
 {

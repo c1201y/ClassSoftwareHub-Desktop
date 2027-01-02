@@ -25,6 +25,11 @@
     <Compile Include="../../Core/NumberDraw.cs" />
     <Compile Include="../../Services/SettingsFile.cs" />
     <Compile Include="../../Core/SettingsMerge.cs" />
+    <Compile Include="../../Core/SearchIndexText.cs" />
+    <Compile Include="../../Core/SysFeatures/PageFileRules.cs" />
+    <Compile Include="../../Data/TimePointMatcher.cs" />
+    <Compile Include="../../Services/QrFileShareServer.cs" />
+    <Compile Include="QrShareLogStub.cs" />
     <Compile Include="../../Core/ByteDisplay.cs" />
     <Compile Include="../../Core/MarkdownSyntax.cs" />
     <Compile Include="../../Services/LocalProxy/NetworkRecovery.cs" />

@@ -91,9 +91,10 @@
 
 1. `./tools/verify-refactor.ps1 -ArchitectureOnly`：通过。
 2. `dotnet run --project tools/source-audit -c Release -- --write-map --check`：重生成模块索引并通过；623 文件、40 模块、0 错误，既有审查候选未扩大。
-3. `dotnet run --project tools/quality-checks -c Release`：310 通过，0 失败；明确跳过 2 个 Windows 独占/共享锁检查。
+3. `dotnet run --project tools/quality-checks -c Release`：322 通过，0 失败；明确跳过 2 个 Windows 独占/共享锁检查。
 4. `dotnet run --project tools/package-tests -c Release`：49 通过，0 失败；连续 3 轮；明确跳过 6 个 Windows tar.exe 生成、解压检查。ZIP、同名/并发/取消、安装退出码、任务卡片用真实临时样本。无生产安装操作。
 5. `./tools/source-audit/test.ps1`、`./tools/test-templates.ps1`：通过。
+5a. 最新上游提交复审后补入 12 项实际源码回归（计入 322 项）：同轮多时间点认领、跨日保留当天状态、独立规则记账；分页重复盘符的首条语义及纯构造/解析；搜索摘要压缩空白与 Unicode 代理对边界；二维码分享链接的合法性校验。均为临时或纯逻辑样本，未结束真实进程、未写注册表、未打开局域网监听。上游时钟预设归一化、更新取消令牌所有权和喊话限流竞态经代码路径复审，仍需真实 WinUI、下载与模拟端并发验证，不能把纯规则检查当作这些端到端场景已通过。
 6. `./tools/verify-refactor.ps1 -LocalOutput`：可移植检查完成；桌面 Debug 全量构建在 Linux 出现 `NETSDK1100`（Windows 目标系统限制）。不是全量构建通过，也未发布安装包。提交后以 Windows Actions、实际 Win10/Win11 启动和硬件检查为准。
 7. `git diff --check`：通过。没有把未知测试变成通过或修改原有测试断言来掩盖失效。平台特有的测试只在非 Windows 跳过，Windows 路径仍执行。
 
