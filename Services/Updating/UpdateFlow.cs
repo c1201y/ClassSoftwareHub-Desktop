@@ -510,6 +510,12 @@ public static class UpdateFlow
             TryHide(dialog, closedByUser);
             return false;
         }
+        finally
+        {
+            // 令牌由本方法持有（using var cts），方法退出即释放。转后台后卡片仍存着它的引用，
+            // 先交还回去：之后卡片上再点「取消」不会落到已释放的令牌上（2027-01-02 审计 BUG-4）。
+            if (adopted is not null) adopted.DetachCancellation(cts);
+        }
     }
 
     private static void TryHide(ContentDialog dialog, bool alreadyClosed)

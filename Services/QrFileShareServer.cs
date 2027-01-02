@@ -55,7 +55,27 @@ public sealed class QrFileShareServer : IDisposable
         => Create(null, text, null, "content.txt", lifetime);
 
     public static QrFileShareServer StartLink(string link, TimeSpan? lifetime)
-        => Create(null, null, link, "link", lifetime);
+    {
+        if (!IsSafeHttpLink(link))
+        {
+            Core.AppLog.Warn("qrcode", "拒绝以链接分享：地址不是合法的 http(s) 链接或含控制字符");
+            throw new ArgumentException("链接格式无效，无法生成二维码。", nameof(link));
+        }
+        return Create(null, null, new Uri(link).AbsoluteUri, "link", lifetime);
+    }
+
+    /// <summary>
+    /// 分享链接必须是 http(s) 绝对地址，且不含控制字符 —— 链接会原样拼进 302 的 Location 头，
+    /// CR/LF 会截断响应头（2027-01-02 审计 BUG-7）。用 AbsoluteUri 写头，中文与空格先转义。
+    /// </summary>
+    internal static bool IsSafeHttpLink(string? link)
+    {
+        if (string.IsNullOrEmpty(link)) return false;
+        foreach (var ch in link)
+            if (char.IsControl(ch)) return false;
+        return Uri.TryCreate(link, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
 
     private static QrFileShareServer Create(string? filePath, string? text, string? link,
         string fileName, TimeSpan? lifetime)

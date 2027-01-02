@@ -105,11 +105,25 @@ public static class AnnounceLanService
     private static Socket? _socket;
     private static CancellationTokenSource? _cts;
 
-    private static DateTime _lastAccepted = DateTime.MinValue;
+    /// <summary>最近一次放行的收件时刻（Environment.TickCount64，0 = 从未）。</summary>
+    private static long _lastAcceptedTick;
 
-    /// <summary>最近一次配对码校验失败的时刻：猜码也要节流，不能无限次试。</summary>
-    private static DateTime _lastRejected = DateTime.MinValue;
-    private static readonly TimeSpan RejectCooldown = TimeSpan.FromMilliseconds(500);
+    /// <summary>最近一次配对码校验失败的时刻（同口径）。猜码也要节流，不能无限次试。</summary>
+    private static long _lastRejectedTick;
+    private const int RejectCooldownMs = 500;
+
+    /// <summary>
+    /// 占用一个限流窗口：成功占用返回 true，还在窗口内返回 false。
+    /// 收件请求在连接线程池里并发处理，原来读时间 + 写时间是两步，并发请求能同时越过限流；
+    /// 改成对时间戳做「比较并交换」，同一窗口只有一个请求能占到（2027-01-02 审计 BUG-6）。
+    /// </summary>
+    private static bool TryClaimWindow(ref long lastTick, int windowMs)
+    {
+        var now = Environment.TickCount64;
+        var last = Volatile.Read(ref lastTick);
+        if (last != 0 && now - last < windowMs) return false;
+        return Interlocked.CompareExchange(ref lastTick, now, last) == last;
+    }
 
     /// <summary>最近一次给对方回单播心跳的时刻（key = 对方 IP），用于节流，见 <see cref="ReplyOnce"/>。</summary>
     private static readonly Dictionary<string, DateTime> _replyAt = new();
@@ -736,13 +750,11 @@ public static class AnnounceLanService
         var code = root.TryGetProperty("pairCode", out var c) ? c.GetString() ?? "" : "";
         if (code != AnnounceService.MyPairCode)
         {
-            var now = DateTime.Now;
-            if (now - _lastRejected < RejectCooldown)
+            if (!TryClaimWindow(ref _lastRejectedTick, RejectCooldownMs))
             {
                 await WriteResponseAsync(stream, 429, "{\"error\":\"too_many_tries\"}");
                 return;
             }
-            _lastRejected = now;
             AppLog.Warn("announce-lan", "局域网收件被拒：配对码不匹配");
             await WriteResponseAsync(stream, 403, "{\"error\":\"unknown_pair\"}");
             return;
@@ -756,12 +768,11 @@ public static class AnnounceLanService
         }
 
         // 限流：与服务器同一口径（1 条 / 10 秒），局域网也不给刷屏的口子
-        if (DateTime.Now - _lastAccepted < TimeSpan.FromMilliseconds(RateLimitMs))
+        if (!TryClaimWindow(ref _lastAcceptedTick, RateLimitMs))
         {
             await WriteResponseAsync(stream, 429, "{\"error\":\"rate_limited\"}");
             return;
         }
-        _lastAccepted = DateTime.Now;
 
         var msg = new AnnounceMessage
         {

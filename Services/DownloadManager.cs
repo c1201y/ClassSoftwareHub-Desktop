@@ -120,13 +120,23 @@ public sealed class DownloadTask : INotifyPropertyChanged
     ///    令牌由那边提供 —— 卡片上的「取消」必须能掐到**真正在跑的那一次传输**，
     ///    否则按钮看着能用、点了没反应（见 <see cref="AdoptCancellation"/>）。
     /// </summary>
-    public CancellationTokenSource Cancellation => _adopted ?? _own;
+    public CancellationTokenSource Cancellation => Volatile.Read(ref _adopted) ?? _own;
 
     private readonly CancellationTokenSource _own = new();
     private CancellationTokenSource? _adopted;
 
     /// <summary>外部托管的任务把真正在用的令牌交进来，卡片的「取消」从此走它。</summary>
-    internal void AdoptCancellation(CancellationTokenSource cts) => _adopted = cts;
+    internal void AdoptCancellation(CancellationTokenSource cts) => Volatile.Write(ref _adopted, cts);
+
+    /// <summary>
+    /// 外部托管方收尾时交还令牌（引用相同才清）：令牌由托管方释放，
+    /// 这里先松手，卡片上的「取消」就不会落到马上要释放的对象上。
+    /// </summary>
+    internal void DetachCancellation(CancellationTokenSource cts)
+        => Interlocked.CompareExchange(ref _adopted, null, cts);
+
+    /// <summary>任务进入终态：不再持有外部令牌，取消回落到自己的令牌。</summary>
+    internal void ReleaseAdoptedCancellation() => Interlocked.Exchange(ref _adopted, null);
 
     private int _cancelRequested;
 
@@ -520,7 +530,16 @@ public sealed class DownloadManager
         var task = Find(id);
         if (task is not { IsRunning: true }) return;
         task.MarkCancelRequested();   // 先留痕：之后要分得清"用户点的"和"闲置超时自动中止的"
-        try { task.Cancellation.Cancel(); } catch { /* 已经结束了就随便它 */ }
+        try { task.Cancellation.Cancel(); }
+        catch (ObjectDisposedException)
+        {
+            // 外部托管的令牌已随流程收尾释放：任务马上要翻到终态，这次取消不生效，但要留一行痕迹
+            Core.AppLog.Info("download", $"取消时令牌已释放（任务即将收尾），忽略本次取消 · {task.Title}");
+        }
+        catch (Exception ex)
+        {
+            Core.AppLog.Warn("download", $"取消失败 · {task.Title} · {ex.Message}");
+        }
     }
 
     /// <summary>失败/取消的任务点「重试」：把原参数原样再开一条。</summary>
@@ -563,6 +582,7 @@ public sealed class DownloadManager
     /// <summary>回报成功收尾：文件已落盘且校验通过。</summary>
     public void CompleteExternal(DownloadTask task, string path, long bytes)
     {
+        task.ReleaseAdoptedCancellation(); // 终态先松手：外部令牌由托管方释放
         task.FileName = Path.GetFileName(path);
         task.Path = path;
         task.Bytes = bytes;
@@ -574,6 +594,7 @@ public sealed class DownloadManager
     /// <summary>回报失败收尾。</summary>
     public void FailExternal(DownloadTask task, string error)
     {
+        task.ReleaseAdoptedCancellation();
         task.Error = error;
         task.State = DownloadState.Failed;
         Finished?.Invoke(task);
@@ -620,6 +641,7 @@ public sealed class DownloadManager
     /// <summary>回报用户取消（**不**触发 <see cref="Finished"/>：自己取消的不需要打扰他）。</summary>
     public void CancelExternal(DownloadTask task)
     {
+        task.ReleaseAdoptedCancellation();
         task.State = DownloadState.Canceled;
         Changed?.Invoke();
     }

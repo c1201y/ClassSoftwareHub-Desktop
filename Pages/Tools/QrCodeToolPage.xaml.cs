@@ -148,7 +148,8 @@ public sealed partial class QrCodeToolPage : Page
         var candidate = raw.Contains("://", StringComparison.Ordinal) ? raw : "https://" + raw;
         if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)) return "";
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return "";
-        return candidate;
+        // 交出去的是转义后的绝对地址：原始串可能带换行（喂进 HTTP 响应头会截断它），中文与空格也该先转义
+        return uri.AbsoluteUri;
     }
 
     /// <summary>有效期上限 10 分钟（2026-11-21 Nick 定），默认 2 分钟。</summary>
