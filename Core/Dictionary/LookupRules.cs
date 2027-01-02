@@ -29,6 +29,7 @@ internal static class LookupRules
         if (word.Length == 0) return;
         const int limit = 10;
         var stamp = now.ToString("O");
+        if (times.Count > words.Count) times.RemoveRange(words.Count, times.Count - words.Count);
         while (times.Count < words.Count) times.Add(stamp);
         var index = words.FindIndex(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase));
         if (index >= 0)

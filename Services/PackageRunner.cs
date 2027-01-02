@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -28,9 +29,11 @@ public sealed record InstallResult(bool Started, bool SourceDeleted, string Mess
 /// </summary>
 public static class PackageRunner
 {
+    private static readonly HashSet<DownloadTask> ActiveTasks = new();
+
     /// <summary>
     /// 解压到哪儿：与压缩包**同级**的同名文件夹（<c>D:\下载\foo.zip</c> → <c>D:\下载\foo\</c>）。
-    /// 同名目录已存在且非空时顺延 <c>foo (2)</c>、<c>foo (3)</c> —— 绝不往一个已经有东西的目录里倒。
+    /// 同名文件或目录（即使为空）已存在时顺延 <c>foo (2)</c>、<c>foo (3)</c> —— 绝不复用用户目录。
     /// <c>.tar.gz</c> 这类复合后缀连剥两层，免得解出个 <c>foo.tar</c> 文件夹。
     /// </summary>
     public static string TargetDirFor(string archivePath)
@@ -42,16 +45,12 @@ public static class PackageRunner
         if (name.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
         if (name.Length == 0) name = "解压结果";
 
-        var target = Path.Combine(parent, name);
-        for (var i = 2; i < 1000 && IsOccupied(target); i++)
-            target = Path.Combine(parent, $"{name} ({i})");
-        return target;
-    }
-
-    private static bool IsOccupied(string dir)
-    {
-        try { return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(); }
-        catch { return false; }
+        for (var i = 1; i < 1000; i++)
+        {
+            var target = Path.Combine(parent, i == 1 ? name : $"{name} ({i})");
+            if (!Path.Exists(target)) return target;
+        }
+        throw new IOException("同名解压目标过多，请先选择其他目录。");
     }
 
     /// <summary>
@@ -64,22 +63,35 @@ public static class PackageRunner
         if (!File.Exists(archivePath))
             throw new FileNotFoundException("压缩包不存在（可能已被移动或删除）", archivePath);
 
-        var target = TargetDirFor(archivePath);
-        Directory.CreateDirectory(target);
+        ct.ThrowIfCancellationRequested();
+        // 先在同一父目录的专属暂存目录解压，完成后再移动到最终名称。
+        // 并发任务与已有空目录、文件不会共享写入位置；失败只清理自己的暂存目录。
+        var parent = Path.GetDirectoryName(Path.GetFullPath(TargetDirFor(archivePath)))!;
+        Directory.CreateDirectory(parent);
+        var staging = Path.Combine(parent, ".csh-extract-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
 
         try
         {
             if (Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
-                await Task.Run(() => ExtractZip(archivePath, target, progress, ct), ct);
+                await Task.Run(() => ExtractZip(archivePath, staging, progress, ct), ct);
             else
-                await ExtractWithSystemTarAsync(archivePath, target, ct);
+                await ExtractWithSystemTarAsync(archivePath, staging, ct);
 
-            progress?.Report(1);
-            return new ExtractResult(target);
+            for (var attempt = 0; attempt < 999; attempt++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var target = TargetDirFor(archivePath);
+                try { Directory.Move(staging, target); }
+                catch (IOException) when (Path.Exists(target)) { continue; }
+                progress?.Report(1);
+                return new ExtractResult(target);
+            }
+            throw new IOException("无法分配独立的解压目标目录。");
         }
         catch
         {
-            TryRemoveDirectory(target);
+            TryRemoveDirectory(staging);
             throw;
         }
     }
@@ -98,6 +110,7 @@ public static class PackageRunner
 
         long done = 0;
         var reported = 0.0;
+        var buffer = new byte[81920];
 
         foreach (var entry in zip.Entries)
         {
@@ -119,19 +132,26 @@ public static class PackageRunner
             var dir = Path.GetDirectoryName(outPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-            entry.ExtractToFile(outPath, overwrite: true);
-
-            done += Math.Max(0, entry.Length);
-            if (total > 0)
+            using (var input = entry.Open())
+            using (var output = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                var pct = Math.Min(1.0, (double)done / total);
-                // 条目多的时候逐条报会刷爆 UI 线程（Progress<T> 每次都 Post），按 1% 节流
-                if (pct - reported >= 0.01 || pct >= 1.0)
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
-                    reported = pct;
-                    progress?.Report(pct);
+                    ct.ThrowIfCancellationRequested();
+                    output.Write(buffer, 0, read);
+                    done += read;
+                    if (total <= 0) continue;
+                    // 即使只有一个大文件也更新进度；按 1% 节流，完成移动后才报告 100%。
+                    var pct = Math.Min(0.99, (double)done / total);
+                    if (pct - reported >= 0.01)
+                    {
+                        reported = pct;
+                        progress?.Report(pct);
+                    }
                 }
             }
+            File.SetLastWriteTime(outPath, entry.LastWriteTime.LocalDateTime);
         }
     }
 
@@ -160,12 +180,31 @@ public static class PackageRunner
         using var process = Process.Start(psi)
             ?? throw new InvalidOperationException("无法启动系统解压组件。");
 
-        var stderr = await process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
+        // 两个管道同时排空，避免其中一个被写满后子进程卡死。
+        var stderr = process.StandardError.ReadToEndAsync();
+        var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        try { await process.WaitForExitAsync(ct); }
+        catch (OperationCanceledException)
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException)
+            {
+                // Kill 与自然退出可能竞争；仅确认已退出时才将异常视为正常结束。
+                if (!process.HasExited) throw;
+            }
+            finally
+            {
+                // 即使结束进程失败，也要等待写入停止后才能清理自己的暂存目录。
+                await process.WaitForExitAsync(CancellationToken.None);
+                await Task.WhenAll(stderr, stdout);
+            }
+            throw;
+        }
+        await Task.WhenAll(stderr, stdout);
 
         if (process.ExitCode == 0) return;
 
-        var reason = stderr.Trim();
+        var reason = (await stderr).Trim();
         if (Path.GetExtension(archivePath).Equals(".rar", StringComparison.OrdinalIgnoreCase))
             throw new IOException(
                 "系统内置组件无法解压该 RAR 压缩包（RAR5 需 Windows 11 内置支持）。"
@@ -181,7 +220,7 @@ public static class PackageRunner
     /// <summary>
     /// 启动安装程序（UAC 由系统自己弹，不归我们管）。
     ///
-    /// <paramref name="deleteAfter"/> 为真时**等安装程序自己退出**再删安装包 ——
+    /// <paramref name="deleteAfter"/> 为真时**等安装程序正常退出**再删安装包 ——
     /// 早删会删到安装程序正在读的文件，只能等它走完。等待期间应用被关掉 ⇒ 等待中断，
     /// 安装包留在原处（少删一次而已，不会损坏任何东西）。
     /// </summary>
@@ -224,6 +263,9 @@ public static class PackageRunner
             {
                 return new InstallResult(true, false, "安装程序尚未结束，安装包已保留。");
             }
+            // 第三方安装器退出码含义不完全一致；仅 0 确认正常退出，其他保留源文件供重试。
+            if (process.ExitCode != 0)
+                return new InstallResult(true, false, $"安装程序退出代码为 {process.ExitCode}，安装包已保留。");
         }
 
         await Task.Delay(800, CancellationToken.None);   // 句柄未必立刻放开，稍等一下再删
@@ -244,6 +286,18 @@ public static class PackageRunner
     ///    <see cref="Progress{T}"/> 也只有在 UI 线程建才捕获得到同步上下文）。
     /// </summary>
     public static async Task RunAsync(DownloadTask task)
+    {
+        // 下载完成弹窗和任务页可能触发同一个任务；仅限制同一任务并发，不影响其他包。
+        lock (ActiveTasks)
+            if (!ActiveTasks.Add(task)) return;
+        try { await RunCoreAsync(task); }
+        finally
+        {
+            lock (ActiveTasks) ActiveTasks.Remove(task);
+        }
+    }
+
+    private static async Task RunCoreAsync(DownloadTask task)
     {
         if (task.Path is not { Length: > 0 } path) return;
 
@@ -278,12 +332,26 @@ public static class PackageRunner
             }
 
             task.SetWork(true, "正在解压…");
+            var progressGate = new object();
+            bool finished = false;
+            double lastProgress = 0;
             var progress = new Progress<double>(p =>
             {
-                if (p < 1) task.WorkText = $"正在解压 {p:P0}";
+                lock (progressGate)
+                {
+                    if (finished || p <= lastProgress || p >= 1) return;
+                    lastProgress = p;
+                    task.WorkText = $"正在解压 {p:P0}";
+                }
             });
 
-            var extracted = await ExtractAsync(path, progress, CancellationToken.None);
+            ExtractResult extracted;
+            try { extracted = await ExtractAsync(path, progress, CancellationToken.None); }
+            finally
+            {
+                // Progress<T> 异步投递，完成/失败后不得让队列里的旧进度覆盖最终状态。
+                lock (progressGate) finished = true;
+            }
             task.ExtractedDir = extracted.Directory;
 
             var deleted = autoDelete && await TryDeleteAsync(path);
@@ -334,7 +402,7 @@ public static class PackageRunner
         try { return !File.Exists(path); } catch { return false; }
     }
 
-    /// <summary>只删空目录树（解压失败后的清理；有东西就说明不是我们建的，别动）。</summary>
+    /// <summary>只清理当前任务创建的专属暂存目录，绝不传入最终目录或用户已有目录。</summary>
     private static void TryRemoveDirectory(string dir)
     {
         try

@@ -2,9 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using ClassSoftwareHub.Desktop.Services;
 
-var root = Path.Combine(Path.GetTempPath(), "pkgtest-run");
-if (Directory.Exists(root)) Directory.Delete(root, true);
-Directory.CreateDirectory(root);
+var root = Directory.CreateTempSubdirectory("pkgtest-run-").FullName;
 
 var pass = 0;
 var fail = 0;
@@ -52,6 +50,10 @@ Check(Path.GetFileName(PackageRunner.TargetDirFor(Path.Combine(root, "c.7z"))) =
 Directory.CreateDirectory(Path.Combine(root, "dup"));
 File.WriteAllText(Path.Combine(root, "dup", "occupied.txt"), "x");
 Check(Path.GetFileName(PackageRunner.TargetDirFor(Path.Combine(root, "dup.zip"))) == "dup (2)", "同名非空目录 → dup (2)");
+Directory.CreateDirectory(Path.Combine(root, "empty"));
+Check(Path.GetFileName(PackageRunner.TargetDirFor(Path.Combine(root, "empty.zip"))) == "empty (2)", "同名空目录也保留");
+File.WriteAllText(Path.Combine(root, "collision"), "原文件");
+Check(Path.GetFileName(PackageRunner.TargetDirFor(Path.Combine(root, "collision.zip"))) == "collision (2)", "同名文件也顺延");
 
 // ── 3. 造样本 ──────────────────────────────────────────────────
 Console.WriteLine();
@@ -103,17 +105,23 @@ string Tar(string[] args, string outName)
     return path;
 }
 
-var tgz = Tar(new[] { "-caf", Path.Combine(root, "t.tar.gz") }, "t.tar.gz");
-var txz = Tar(new[] { "-caf", Path.Combine(root, "t.tar.xz") }, "t.tar.xz");
-var sev = Tar(new[] { "-caf", Path.Combine(root, "t.7z") }, "t.7z");
-Check(new FileInfo(tgz).Length > 100, "t.tar.gz 已生成");
-Check(File.Exists(txz) && new FileInfo(txz).Length > 100, "t.tar.xz 已生成");
-Check(new FileInfo(sev).Length > 100, "t.7z 已生成");
+var archives = new List<(string File, string Label)> { (zipPath, "zip(BCL)") };
+if (OperatingSystem.IsWindows())
+{
+    var tgz = Tar(new[] { "-caf", Path.Combine(root, "t.tar.gz") }, "t.tar.gz");
+    var txz = Tar(new[] { "-caf", Path.Combine(root, "t.tar.xz") }, "t.tar.xz");
+    var sev = Tar(new[] { "-caf", Path.Combine(root, "t.7z") }, "t.7z");
+    Check(new FileInfo(tgz).Length > 100, "t.tar.gz 已生成");
+    Check(File.Exists(txz) && new FileInfo(txz).Length > 100, "t.tar.xz 已生成");
+    Check(File.Exists(sev) && new FileInfo(sev).Length > 100, "t.7z 已生成");
+    archives.AddRange([(tgz, "tar.gz(系统tar)"), (txz, "tar.xz(系统tar)"), (sev, "7z(系统tar)")]);
+}
+else Console.WriteLine("  SKIP  Windows 原生 tar.exe 的 3 种格式生成及解压（6 个检查）");
 
 // ── 4. 逐个真解压 ──────────────────────────────────────────────
 Console.WriteLine();
 Console.WriteLine("== 4. 真解压（走产品里的 ExtractAsync）==");
-foreach (var (file, label) in new[] { (zipPath, "zip(BCL)"), (tgz, "tar.gz(系统tar)"), (txz, "tar.xz(系统tar)"), (sev, "7z(系统tar)") })
+foreach (var (file, label) in archives)
 {
     try
     {
@@ -139,7 +147,7 @@ var evil = Path.Combine(root, "evil.zip");
 using (var fs = File.Create(evil))
 using (var za = new ZipArchive(fs, ZipArchiveMode.Create))
 {
-    var e = za.CreateEntry("..\\evil.txt");
+    var e = za.CreateEntry(OperatingSystem.IsWindows() ? "..\\evil.txt" : "../evil.txt");
     using var s = e.Open();
     using var w = new StreamWriter(s);
     w.Write("越界内容");
@@ -156,6 +164,53 @@ catch (Exception ex)
 }
 Check(!Directory.Exists(Path.Combine(root, "evil")), "失败后半截产物已清掉");
 
+var invalid = Path.Combine(root, "empty.zip");
+File.WriteAllText(invalid, "not an archive");
+try { await PackageRunner.ExtractAsync(invalid); Check(false, "损坏包不得成功"); }
+catch (InvalidDataException) { Check(Directory.Exists(Path.Combine(root, "empty")), "失败不删除已有空目录"); }
+var sameFile = Path.Combine(root, "collision.zip");
+File.Copy(zipPath, sameFile);
+try
+{
+    var result = await PackageRunner.ExtractAsync(sameFile);
+    Check(Path.GetFileName(result.Directory) == "collision (2)" && File.ReadAllText(Path.Combine(root, "collision")) == "原文件", "同名文件不受解压影响");
+}
+catch (IOException) { Check(false, "同名文件不应导致解压失败"); }
+
+var concurrent = Path.Combine(root, "parallel.zip");
+File.Copy(zipPath, concurrent);
+var parallel = await Task.WhenAll(PackageRunner.ExtractAsync(concurrent), PackageRunner.ExtractAsync(concurrent));
+Check(parallel[0].Directory != parallel[1].Directory && parallel.All(x => File.Exists(Path.Combine(x.Directory, "sub", "b.txt"))), "并发解压各有独立完整目录");
+
+var cancelledZip = Path.Combine(root, "cancelled.zip");
+File.Copy(zipPath, cancelledZip);
+using (var cancel = new CancellationTokenSource())
+{
+    var cancelled = false;
+    try { await PackageRunner.ExtractAsync(cancelledZip, new SynchronousProgress(_ => cancel.Cancel()), cancel.Token); }
+    catch (OperationCanceledException) { cancelled = true; }
+    Check(cancelled && !Directory.Exists(Path.Combine(root, "cancelled")) && File.Exists(cancelledZip), "取消后不发布半截目录、保留源压缩包");
+}
+var largeZip = Path.Combine(root, "large.zip");
+using (var zip = ZipFile.Open(largeZip, ZipArchiveMode.Create))
+using (var entry = zip.CreateEntry("large.bin").Open()) entry.Write(new byte[1024 * 1024]);
+using (var cancel = new CancellationTokenSource())
+{
+    double firstProgress = 1;
+    bool cancelled = false;
+    try
+    {
+        await PackageRunner.ExtractAsync(largeZip, new SynchronousProgress(value =>
+        {
+            firstProgress = value;
+            cancel.Cancel();
+        }), cancel.Token);
+    }
+    catch (OperationCanceledException) { cancelled = true; }
+    Check(cancelled && firstProgress is > 0 and < 1 && !Directory.Exists(Path.Combine(root, "large")), "单个大文件中途也可报告进度并取消");
+}
+Check(!Directory.EnumerateDirectories(root, ".csh-extract-*").Any(), "不遗留临时解压目录");
+
 // ── 6. 自动删除 ────────────────────────────────────────────────
 Console.WriteLine();
 Console.WriteLine("== 6. 删除源文件 TryDeleteAsync ==");
@@ -165,6 +220,25 @@ var gone = await PackageRunner.TryDeleteAsync(victim);
 Check(gone && !File.Exists(victim), "普通文件删除成功");
 var missing = await PackageRunner.TryDeleteAsync(victim);
 Check(missing, "文件本就不存在 → 也算成功");
+
+// 用只退出的本地测试脚本模拟安装器返回值，不安装任何软件。
+string ExitFixture(int code)
+{
+    var path = Path.Combine(root, OperatingSystem.IsWindows() ? $"install-{code}.cmd" : $"install-{code}.sh");
+    if (OperatingSystem.IsWindows()) File.WriteAllText(path, $"@echo off\r\nexit /b {code}\r\n");
+    else
+    {
+        File.WriteAllText(path, $"#!/bin/sh\nexit {code}\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+    }
+    return path;
+}
+var failedInstaller = ExitFixture(1);
+var failedInstall = await PackageRunner.InstallAsync(failedInstaller, deleteAfter: true);
+Check(failedInstall.Started && !failedInstall.SourceDeleted && File.Exists(failedInstaller), "安装进程返回非零时保留原安装包");
+var okInstaller = ExitFixture(0);
+var okInstall = await PackageRunner.InstallAsync(okInstaller, deleteAfter: true);
+Check(okInstall.Started && okInstall.SourceDeleted && !File.Exists(okInstaller), "安装进程正常退出后按设置删除源文件");
 
 // ── 7. RunAsync 编排（解压 + 自动删除 + 自动打开产物目录）──────
 Console.WriteLine();
@@ -195,6 +269,22 @@ await PackageRunner.RunAsync(task2);
 Check(shell.RevealCount == 0, "关掉开关后不再自动打开");
 Check(File.Exists(taskZip2), "关掉开关后压缩包保留");
 
+var busyTasks = new List<DownloadTask>();
+for (int i = 0; i < 12; i++)
+{
+    var path = Path.Combine(root, $"progress-{i}.zip");
+    File.Copy(largeZip, path);
+    busyTasks.Add(new DownloadTask { Path = path, Action = PackageAction.Extract });
+}
+await Task.WhenAll(busyTasks.Select(PackageRunner.RunAsync));
+await Task.Delay(150);
+Check(busyTasks.All(item => item.WorkText.StartsWith("已解压至") && Directory.Exists(item.ExtractedDir)), "排队的进度回调不覆盖已完成文案");
+var sameTaskZip = Path.Combine(root, "same-task.zip");
+File.Copy(largeZip, sameTaskZip);
+var sameTask = new DownloadTask { Path = sameTaskZip, Action = PackageAction.Extract };
+await Task.WhenAll(PackageRunner.RunAsync(sameTask), PackageRunner.RunAsync(sameTask));
+Check(Directory.GetDirectories(root, "same-task*").Length == 1 && sameTask.WorkText.StartsWith("已解压至"), "同一任务的双入口同时点击只运行一次");
+
 Console.WriteLine();
 Console.WriteLine("== 8. 文件不存在时的兜底 ==");
 var ghost = new DownloadTask { Path = Path.Combine(root, "nope.zip"), Action = PackageAction.Extract };
@@ -203,4 +293,10 @@ Check(ghost.WorkText.Contains("不在原位置"), $"卡片文案：{ghost.WorkTe
 
 Console.WriteLine();
 Console.WriteLine($"===== 通过 {pass} · 失败 {fail} =====");
+Directory.Delete(root, recursive: true);
 return fail == 0 ? 0 : 1;
+
+sealed class SynchronousProgress(Action<double> action) : IProgress<double>
+{
+    public void Report(double value) => action(value);
+}

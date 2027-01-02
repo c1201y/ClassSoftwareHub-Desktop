@@ -70,8 +70,12 @@ public static class UsbRecentFiles
         int max = MaxItems, CancellationToken cancellationToken = default,
         IReadOnlyDictionary<string, DateTime>? activity = null)
     {
-        var results = new List<UsbRecentFile>();
-        if (roots.Count == 0 || max <= 0) return results;
+        if (roots.Count == 0 || max <= 0) return new();
+
+        // 仅保留最值得展示的 max 项。优先队列的队首最旧；时间完全相同时，
+        // 后枚举的项先淘汰，保持原先 OrderBy/ThenBy 的稳定排序语义。
+        var results = new PriorityQueue<UsbRecentFile, (DateTime Activity, DateTime Modified, long Tie)>();
+        long sequence = 0;
 
         var options = new EnumerationOptions
         {
@@ -112,12 +116,15 @@ public static class UsbRecentFiles
                             recent = observed;
                         }
                         if (recent < minModified) continue;
+                        var priority = (recent, modified, -sequence++);
+                        if (results.Count == max && results.TryPeek(out _, out var oldest) &&
+                            priority.CompareTo(oldest) <= 0) continue;
 
                         var parent = file.DirectoryName ?? root;
                         var folder = Path.GetRelativePath(root, parent);
                         if (folder == ".") folder = "";
 
-                        results.Add(new UsbRecentFile
+                        var item = new UsbRecentFile
                         {
                             FullPath = file.FullName,
                             Name = file.Name,
@@ -126,7 +133,9 @@ public static class UsbRecentFiles
                             SizeBytes = file.Length,
                             Modified = modified,
                             ActivityTime = recent,
-                        });
+                        };
+                        if (results.Count == max) results.Dequeue();
+                        results.Enqueue(item, priority);
                     }
                     catch (IOException)
                     {
@@ -147,10 +156,9 @@ public static class UsbRecentFiles
             }
         }
 
-        return results
-            .OrderByDescending(f => f.ActivityTime)
-            .ThenByDescending(f => f.Modified)
-            .Take(max)
+        return results.UnorderedItems
+            .OrderByDescending(pair => pair.Priority)
+            .Select(pair => pair.Element)
             .ToList();
     }
 }
