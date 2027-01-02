@@ -234,7 +234,7 @@ public sealed partial class AboutPage : Page
 
         VersionText.Text = ShellConfig.VersionPrefix + ShellConfig.DisplayVersion;
         CopyrightText.Text =
-            "作者：ClassSoftwareHub开发团队\nCopyright © 2026 c1201y\n本项目基于 GNU General Public License v3.0 许可发布。";
+            "作者：ClassSoftwareHub开发团队\nCopyright © 2027 c1201y\n本项目基于 GNU General Public License v3.0 许可发布。";
 
         RefreshLicense();
         RefreshLegalCards();

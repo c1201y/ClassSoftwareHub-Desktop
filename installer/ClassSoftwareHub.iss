@@ -79,7 +79,7 @@ VersionInfoDescription=ClassSoftwareHub Setup CSH-Migrate1
 #else
 VersionInfoDescription=ClassSoftwareHub Setup
 #endif
-VersionInfoCopyright=Copyright © 2026 ClassSoftwareHub开发团队
+VersionInfoCopyright=Copyright © 2027 ClassSoftwareHub开发团队
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
