@@ -25,7 +25,7 @@
 
 ; ⚠️ 唯一的版本号来源，必须和 Core/ShellConfig.cs 的 ShellVersion 一字不差（写在这里时**不带** dv 前缀）
 #ifndef DesktopVersion
-   #define DesktopVersion "1.2.7"
+   #define DesktopVersion "1.2.8-insider1.0"
 #endif
 
 ; ── 双轨打包（2026-12-06）──────────────────────────────────────────────
@@ -72,7 +72,7 @@ AppVerName={#AppName} dv{#DesktopVersion}
 AppPublisher=ClassSoftwareHub开发团队
 AppPublisherURL={#AppSite}
 AppSupportURL={#AppSite}
-VersionInfoVersion=1.2.7.0
+VersionInfoVersion=1.2.8.0
 VersionInfoCompany=ClassSoftwareHub开发团队
 #ifdef Slim
 VersionInfoDescription=ClassSoftwareHub Setup CSH-Migrate1
