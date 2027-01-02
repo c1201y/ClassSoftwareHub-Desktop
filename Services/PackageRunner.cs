@@ -187,7 +187,11 @@ public static class PackageRunner
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { /* 已退出 */ }
+            catch (InvalidOperationException)
+            {
+                // Kill 与自然退出可能竞争；仅确认已退出时才将异常视为正常结束。
+                if (!process.HasExited) throw;
+            }
             finally
             {
                 // 即使结束进程失败，也要等待写入停止后才能清理自己的暂存目录。
