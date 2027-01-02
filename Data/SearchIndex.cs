@@ -408,8 +408,5 @@ public static class SearchIndex
 
     
     private static string Clip(string? value, int max = 90)
-    {
-        var text = System.Text.RegularExpressions.Regex.Replace(value ?? "", @"\s+", " ").Trim();
-        return text.Length > max ? text[..max] + "…" : text;
-    }
+        => Core.SearchIndexText.Clip(value, max);
 }

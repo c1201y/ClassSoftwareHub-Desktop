@@ -226,10 +226,12 @@ public static class PageFileRules
     public static bool SameAs(IReadOnlyList<PageFilePlan> a, IReadOnlyList<PageFilePlan> b)
     {
         var left = a.Where(p => p.Mode != PageFileMode.None)
-                    .ToDictionary(p => NormalizeDrive(p.Drive), p => p, StringComparer.Ordinal);
+                    .GroupBy(p => NormalizeDrive(p.Drive), StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var right = b.Where(p => p.Mode != PageFileMode.None)
-                     .ToDictionary(p => NormalizeDrive(p.Drive), p => p, StringComparer.Ordinal);
+                     .GroupBy(p => NormalizeDrive(p.Drive), StringComparer.Ordinal)
+                     .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         if (left.Count != right.Count) return false;
 
