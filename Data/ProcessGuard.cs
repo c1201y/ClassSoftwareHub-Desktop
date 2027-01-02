@@ -423,12 +423,16 @@ public static class ProcessGuard
 
             var now = DateTime.Now;
 
-            // 每天清一次记账，免得集合无限长
-            if (_fired.Count > 512) _fired.Clear();
+            // 每天只留当天记账（2027-01-02：原来超 512 条整表 Clear 会把当天已触发的键也抹掉）
+            TimePointMatcher.PruneOtherDays(_fired, now);
 
             // ⚠️ 2026-11-27 改：不再只认「当前这一分钟」，改成「目标时刻 + 3 分钟容忍窗口」。
             //    机器睡一觉跨过那一刻、或者巡检线程被卡住错过那一刻 —— 这一天原来就再也不动手。
-            var dueRules = new List<(ProcessGuardRule Rule, DateTime Target)>();
+            // ⚠️ 2027-01-02 改（审计 BUG-2）：DueToday 可能一次命中多个时刻（如 08:00 与 08:02），
+            //    原来只取 hits[0]，后面的时刻要等前面的移出窗口才轮得到。现在逐个认领记账，
+            //    这条规则本轮只要有任一新时刻到点，就执行一次。
+            var pending = new List<ProcessGuardRule>();
+            var firedAt = new List<DateTime>();
             foreach (var rule in cfg.Rules)
             {
                 if (!rule.Enabled) continue;
@@ -436,22 +440,17 @@ public static class ProcessGuard
                 var hits = TimePointMatcher.DueToday(now, rule.Times);
                 if (hits.Count == 0) continue;
 
-                dueRules.Add((rule, hits[0]));
-            }
+                var fresh = TimePointMatcher.Claim(hits, _fired,
+                    " " + ProcessGuardConfig.NormalizeName(rule.ProcessName));
+                if (fresh.Count == 0) continue;
 
-            if (dueRules.Count == 0) return;
-
-            // 每轮**按规则**执行：只有"这条规则自己的时刻到点"的规则才动手，记账按目标时刻
-            var pending = new List<ProcessGuardRule>();
-            foreach (var (rule, target) in dueRules)
-            {
-                var key = $"{target:yyyy-MM-dd HH:mm} {ProcessGuardConfig.NormalizeName(rule.ProcessName)}";
-                if (_fired.Add(key)) pending.Add(rule);      // false = 这个点当天已经跑过
+                pending.Add(rule);
+                firedAt.AddRange(fresh);
             }
 
             if (pending.Count == 0) return;
 
-            var stamp = now.ToString("HH:mm");
+            var stamp = string.Join("、", firedAt.Distinct().OrderBy(t => t).Select(t => t.ToString("HH:mm")));
             var r2 = RunOnce(new ProcessGuardConfig { Enabled = true, Rules = pending }, dryRun: false);
             Log($"[{stamp}] 到点查杀：{r2.Summary}"
                 + (r2.KilledNames.Count > 0 ? " 结束=" + string.Join("、", r2.KilledNames) : "")

@@ -1,10 +1,15 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
 internal sealed class ModuleMap
 {
+    private static readonly Regex RowRx = new(@"<tr>(.*?)</tr>", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex CellRx = new(@"<td[^>]*>(.*?)</td>", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex TagRx = new(@"<[^>]+>", RegexOptions.Compiled);
+
     private readonly Dictionary<string, HashSet<string>> owners = new();
     private readonly Dictionary<string, HashSet<string>> mentions = new();
 
@@ -23,11 +28,7 @@ internal sealed class ModuleMap
     public int Generate(string[] files, bool write)
     {
         const string output = "docs/MODULE_INDEX.md";
-        var rows = File.ReadLines("docs/CHANGE_IMPACT.md")
-            .Where(line => line.StartsWith("| M", StringComparison.Ordinal))
-            .Select(line => line.Trim('|').Split('|', StringSplitOptions.TrimEntries)).ToArray();
-        if (rows.Length == 0 || rows.Any(r => r.Length != 5) || rows.DistinctBy(r => r[0]).Count() != rows.Length)
-            throw new InvalidDataException("Invalid impact table.");
+        var rows = ReadImpactRows();
         var groups = rows.Select(r => new Regex(string.Join("|", r[4].Split(',')), RegexOptions.CultureInvariant)).ToArray();
         var links = files.ToDictionary(p => p, _ => new SortedSet<string>(StringComparer.Ordinal));
         var inbound = files.ToDictionary(p => p, _ => new SortedSet<string>(StringComparer.Ordinal));
@@ -52,13 +53,14 @@ internal sealed class ModuleMap
         text.AppendLine("# 模块索引\n");
         text.AppendLine($"覆盖 {files.Length} 个产品 C# 和 XAML 文件，分为 {rows.Length} 组。先按功能查入口，再按编号查[关联验收](CHANGE_IMPACT.md)。工具注册见 [ToolCatalog](../Data/ToolDef.cs)，导航见 [NavigateTagCore](../Pages/ShellPage.xaml.cs)。其他构建、网页与发布入口见[接手导航](START_HERE.md)。\n");
         text.AppendLine("下表按类型标识符静态匹配，仅列跨模块线索。同名、分部类可能多报，反射、字符串路由、绑定和条件编译可能漏报。查具体方法时同时搜 XAML 事件、工具 Id 与设置键。由 tools/source-audit 生成，请勿手改。\n");
-        text.AppendLine("| 编号 | 功能 | 首查文件 | 文件数 |\n|---|---|---|---:|");
+        var table = new StringBuilder("<table class=\"mica-table\"><tbody><tr><th>编号</th><th>功能</th><th>首查文件</th><th style=\"text-align:right\">文件数</th></tr>");
         for (int i = 0; i < rows.Length; i++)
         {
             var r = rows[i];
             if (!buckets[i].Contains(r[2])) throw new InvalidDataException($"Wrong module entry {r[0]} {r[2]}");
-            text.AppendLine($"| [{r[0]}](#{r[0].ToLowerInvariant()}) | {r[1]} | {Link(r[2])} | {buckets[i].Count} |");
+            table.Append($"<tr><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td style=\"text-align:right\">{buckets[i].Count}</td></tr>");
         }
+        text.AppendLine(table.Append("</tbody></table>").ToString());
         for (int i = 0; i < rows.Length; i++)
         {
             var bucket = buckets[i];
@@ -76,7 +78,7 @@ internal sealed class ModuleMap
             if (targets.Length > 0) text.AppendLine("\n本组引用的模块　" + targets);
         }
         var value = text.ToString().ReplaceLineEndings("\n");
-        if (write) File.WriteAllText(output, value);
+        if (write) File.WriteAllText(output, value, new UTF8Encoding(true));
         if (!File.Exists(output) || File.ReadAllText(output).ReplaceLineEndings("\n") != value)
         {
             Console.Error.WriteLine("Module map changed. Regenerate with --write-map and review CHANGE_IMPACT.md.");
@@ -84,5 +86,19 @@ internal sealed class ModuleMap
         }
         Console.WriteLine($"Module map OK: {files.Length} files / {rows.Length} modules");
         return 0;
+    }
+
+    /// <summary>读 CHANGE_IMPACT.md 的 mica 表格。单元格里的 &lt; 与 _ 会被包进 span，先剥标签再反转义才能还原匹配规则。</summary>
+    private static string[][] ReadImpactRows()
+    {
+        var html = File.ReadAllText("docs/CHANGE_IMPACT.md");
+        var rows = RowRx.Matches(html)
+            .Select(m => CellRx.Matches(m.Groups[1].Value))
+            .Where(cells => cells.Count > 0)
+            .Select(cells => cells.Select(c => WebUtility.HtmlDecode(TagRx.Replace(c.Groups[1].Value, "")).Trim()).ToArray())
+            .ToArray();
+        if (rows.Length == 0 || rows.Any(r => r.Length != 5) || rows.DistinctBy(r => r[0]).Count() != rows.Length)
+            throw new InvalidDataException("Invalid impact table.");
+        return rows;
     }
 }

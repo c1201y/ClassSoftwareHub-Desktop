@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
@@ -181,8 +182,8 @@ public static class EasiNoteGuard
     private static DispatcherQueueTimer? _timer;
     private static int _ticking;
 
-    /// <summary>「日期 + 时刻」记账，同一次只跑一遍（20 秒一发，同一分钟会 tick 好几次）。</summary>
-    private static string _lastFiredKey = "";
+    /// <summary>「日期 + 时刻」记账，同一个钟点当天只跑一遍（20 秒一发，同一分钟会 tick 好几次）。</summary>
+    private static readonly HashSet<string> _fired = new();
 
     /// <summary>启动定时巡检。应用启动时调一次，**必须在 UI 线程**。</summary>
     public static void Start()
@@ -225,15 +226,16 @@ public static class EasiNoteGuard
 
             // ⚠️ 2026-11-27 改：从「只认当前这一分钟」改成「目标时刻 + 3 分钟容忍窗口」，
             //    睡眠跨过那一刻、巡检被卡住错过那一刻，醒来后仍能补上（与自动关机同口径）。
+            // ⚠️ 2027-01-02 改（审计 BUG-2）：原来只取 due[0]、用单值 _lastFiredKey 记账，
+            //    窗口内同时命中多个时刻时后面的会被推迟。现在逐个认领记账（与程序专杀同口径）。
             var due = TimePointMatcher.DueToday(now, cfg.Times);
             if (due.Count == 0) return;
 
-            var target = due[0];
-            var key = $"{target:yyyy-MM-dd HH:mm}";
-            if (_lastFiredKey == key) return;
-            _lastFiredKey = key;
+            TimePointMatcher.PruneOtherDays(_fired, now);
+            var fresh = TimePointMatcher.Claim(due, _fired);
+            if (fresh.Count == 0) return;
 
-            var hhmm = target.ToString("HH:mm");
+            var hhmm = string.Join("、", fresh.Select(t => t.ToString("HH:mm")));
 
             var r = RunOnce(dryRun: false);
             Log($"[{hhmm}] 到点查杀：{r.Summary}"

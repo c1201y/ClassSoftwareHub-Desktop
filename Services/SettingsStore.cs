@@ -816,6 +816,10 @@ public sealed class SettingsStore
     public void Replace(AppSettings settings)
     {
         Current = settings;
+        // 导入/整份替换语义（2027-01-02 审计 BUG-1）：不能被 _loadFailed 的「以磁盘为底」合并分支
+        // 冲掉，也不能把旧基准的差异重放进来 —— 显式退出保护态后直接写。
+        _loadFailed = false;
+        _loadBaselineJson = "";
         EnsureNewSidebarModules();
         MigrateSidebarFooter();
         EnsureFeatureGates();
@@ -830,6 +834,12 @@ public sealed class SettingsStore
     
     
     private bool _loadFailed;
+
+    /// <summary>
+    /// 进入 <see cref="_loadFailed"/> 保护态那一刻内存设置的 JSON 快照（2027-01-02 审计 BUG-1）。
+    /// 下次保存时用它算出「加载后改了什么」，把这些改动重放到磁盘内容上再写，而不是整份替换内存。
+    /// </summary>
+    private string _loadBaselineJson = "";
 
     public void Load()
     {
@@ -885,6 +895,12 @@ public sealed class SettingsStore
             MigrateSidebarFooter();
             EnsureFeatureGates();
             SeedUpdateAutoPrefs();
+        }
+        else
+        {
+            // 2027-01-02 审计 BUG-1：读失败时 Current 是默认值（或读之前的内容），
+            // 记一份此刻的快照；下次保存时只把相对它的改动重放到磁盘内容上。
+            _loadBaselineJson = JsonSerializer.Serialize(Current, JsonOpts);
         }
     }
 
@@ -1564,23 +1580,8 @@ public sealed class SettingsStore
             {
             
             
-                if (_loadFailed)
-                {
-                    try
-                    {
-                        var existing = ReadTolerant();
-                        if (existing is not null)
-                        {
-                            Current = JsonSerializer.Deserialize<AppSettings>(existing, JsonOpts) ?? Current;
-                            _loadFailed = false;
-                        }
-                    }
-                    catch
-                    {
-                        Log("设置文件仍然读不到，跳过本次保存");
-                        return;
-                    }
-                }
+                if (_loadFailed && !RecoverLoadFailedState())
+                    return;
 
                 Directory.CreateDirectory(Dir);
 
@@ -1607,6 +1608,76 @@ public sealed class SettingsStore
                 Log("保存设置失败: " + ex.Message);
             }
         }
+    }
+
+    /// <summary>
+    /// 保护态（<see cref="_loadFailed"/>）下的一次保存前恢复（2027-01-02 审计 BUG-1）。
+    ///
+    /// <para>
+    /// 以磁盘（或 .bak）内容为底，把「加载快照 → 当前 Current」的顶层属性改动重放上去；
+    /// 不整份替换 Current —— 否则本次会话里改的设置、导入的配置会被旧磁盘内容静默冲掉。
+    /// 主文件解析失败时也会再试 .bak，避免「主文件坏 + 当时 .bak 读不到」变成整个会话保存永久失效。
+    /// </para>
+    /// <para>
+    /// 返回 false = 磁盘与备份都暂时读不到，跳过本次保存（保住唯一的好备份）。
+    /// </para>
+    /// </summary>
+    private bool RecoverLoadFailedState()
+    {
+        string? existing;
+        try
+        {
+            existing = ReadTolerant();
+        }
+        catch (Exception ex)
+        {
+            Log("设置文件仍然读不到，跳过本次保存: " + ex.Message);
+            return false;
+        }
+
+        string? diskJson = null;
+        if (existing is not null)
+        {
+            try
+            {
+                // 只验能否解析成 AppSettings（与 Load 同口径），不拿它替换 Current
+                if (JsonSerializer.Deserialize<AppSettings>(existing, JsonOpts) is not null)
+                    diskJson = existing;
+            }
+            catch (JsonException)
+            {
+                diskJson = null;
+            }
+        }
+
+        if (diskJson is null)
+        {
+            var bak = TryRestoreFromBak(out var bakStatus);
+            if (bak is not null)
+            {
+                diskJson = JsonSerializer.Serialize(bak, JsonOpts);
+                Log("设置主文件不可用，以 .bak 备份为底合并本次改动");
+            }
+            else if (bakStatus == "ioerror")
+            {
+                Log("设置文件与备份暂时都读不到，跳过本次保存");
+                return false;
+            }
+            // 主文件损坏且没有可用备份：没有可保护的内容，以当前内存为准重建
+        }
+
+        var baseline = string.IsNullOrEmpty(_loadBaselineJson) ? "{}" : _loadBaselineJson;
+        var mergedJson = Core.SettingsMerge.Merge(baseline, JsonSerializer.Serialize(Current, JsonOpts), diskJson);
+        Current = JsonSerializer.Deserialize<AppSettings>(mergedJson, JsonOpts) ?? Current;
+        _loadFailed = false;
+        _loadBaselineJson = "";
+
+        // 保护态期间 Load 跳过的迁移，随这次保存补上（与 Load 尾部同序、同口径）
+        EnsureNewSidebarModules();
+        MigrateSidebarFooter();
+        EnsureFeatureGates();
+        SeedUpdateAutoPrefs();
+        return true;
     }
 
     private void KeepCorruptCopy()

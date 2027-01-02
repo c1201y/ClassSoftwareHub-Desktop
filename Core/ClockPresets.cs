@@ -45,9 +45,9 @@ public sealed class ClockPreset
         BackgroundImagePath = BackgroundImagePath,
         Veil = ClockRender.NormalizeVeil(Veil),
         VeilStrength = VeilStrength,
-        Tone = Tone,
+        Tone = ClockRender.NormalizeTone(Tone),
         Ink = Ink,
-        FontFamily = FontFamily,
+        FontFamily = ClockRender.NormalizeFont(FontFamily),
         Scale = Scale,
         ShowSeconds = ShowSeconds,
         ShowDate = ShowDate,
@@ -65,8 +65,8 @@ public sealed class ClockPreset
             ClockRender.NormalizeVeil(Veil) == ClockVeil.None
                 ? "无蒙版"
                 : $"{ClockRender.VeilLabels[(int)ClockRender.NormalizeVeil(Veil)]} {Math.Round(VeilStrength)}%",
-            ClockRender.ToneLabels[(int)Tone],
-            ClockRender.FontLabels[Math.Max(0, Array.IndexOf(ClockRender.FontFamilies, FontFamily))],
+            ClockRender.ToneLabels[(int)ClockRender.NormalizeTone(Tone)],
+            ClockRender.FontLabels[Math.Max(0, Array.IndexOf(ClockRender.FontFamilies, ClockRender.NormalizeFont(FontFamily)))],
         };
         return string.Join(" · ", bits);
     }

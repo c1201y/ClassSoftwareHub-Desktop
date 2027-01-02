@@ -54,4 +54,35 @@ public static class TimePointMatcher
 
         return due;
     }
+
+    /// <summary>
+    /// 逐时刻认领本轮新到点（2027-01-02 审计 BUG-2）：把 <paramref name="due"/> 里
+    /// **之前没记过账**的目标时刻全部记下，按时间升序返回。
+    /// <para>
+    /// 记账键 =「日期 + 时刻」+ <paramref name="suffix"/>（程序专杀传规则名，白板专杀为空）。
+    /// 调用方拿到非空就为这条规则执行一次 —— 多时间点不再只看第一个：
+    /// 原来只取 <c>hits[0]</c>，08:00 与 08:02 同时落在容忍窗口时，08:02 要等 08:00 移出窗口才轮得到。
+    /// </para>
+    /// </summary>
+    public static List<DateTime> Claim(IEnumerable<DateTime> due, ISet<string> fired, string suffix = "")
+    {
+        var fresh = new List<DateTime>();
+        foreach (var target in due)
+        {
+            if (!fired.Add($"{target:yyyy-MM-dd HH:mm}{suffix}")) continue;
+            fresh.Add(target);
+        }
+        fresh.Sort();
+        return fresh;
+    }
+
+    /// <summary>
+    /// 记账只留当天：跨天后删掉非今天的键（2027-01-02）。
+    /// 原来是「超过 512 条整表 Clear」，会把当天已经触发过的键也抹掉，同一窗口内可能重复触发。
+    /// </summary>
+    public static void PruneOtherDays(HashSet<string> fired, DateTime now)
+    {
+        var prefix = now.ToString("yyyy-MM-dd");
+        fired.RemoveWhere(key => !key.StartsWith(prefix, StringComparison.Ordinal));
+    }
 }

@@ -64,6 +64,13 @@ public static class ClockRender
         => (int)veil == 4 ? ClockVeil.Acrylic
            : (int)veil >= 0 && (int)veil < VeilLabels.Length ? veil : ClockVeil.None;
     public static readonly string[] ToneLabels = { "跟随应用主题", "白色", "黑色" };
+
+    /// <summary>
+    /// 底色倾向规范化（2027-01-02 审计 BUG-3）：坏的存档值（如手改出来的 Tone=9）折回默认的跟随主题。
+    /// <see cref="System.Text.Json"/> 接受任意整数值进枚举，摘要里直接索引 ToneLabels 会越界崩页面。
+    /// </summary>
+    public static ClockTone NormalizeTone(ClockTone tone)
+        => (int)tone >= 0 && (int)tone < ToneLabels.Length ? tone : ClockTone.Theme;
     public static readonly string[] InkLabels = { "自动（跟随底色）", "白色字", "黑色字" };
 
     /// <summary>
