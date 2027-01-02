@@ -262,17 +262,19 @@ docs/          开发导航、模块索引、架构与回归清单
 
 感谢以下老师与同学对本项目的支持（详见[官网鸣谢](https://tiny-nick.github.io/ClassSoftwareHub-OfficialWebsite-Preview/#/)）：
 
-### 开发团队
+### 贡献者
 
 | 成员 | 贡献 |
 | --- | --- |
-| <a href="https://github.com/Tiny-Nick"><img src="https://avatars.githubusercontent.com/u/295489102?v=4&s=48" width="24" height="24" alt="Tiny-Nick" /> Tiny-Nick</a> | 前期网站制作，现在致力于 Windows 桌面端开发 |
-| <a href="https://github.com/c1201y"><img src="https://avatars.githubusercontent.com/u/264530092?v=4&s=48" width="24" height="24" alt="椰汁" /> 椰汁</a> | 提供网站搭建和现网站维护更新，同时负责 Win7 桌面端、安卓端开发 |
-| <a href="https://github.com/HelloCHLdev"><img src="https://avatars.githubusercontent.com/u/175551913?v=4&s=48" width="24" height="24" alt="HelloCHLdev" /> HelloCHLdev</a> | 现致力于 Linux（跨平台）平台桌面端应用的开发 |
-| <a href="https://github.com/pang-zhengyang"><img src="https://avatars.githubusercontent.com/u/208956954?v=4&s=48" width="24" height="24" alt="凭舟吟" /> 凭舟吟</a> | 网页维护者，并提供 GitHub 下载与全站加速节点、OSS 存储、服务器和 cn 域名等服务 |
-| <a href="https://github.com/Babala745"><img src="https://avatars.githubusercontent.com/u/218321316?v=4&s=48" width="24" height="24" alt="Babala745" /> Babala745</a> | 各版本安全测试与漏洞查找；桌面版的 GitHub 本地加速、灵动岛与悬浮按钮、投稿上传反馈等功能 |
-| <a href="https://github.com/QuitEgg"><img src="https://avatars.githubusercontent.com/u/348807324?v=4&s=48" width="24" height="24" alt="QuitEgg" /> QuitEgg</a> | 辅助 ClassSoftwareHub 不同领域开发 |
-| <a href="https://github.com/kkt446"><img src="https://avatars.githubusercontent.com/u/340929798?v=4&s=48" width="24" height="24" alt="kkt446" /> kkt446</a> | 参与 Win7 桌面端开发：工具移植、侧边布局与窗口置顶等改进 |
+| <a href="https://github.com/Tiny-Nick"><img src="https://avatars.githubusercontent.com/u/295489102?v=4&s=48" width="24" height="24" alt="Tiny-Nick" /> Tiny-Nick</a> | ClassSoftwareHub 创始人，ClassSoftwareHub 核心成员之一，曾制作 ClassSoftwareHub 网页版，现开发 ClassSoftwareHub - Desktop 并对项目进行长期规划 |
+| <a href="https://github.com/c1201y"><img src="https://avatars.githubusercontent.com/u/264530092?v=4&s=48" width="24" height="24" alt="c1201y" /> c1201y</a> | ClassSoftwareHub 早期创始人之一，ClassSoftwareHub 核心成员之一，负责服务器、ClassSoftwareHub - Win7、ClassSoftwareHub 网页版、安卓版、文档等多项开发/业务 |
+| <a href="https://github.com/HelloCHLdev"><img src="https://avatars.githubusercontent.com/u/175551913?v=4&s=48" width="24" height="24" alt="HelloCHLdev" /> HelloCHLdev</a> | 曾致力于跨平台实验性版本的研究 |
+| <a href="https://github.com/pang-zhengyang"><img src="https://avatars.githubusercontent.com/u/208956954?v=4&s=48" width="24" height="24" alt="凭舟吟" /> 凭舟吟</a> | ClassSoftwareHub 早期创始人之一，ClassSoftwareHub 核心成员之一，负责服务器运维、后端服务维护、网页版维护等多项核心业务 |
+| <a href="https://github.com/Babala745"><img src="https://avatars.githubusercontent.com/u/218321316?v=4&s=48" width="24" height="24" alt="Babala745" /> Babala745</a> | ClassSoftwareHub 重要开发成员之一，负责各个版本的测试研究，为其他开发者提供开发支持 |
+| <a href="https://github.com/QuitEgg"><img src="https://avatars.githubusercontent.com/u/348807324?v=4&s=48" width="24" height="24" alt="QuitEgg" /> QuitEgg</a> | ClassSoftwareHub 重要开发成员之一，负责官网开发与维护，辅助其他不同业务开发者共同开发 |
+| <a href="https://github.com/kkt446"><img src="https://avatars.githubusercontent.com/u/340929798?v=4&s=48" width="24" height="24" alt="kkt446" /> kkt446</a> | ClassSoftwareHub 重要开发成员之一，负责 ClassSoftwareHub - Win7 的开发与重构工作 |
+| <a href="https://github.com/xr2402813517-maker"><img src="https://github.com/xr2402813517-maker.png?size=48" width="24" height="24" alt="Xr080606" /> Xr080606</a> | 为其他开发者提供开发支持，为 ClassSoftwareHub - Desktop 提供高质量代码修复贡献 |
+| <a href="https://github.com/umisamu"><img src="https://github.com/umisamu.png?size=48" width="24" height="24" alt="林竹海寒" /> 林竹海寒</a> | ClassSoftwareHub娘形象设计师 |
 
 ### 赞助人员
 
@@ -280,10 +282,7 @@ docs/          开发导航、模块索引、架构与回归清单
 | --- | --- |
 | [开心的阿罗娜（热心 QQ 群友）](https://ifdian.net/a/TinyNickCSHub?tab=home) | 赞助桌面端开发 |
 | [远方有猿](https://ifdian.net/a/TinyNickCSHub?tab=home) | 赞助桌面端开发以及服务器建设 |
-| Xr080606 | 赞助桌面端开发以及服务器建设 |
 | 粥 | 赞助桌面端开发以及服务器建设 |
-| <a href="https://github.com/Babala745"><img src="https://avatars.githubusercontent.com/u/218321316?v=4&s=48" width="24" height="24" alt="Babala745" /> Babala745</a> | 赞助桌面端开发以及服务器建设 |
-| [林竹海寒](https://space.bilibili.com/294687254) | ClassSoftwareHub 看板娘设计者 |
 
 感谢所有在 Issue 与 QQ 群中反馈问题、提出建议的用户。
 
