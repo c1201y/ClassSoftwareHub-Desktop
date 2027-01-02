@@ -32,9 +32,24 @@ SDK 列表应包含 10.x。快速检查应显示 `Architecture checks passed`，
 
 首次克隆运行 `./tools/enable-hooks.ps1`。如已有钩子，保留原配置，在原 pre-commit 调用 `pwsh -NoProfile -NonInteractive -File tools/check-staged.ps1` 并传递失败退出码。撤销本脚本配置用 `./tools/enable-hooks.ps1 -Disable`。提交检查在临时目录验证暂存快照，工作区通过但提交失败时，先对比 `git diff` 和 `git diff --cached`。
 
+### 新的治理检查
+
+先读 [开发检查、技术债冻结与回归界线](DEVELOPMENT_GUARDS.md)，按所处模块判断例外。完整检查、暂存快照钩子与 PR CI 已接入文件长度、空 catch、跨层导入基线。查看方法和 XAML/文案建议：
+
+```powershell
+dotnet run --project tools/source-audit -c Release -- --governance-report
+```
+
+检查器不做自动改写。现有基线是上限，不代表鼓励继续增长；新文件超 1000 行、新增空 catch 和禁止导入会被阻断。复杂度与 UI 扫描仅供人工判断。只有明确审查后才可收紧基线；请勿用全库快照覆盖例外。首次采用时 base 或 HEAD 还没有基线，之后由旧版本比对阻止扩大。完整验证仍要在 Windows 上完成。
+
+如本地 NuGet 默认源不可用，先检查当前可信配置；仅在需要且可联网使用官方 NuGet 源时，在当前 pwsh 会话中设 `$env:RestoreSources = 'https://api.nuget.org/v3/index.json'` 再运行构建/提交，使用完可 `Remove-Item Env:RestoreSources`。不要绕过提交钩子、固定他人机器路径或把 `RestoreSources` 写入个人全局配置。Linux/云机能验证可移植的源码与纯逻辑测试，不能声称 WinUI 全量构建成功。
+
+UI 变更按 [UI 与文案硬规则](UI_GUIDE.md) 验收。旧 `PrintWindow` 结果可能漏掉 WinUI 内容；截屏前确认实际前台目标，UIA 交互也先断言窗口和焦点。发布按 [版本与发版规范](发版与版本规范.md) 和 BUILDING.md 操作。
+
 ### 检查失败时
 
 - **找不到模块或索引过期**　修改影响清单的验收文字或匹配规则、新增或移动文件、改变跨模块引用后，确认影响清单末列的首个匹配组，再在新开的 pwsh 窗口运行下列命令。查看生成差异，连同实际改动提交。不要手改生成文件。
+- **BUDGET 或 BASELINE GROWTH**　按报告的文件名检查增量；拆职责、明确处理异常并消除新增跨层依赖。不允许为通过检查抬高旧额度。已有代码减少时按真实变化审查并收紧对应项。
 - **DUP 或 PRIVATE_SINGLE**　检查至少 40 个词法单元相同的方法和只有一次标识符出现的私有方法。先查反射、绑定及条件编译，再决定复用或修正 [reviewed.txt](../tools/source-audit/reviewed.txt) 的对应行。
 - **构建失败**　MSB3021 / MSB3027 先查文件占用。WMC9999 查[界面约定](../AGENTS.md)。还原失败先检查 SDK、网络与 NuGet 源。只有已还原且引用未变时才使用 `-NoRestore`。
 
@@ -53,4 +68,4 @@ git diff -- docs/MODULE_INDEX.md docs/CHANGE_IMPACT.md
 
 ## 文档维护
 
-日常约定只写入 AGENTS，定位和命令只写在本页，跨模块行为写入架构指南，回归条件维护在影响清单。改名时同步更新引用。历史统计、个人路径和阶段计划留在提交记录中。[整理前的文档快照](https://github.com/c1201y/ClassSoftwareHub-Desktop/tree/d90c4bf93a55054777e638d14d3dbebbc2b46361/docs)可用于追溯旧版行为。
+日常约定的总纲只写入 AGENTS；具体 UI、发布和治理规则写入对应专篇，定位和检查命令写在本页，跨模块行为写入架构指南，回归条件维护在影响清单。改名时同步更新引用。历史统计、个人路径和阶段计划留在提交记录中。[整理前的文档快照](https://github.com/c1201y/ClassSoftwareHub-Desktop/tree/d90c4bf93a55054777e638d14d3dbebbc2b46361/docs)可用于追溯旧版行为。

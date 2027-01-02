@@ -2,6 +2,8 @@
 
 日常改代码只需完成[本地检查](docs/START_HERE.md#本地检查)和对应模块回归。以下命令从仓库根目录运行。桌面项目目标为 Windows x64，框架和最低系统版本见[项目文件](ClassSoftwareHub.Desktop.csproj)。启动壳是独立的 .NET Framework 4.8 项目。
 
+具体版本号/代号、已发布资产不可覆盖、签名来源和更新说明见 [版本与发版规范](docs/发版与版本规范.md)。本页只保留构建与恢复执行步骤。
+
 ## 调试运行
 
 使用 Windows、PowerShell 7、.NET 10 SDK 和 Windows SDK 10.0.26100。先确认 `dotnet --list-sdks` 可见 10.x。运行过完整检查便可直接执行第二行。

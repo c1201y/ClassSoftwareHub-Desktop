@@ -6,6 +6,13 @@
 
 <table class="mica-table"><tbody><tr><th>改动</th><th>归属与例子</th><th>边界</th></tr><tr><td>解析、筛选、校验、排序</td><td>Core，例如 LookupRules</td><td>显式传入输入和时间。新规则不读窗口、磁盘或全局设置。离线测试链接产品源码</td></tr><tr><td>网络、文件、设备</td><td>Services，例如 LogReader</td><td>服务持有资源，区分取消、部分完成和失败。画刷和控件留在界面层</td></tr><tr><td>跨客户端协议</td><td>Shared</td><td>核对所有项目的 Compile Include 和目标框架。AnnounceService 的既有界面依赖是特例</td></tr><tr><td>交互与生命周期</td><td>Pages、Views、Controls</td><td>页面持有选择、焦点、计时与订阅。共享算法与窗口独有的显示差异分开</td></tr><tr><td>偏好与升级</td><td>SettingsStore、FeatureGate</td><td>读取旧样例、保存、再次加载，比较其他偏好。前瞻开关分别测开和关</td></tr></tbody></table>
 
+## 可执行的依赖边界
+
+- 新的 Core 纯规则只依赖 BCL 的确定性计算、数据结构、显式输入与时间；不直接读取文件、网络、注册表或窗口，不新引 Services/Pages/Views/Controls 或 WinUI。当前 Core/AppLog、ContentStore、ClockSettings、WindowChrome 等历史文件同时承载基础设施或平台适配，这是现状而不是新设计范本。逐项迁移时保持入口，避免强制搬文件或改变行为。
+- Services 拥有 IO/设备/网络状态和取消、资源释放、错误分类；新服务不调用具体页面/窗口。需要 UI 时由页面传入数据/回调，或沿 SharedHost/既有专用服务适配；历史 ThemeHost、设备提示等例外按现有入口维护，不扩展直接依赖。页面/窗口负责交互、导航、渲染与生命周期，不复制业务规则；Core 的新依赖由调用者显式输入。
+- Shared 的冻结 API、C# 10/net6 交集、UI 特例照 Shared/README.md；启动壳链接的源还要编译 net48，不可把桌面版新 BCL 无条件放进去。修改公共协议前必须核对两个目标和真实/模拟端兼容。
+- 工具层语法扫描的治理基线限制新增禁向显式 using、文件长度、空 catch 数量（见[开发检查](DEVELOPMENT_GUARDS.md)）。这不是完整语义依赖图，隐式引用、完全限定名、条件编译、数据绑定仍需审查；不应以通过基线当作绕开职责边界的许可。
+
 ## 启动与更新
 
 - **M24、M25**　从 [App](../App.xaml.cs) 和 [StartupRules](../Core/StartupRules.cs) 追踪首启、主窗隐藏、启动画面和二次唤醒。最小化与启动画面是不同条件。OOBE 会话见 [OobeSession](../Views/Oobe/OobeSession.cs)。用旧配置、新装、未完成引导和右键带文件分别验证。

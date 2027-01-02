@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$ArchitectureOnly, [switch]$NoRestore, [switch]$LocalOutput)
+param([switch]$ArchitectureOnly, [switch]$NoRestore, [switch]$LocalOutput, [string]$PreviousGovernanceBaseline)
 
 $ErrorActionPreference = 'Stop'
 $oldProps = $env:ImportDirectoryBuildProps
@@ -85,6 +85,41 @@ try {
     if ($NoRestore) { $options += '--no-restore' }
     dotnet run --project tools/source-audit -c Release @options -- --check --check-map
     if ($LASTEXITCODE -ne 0) { throw "Source audit failed ($LASTEXITCODE)" }
+    function Assert-GovernanceBaseline([string]$Previous) {
+        dotnet run --project tools/source-audit -c Release --no-build -- --governance-compare $Previous
+        if ($LASTEXITCODE -ne 0) { throw "Governance allowance expanded ($LASTEXITCODE)" }
+    }
+    if ($PreviousGovernanceBaseline) {
+        Assert-GovernanceBaseline $PreviousGovernanceBaseline
+    }
+    elseif ($env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'pull_request') {
+        # checkout 默认是浅克隆；只读取此次 PR 的基准提交，不修改分支、不需要写权限。
+        $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+        $base = $event.pull_request.base.sha
+        if ($base -notmatch '^[0-9a-fA-F]{40}$') { throw 'Invalid pull request base SHA.' }
+        $nativePreference = $PSNativeCommandUseErrorActionPreference
+        try {
+            $PSNativeCommandUseErrorActionPreference = $false
+            git cat-file -e "$base^{commit}" 2>$null
+            $hasBase = $LASTEXITCODE -eq 0
+        } finally { $PSNativeCommandUseErrorActionPreference = $nativePreference }
+        if (!$hasBase) {
+            git fetch --no-tags --depth=1 origin $base
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read pull request base for governance comparison.' }
+        }
+        $budgetPath = 'tools/source-audit/governance-baseline.json'
+        $oldTree = git ls-tree $base -- $budgetPath
+        if ($LASTEXITCODE -ne 0) { throw 'Could not locate base governance budget.' }
+        if ($oldTree) {
+            $previous = [IO.Path]::GetTempFileName()
+            try {
+                $oldJson = git show "${base}:$budgetPath"
+                if ($LASTEXITCODE -ne 0) { throw 'Could not read the base governance budget.' }
+                [IO.File]::WriteAllText($previous, ($oldJson -join "`n"))
+                Assert-GovernanceBaseline $previous
+            } finally { Remove-Item -LiteralPath $previous -Force }
+        } else { Write-Host 'Governance baseline initial adoption (base has no baseline).' }
+    }
     foreach ($suite in 'quality-checks','package-tests') {
         dotnet run --project "tools/$suite" -c Release @options
         if ($LASTEXITCODE -ne 0) { throw "$suite failed ($LASTEXITCODE)" }

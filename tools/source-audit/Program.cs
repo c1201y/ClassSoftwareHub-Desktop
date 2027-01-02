@@ -4,10 +4,17 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Text.RegularExpressions;
 
 if (!File.Exists("ClassSoftwareHub.Desktop.csproj")) throw new Exception("Run from the desktop repository root.");
+var comparison = Array.IndexOf(args, "--governance-compare");
+if (comparison >= 0)
+{
+    if (comparison + 1 >= args.Length) throw new ArgumentException("--governance-compare requires the previous baseline path.");
+    return Governance.CompareBaseline(args[comparison + 1]);
+}
 var files = ProductFiles(".")
     .Select(p => Path.GetRelativePath(".", p).Replace('\\','/'))
     .Order(StringComparer.Ordinal).ToArray();
 var map = args.Contains("--write-map") || args.Contains("--check-map") ? new ModuleMap() : null;
+var governance = new Governance(args.Contains("--governance-report"));
 var bodies = new List<(string key, int count, string site)>();
 var names = new Dictionary<string,int>();
 var candidates = new List<(string name,string site)>();
@@ -18,7 +25,9 @@ foreach (var path in files)
     if (path.EndsWith(".xaml"))
     {
         xaml++;
-        foreach (Match m in Regex.Matches(File.ReadAllText(path), @"\w+"))
+        var text = File.ReadAllText(path);
+        governance.RecordXaml(path, text);
+        foreach (Match m in Regex.Matches(text, @"\w+"))
             names[m.Value] = names.GetValueOrDefault(m.Value) + 1;
     }
     if (!path.EndsWith(".cs")) continue;
@@ -30,6 +39,7 @@ foreach (var path in files)
         errors++;
     }
     var root = tree.GetRoot();
+    governance.RecordCSharp(path, tree);
     map?.Record(path, root);
     foreach (var t in root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)))
         names[t.ValueText] = names.GetValueOrDefault(t.ValueText) + 1;
@@ -45,7 +55,15 @@ foreach (var path in files)
         if (tokens.Length >= 40) bodies.Add((string.Join('\u001f', tokens),tokens.Length,site));
     }
 }
+if (args.Contains("--governance-snapshot"))
+{
+    if (errors != 0) return 1;
+    Console.WriteLine(governance.Snapshot());
+    return 0;
+}
 if (map != null && errors == 0) errors += map.Generate(files, args.Contains("--write-map"));
+if (args.Contains("--check")) errors += governance.Check();
+if (args.Contains("--governance-report")) governance.Report();
 var clones = bodies.GroupBy(b => b.key).Where(g => g.Count() > 1).OrderByDescending(g => g.First().count).ToList();
 var singles = candidates.Where(c => names.GetValueOrDefault(c.name) == 1).ToList();
 Console.WriteLine($"CS={sizes.Count} XAML={xaml} ERRORS={errors} DUP_GROUPS={clones.Count} PRIVATE_SINGLE={singles.Count}");
