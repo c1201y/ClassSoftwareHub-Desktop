@@ -22,6 +22,50 @@ void Check(bool ok, string what)
 }
 
 {
+    var fixture = Directory.CreateTempSubdirectory("csh-settings-");
+    try
+    {
+        var path = Path.Combine(fixture.FullName, "settings.json");
+        var opts = new JsonSerializerOptions { WriteIndented = true };
+        var fresh = SettingsFile.Read<SettingsFixture>(path, opts);
+        Check(fresh.Primary == SettingsFile.State.Missing && fresh.Backup == SettingsFile.State.Missing && !fresh.Blocked, "新装缺主文件及备份可使用默认值");
+        var saved = new SettingsFixture("kept", 42);
+        SettingsFile.Write(path, saved, opts, preserveBackup: false);
+        Check(SettingsFile.Read<SettingsFixture>(path, opts).Value == saved, "配置原子保存并读取");
+        SettingsFile.Write(path, new SettingsFixture("latest", 43), opts, preserveBackup: false);
+        Check(JsonSerializer.Deserialize<SettingsFixture>(File.ReadAllText(path + ".bak")) == saved, "正常保存保留上一份备份");
+        File.Delete(path);
+        var recovered = SettingsFile.Read<SettingsFixture>(path, opts);
+        Check(recovered.Recovered && recovered.Value == saved, "主文件缺失时读取备份而非默认值");
+        File.WriteAllText(path, "null");
+        recovered = SettingsFile.Read<SettingsFixture>(path, opts);
+        Check(recovered.Primary == SettingsFile.State.Corrupt && recovered.Value == saved, "JSON null 同样触发备份恢复");
+        File.WriteAllText(path, "{");
+        recovered = SettingsFile.Read<SettingsFixture>(path, opts);
+        Check(recovered.Recovered && recovered.Value == saved, "损坏主文件从备份恢复");
+        var baseline = JsonSerializer.Serialize(new SettingsFixture("default", 0), opts);
+        var changed = JsonSerializer.Serialize(new SettingsFixture("new name", 0), opts);
+        var merged = SettingsMerge.Merge(baseline, changed, recovered.Json);
+        Check(JsonSerializer.Deserialize<SettingsFixture>(merged) == new SettingsFixture("new name", 42),
+            "备份恢复与上游保护态合并兼容：保留会话改动及磁盘其他字段");
+        SettingsFile.Write(path, new SettingsFixture("after recovery", 44), opts, preserveBackup: recovered.Recovered);
+        Check(JsonSerializer.Deserialize<SettingsFixture>(File.ReadAllText(path + ".bak")) == saved,
+            "恢复后首次保存不以损坏主文件覆盖好备份");
+        SettingsFile.Write(path, new SettingsFixture("second save", 45), opts, preserveBackup: false);
+        Check(JsonSerializer.Deserialize<SettingsFixture>(File.ReadAllText(path + ".bak")) == new SettingsFixture("after recovery", 44), "后续保存恢复正常备份轮换");
+        Check(!Directory.EnumerateFiles(fixture.FullName, "*.tmp").Any(), "设置保存不遗留临时文件");
+        if (OperatingSystem.IsWindows())
+        {
+            using var held = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var blocked = SettingsFile.Read<SettingsFixture>(path, opts);
+            Check(blocked.Blocked && blocked.Value is null, "主文件被占用时不以备份或默认值覆盖");
+        }
+        else Console.WriteLine("  SKIP  Windows 配置文件独占锁（1 个检查）");
+    }
+    finally { fixture.Delete(true); }
+}
+
+{
     var fixture = Directory.CreateTempSubdirectory("csh-log-");
     try
     {
@@ -51,12 +95,23 @@ void Check(bool ok, string what)
     var stats = LogReader.Compute(lines, matches.Count);
     Check(stats.Total == 2 && stats.Filtered == 1 && stats.Warning == 1 && stats.MultiLineCount == 1, "统计区分总数和过滤结果");
     Check(LogReader.IsExtensionOf(LogReader.Parse(modern,"app"), lines), "追加日志保留旧前缀");
+    var detail = "[10:00:00] [信息] [A] head\n" + string.Join('\n', Enumerable.Repeat("  " + new string('x', 100), 512)) + "\n  Exception\n[10:00:01] end";
+    long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+    var longStack = LogReader.Parse(detail, "app");
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+    Check(longStack.Count == 2 && longStack[0].Level == LogLevel.Error && longStack[0].Raw.EndsWith("  Exception")
+        && longStack[1].Message == "end", "长堆栈聚合后保留原文、升级级别及下一条");
+    Check(allocated < 8 * 1024 * 1024, "512 行续行不产生平方级临时字符串");
     var path = Path.GetTempFileName();
     try
     {
         File.WriteAllText(path, "one\ntwo\nthree");
         Check(LogReader.ReadTail(path, 100, 2) == ("two\nthree", true), "行数截断");
         Check(LogReader.ReadTail(path, 8, 10) == ("three", true), "字节截断舍弃半行");
+        Check(LogReader.ReadTail(path, 9, 10) == ("two\nthree", true), "字节截断正好落在行首时保留完整首行");
+        File.WriteAllText(path, "one\r\ntwo\r\nthree\r\n");
+        Check(LogReader.ReadTail(path, 100, 2) == ("two\nthree", true), "末尾 CRLF 不挤掉一条完整日志");
+        Check(LogReader.ReadTail(path, 100, 3) == ("one\ntwo\nthree", false), "行数恰好达到上限时不标记截断");
     }
     finally { File.Delete(path); }
 }
@@ -86,6 +141,18 @@ void Check(bool ok, string what)
     Check(rejected.reply?.Error == "invalid" && stub.Calls == 3, "已明确拒绝不重复发送");
     var failed = await SubmissionTransport.PostAsync(client, routes, 5000, payload);
     Check(failed.reply == null && failed.endpoint == null && stub.Calls == 5, "超时后交给本地草稿兜底");
+    using var explicitReject = new SubmissionStub();
+    using var rejectClient = new HttpClient(explicitReject);
+    explicitReject.Bodies.Enqueue("""{"success":false,"message":"rejected"}""");
+    explicitReject.Bodies.Enqueue("""{"success":true}""");
+    var notAccepted = await SubmissionTransport.PostAsync(rejectClient, routes, 5000, payload);
+    Check(notAccepted.reply is { Success: false, Message: "rejected" } && notAccepted.endpoint == routes[0]
+        && explicitReject.Calls == 1, "布尔 false 也是明确拒绝，不能切换服务器重复提交");
+    using var badStatus = new SubmissionStub { Status = System.Net.HttpStatusCode.InternalServerError };
+    using var badClient = new HttpClient(badStatus);
+    badStatus.Bodies.Enqueue("""{"success":true}""");
+    var inconsistent = await SubmissionTransport.PostAsync(badClient, routes, 5000, payload);
+    Check(inconsistent.reply is { Success: false } && badStatus.Calls == 1, "HTTP 失败不能被正文的 success:true 当成提交成功");
 }
 
 {
@@ -184,6 +251,37 @@ void Check(bool ok, string what)
     Check(calls == 3 && drawSample.Distinct().Count() == 3 && drawSample.All(x => x >= -5 && x < 999995), "百万号码抽三次只取三次随机数");
     Check(NumberDraw.Draw(1, 4, 2, [1, 1, 4, 9], _ => 0)!.SequenceEqual([2, 3]), "已抽号码去重且忽略范围外记录");
     Check(NumberDraw.Draw(1, 4, 3, [1, 4], _ => 0) == null && NumberDraw.Draw(1, 0, 1, null, _ => 0) == null, "余量不足不返回半组结果");
+    var blockedOutcomes = new HashSet<string>();
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 2; j++)
+            blockedOutcomes.Add(string.Join(",", NumberDraw.Draw(-2, 5, 2, [-1, 1, 1, 9], n => n == 3 ? i : j)!));
+    Check(blockedOutcomes.Count == 6 && blockedOutcomes.All(x => x.Split(',').All(y => y is "-2" or "0" or "2")), "带已抽记录的三抽二覆盖六种等概率结果且跳过屏蔽号码");
+    long beforeDraw = GC.GetAllocatedBytesForCurrentThread();
+    var sparse = NumberDraw.Draw(1, 1000000, 3, [2, 8, 1000000], _ => 0)!;
+    long drawAllocation = GC.GetAllocatedBytesForCurrentThread() - beforeDraw;
+    Check(sparse.SequenceEqual([1,3,4]), "大范围带已抽记录仍按候选序号映射");
+    Check(drawAllocation < 128 * 1024, "百万范围只抽三次且有排除项时不分配全量候选池");
+    Check(NumberDraw.Draw(int.MaxValue - 2, 3, 3, [int.MaxValue - 1], _ => 0) == null
+        && NumberDraw.Draw(int.MaxValue - 2, 3, 2, [int.MaxValue - 1], _ => 0)!.SequenceEqual([int.MaxValue - 2,int.MaxValue]), "int 上界过滤与余量检测");
+    var testRandom = new Random(1729);
+    bool equivalent = true;
+    for (int trial = 0; trial < 400; trial++)
+    {
+        int lo = testRandom.Next(-30, 30), size = testRandom.Next(1, 60);
+        var excluded = Enumerable.Range(0, testRandom.Next(0, size + 3))
+            .Select(_ => testRandom.Next(lo - 2, lo + size + 2)).ToArray();
+        var list = Enumerable.Range(lo, size).Where(n => !excluded.Contains(n)).ToList();
+        int k = testRandom.Next(0, list.Count + 1), seed = testRandom.Next();
+        var referenceRandom = new Random(seed);
+        var actualRandom = new Random(seed);
+        for (int i = 0; i < k; i++)
+        {
+            int j = i + referenceRandom.Next(list.Count - i);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+        equivalent &= NumberDraw.Draw(lo, size, k, excluded, actualRandom.Next)!.SequenceEqual(list.Take(k));
+    }
+    Check(equivalent, "400 组随机输入与全候选池 Fisher-Yates 的选取顺序完全一致");
 }
 
 {
@@ -542,6 +640,32 @@ try
     var entries = UsbRecentFiles.Scan([usbPath], DateTime.MinValue);
     Check(entries.Count == 2 && entries.All(e => !e.Name.StartsWith("~$")), "文档扫描忽略锁文件");
     Check(UsbRecentFiles.Scan([usbPath], DateTime.MinValue, 1).Count == 1, "文档数量上限");
+    var otherRoot = Directory.CreateTempSubdirectory("hub-volume-2-").FullName;
+    try
+    {
+        var sharedTime = DateTime.Now.AddDays(2);
+        var activity = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 120; i++)
+        {
+            var path = Path.Combine(i % 2 == 0 ? usbPath : otherRoot, $"recent-{i:000}.pdf");
+            File.WriteAllText(path, "test");
+            File.SetLastWriteTime(path, sharedTime.AddMinutes(i / 3));
+            activity[path] = sharedTime.AddHours(i % 12);
+        }
+        var allRecent = UsbRecentFiles.Scan([usbPath, otherRoot], DateTime.MinValue, 200, activity: activity);
+        var top = UsbRecentFiles.Scan([usbPath, otherRoot], DateTime.MinValue, 30, activity: activity);
+        Check(top.Select(f => f.FullPath).SequenceEqual(allRecent.Take(30).Select(f => f.FullPath)), "跨卷 top K 与完整稳定排序一致");
+        var expectedTop = new[] { usbPath, otherRoot }.SelectMany(r => Directory.EnumerateFiles(r, "recent-*.pdf"))
+            .OrderByDescending(f => activity[f]).ThenByDescending(File.GetLastWriteTime).Take(30);
+        Check(top.Select(f => f.FullPath).SequenceEqual(expectedTop), "跨卷排名与独立全排序结果一致");
+        Check(top.Count == 30 && top[0].ActivityTime == sharedTime.AddHours(11), "优先保留较新活动的文件，严格限制结果数");
+        Check(UsbRecentFiles.Scan([usbPath, otherRoot], sharedTime.AddDays(1), 30, activity: activity).Count == 0, "时间窗口之外的文件不入榜");
+    }
+    finally
+    {
+        Directory.Delete(otherRoot, true);
+        foreach (var file in Directory.EnumerateFiles(usbPath, "recent-*.pdf")) File.Delete(file);
+    }
     using var stopped = new CancellationTokenSource();
     stopped.Cancel();
     bool cancelled = false;
@@ -573,6 +697,10 @@ var lookupNow = DateTimeOffset.UnixEpoch;
 LookupRules.Record(wordsForLookup, timeForLookup, "book", lookupNow);
 Check(wordsForLookup.SequenceEqual(["book","pen"]), "查词大小写去重及置顶");
 Check(timeForLookup.Count == 2 && timeForLookup.All(t => t == lookupNow.ToString("O")), "旧记录补齐时间");
+var orphanWords = new List<string> { "one", "two" };
+var orphanTimes = new List<string> { "first", "second", "orphan" };
+LookupRules.Record(orphanWords, orphanTimes, "two", lookupNow);
+Check(orphanWords.SequenceEqual(["two", "one"]) && orphanTimes.SequenceEqual([lookupNow.ToString("O"), "first"]), "旧配置多余时间不会跟随历史记录累积");
 for (int i = 0; i < 12; i++) LookupRules.Record(wordsForLookup, timeForLookup, i.ToString(), lookupNow.AddMinutes(i));
 Check(wordsForLookup.Count == 10 && wordsForLookup[^1] == "2" && timeForLookup[^1] == lookupNow.AddMinutes(2).ToString("O"), "历史上限及时间配对");
 Check(LookupRules.BuildCopyText(null) == "", "空词条");
@@ -661,13 +789,15 @@ try
     }
     var active = ProxyHosts.Append([], new[] { "example.invalid" });
     File.WriteAllBytes(sample, active);
-    using (var held = File.Open(sample, FileMode.Open, FileAccess.Read, FileShare.Read))
+    if (OperatingSystem.IsWindows())
     {
+        using var held = File.Open(sample, FileMode.Open, FileAccess.Read, FileShare.Read);
         bool rejected = false;
         try { ProxyHosts.Change(sample, ProxyHosts.Clean); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { rejected = true; }
         Check(rejected && File.ReadAllBytes(sample).SequenceEqual(active), "占用时上报错误并保留原文件");
     }
+    else Console.WriteLine("  SKIP  Windows 文件共享锁下的原子替换（1 个检查）");
     ProxyHosts.Change(sample, ProxyHosts.Clean);
     Check(File.ReadAllBytes(sample).Length == 0, "解除锁定后可重试");
     foreach (var invalid in new[] { active[..^10], active.Concat(active).ToArray() })
@@ -698,10 +828,13 @@ internal sealed class SubmissionStub : HttpMessageHandler
 {
     public readonly Queue<string> Bodies = new();
     public int Calls;
+    public System.Net.HttpStatusCode Status = System.Net.HttpStatusCode.OK;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         Calls++;
         if (!Bodies.TryDequeue(out var body)) throw new TaskCanceledException();
-        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) });
+        return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(body) });
     }
 }
+
+sealed record SettingsFixture(string Name, int Number);

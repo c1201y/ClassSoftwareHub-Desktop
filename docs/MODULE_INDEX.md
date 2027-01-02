@@ -1,10 +1,10 @@
 ﻿# 模块索引
 
-覆盖 622 个产品 C# 和 XAML 文件，分为 40 组。先按功能查入口，再按编号查[关联验收](CHANGE_IMPACT.md)。工具注册见 [ToolCatalog](../Data/ToolDef.cs)，导航见 [NavigateTagCore](../Pages/ShellPage.xaml.cs)。其他构建、网页与发布入口见[接手导航](START_HERE.md)。
+覆盖 623 个产品 C# 和 XAML 文件，分为 40 组。先按功能查入口，再按编号查[关联验收](CHANGE_IMPACT.md)。工具注册见 [ToolCatalog](../Data/ToolDef.cs)，导航见 [NavigateTagCore](../Pages/ShellPage.xaml.cs)。其他构建、网页与发布入口见[接手导航](START_HERE.md)。
 
 下表按类型标识符静态匹配，仅列跨模块线索。同名、分部类可能多报，反射、字符串路由、绑定和条件编译可能漏报。查具体方法时同时搜 XAML 事件、工具 Id 与设置键。由 tools/source-audit 生成，请勿手改。
 
-<table class="mica-table"><tbody><tr><th>编号</th><th>功能</th><th>首查文件</th><th style="text-align:right">文件数</th></tr><tr><td>M01</td><td>查词与翻译</td><td>Pages/DictionaryPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M02</td><td>日志与崩溃</td><td>Services/LogReader.cs</td><td style="text-align:right">17</td></tr><tr><td>M03</td><td>投稿与预览</td><td>Views/SubmitWindow.xaml.cs</td><td style="text-align:right">23</td></tr><tr><td>M04</td><td>软件与下载</td><td>Pages/SoftwarePage.xaml.cs</td><td style="text-align:right">24</td></tr><tr><td>M05</td><td>公告与首页</td><td>Pages/WelcomePage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M06</td><td>导航与搜索</td><td>Pages/ShellPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M07</td><td>工具宿主</td><td>Data/ToolDef.cs</td><td style="text-align:right">16</td></tr><tr><td>M08</td><td>侧栏与固定项</td><td>Views/ToolSidebarWindow.Layout.cs</td><td style="text-align:right">37</td></tr><tr><td>M09</td><td>抽号与名单</td><td>Core/NumberDraw.cs</td><td style="text-align:right">18</td></tr><tr><td>M10</td><td>时钟与计时</td><td>Pages/Tools/TimerToolPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M11</td><td>课堂喊话</td><td>Pages/Tools/AnnouncePage.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M12</td><td>函数图像</td><td>Pages/FunctionPlotPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M13</td><td>方程与数学</td><td>Pages/Tools/EquationPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M14</td><td>化学配平</td><td>Pages/Tools/ChemistryPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M15</td><td>哈希校验</td><td>Pages/Tools/EncodingToolPage.xaml.cs</td><td style="text-align:right">5</td></tr><tr><td>M16</td><td>取色与图标</td><td>Pages/Tools/ImageColorToolPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M17</td><td>二维码与文件分享</td><td>Pages/Tools/QrCodeToolPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M18</td><td>查找与磁盘</td><td>Pages/Tools/DiskMapPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M19</td><td>文档库</td><td>Pages/DocLibraryPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M20</td><td>Markdown与演示</td><td>Views/Markdown/MicaEditorWindow.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M21</td><td>AI顾问</td><td>Pages/HubAiPage.xaml.cs</td><td style="text-align:right">27</td></tr><tr><td>M22</td><td>反馈</td><td>Pages/FeedbackPage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M23</td><td>设置与迁移</td><td>Services/SettingsStore.cs</td><td style="text-align:right">18</td></tr><tr><td>M24</td><td>首次引导</td><td>Views/Oobe/OobeSession.cs</td><td style="text-align:right">31</td></tr><tr><td>M25</td><td>启动与托盘</td><td>App.xaml.cs</td><td style="text-align:right">18</td></tr><tr><td>M26</td><td>升级与运行库</td><td>Services/Updating/UpdateFlow.cs</td><td style="text-align:right">33</td></tr><tr><td>M27</td><td>代理与恢复</td><td>Services/LocalProxy/NetworkRecovery.cs</td><td style="text-align:right">26</td></tr><tr><td>M28</td><td>设备身份与协议</td><td>Shared/SharedHost.cs</td><td style="text-align:right">22</td></tr><tr><td>M29</td><td>U盘与弹窗</td><td>Services/Usb/UsbDeviceService.cs</td><td style="text-align:right">20</td></tr><tr><td>M30</td><td>PPT触控</td><td>Pages/PptTouchPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M31</td><td>截图与贴图</td><td>Views/SnipOverlayWindow.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M32</td><td>声音与亮度</td><td>Views/VolumeWindow.xaml.cs</td><td style="text-align:right">9</td></tr><tr><td>M33</td><td>自动关机</td><td>Pages/AutoShutdownPage.xaml.cs</td><td style="text-align:right">3</td></tr><tr><td>M34</td><td>进程与白板守护</td><td>Pages/ProcessGuardPage.xaml.cs</td><td style="text-align:right">6</td></tr><tr><td>M35</td><td>系统功能与优化</td><td>Pages/SystemFeaturesPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M36</td><td>诊断与修复</td><td>Pages/SystemRepairPage.xaml.cs</td><td style="text-align:right">15</td></tr><tr><td>M37</td><td>卸载与清理</td><td>Pages/UninstallPage.xaml.cs</td><td style="text-align:right">20</td></tr><tr><td>M38</td><td>主题与窗口</td><td>Services/ThemeHost.cs</td><td style="text-align:right">20</td></tr><tr><td>M39</td><td>关于与法律</td><td>Pages/AboutPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M40</td><td>资源与内存</td><td>Services/MemoryTrimmer.cs</td><td style="text-align:right">4</td></tr></tbody></table>
+<table class="mica-table"><tbody><tr><th>编号</th><th>功能</th><th>首查文件</th><th style="text-align:right">文件数</th></tr><tr><td>M01</td><td>查词与翻译</td><td>Pages/DictionaryPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M02</td><td>日志与崩溃</td><td>Services/LogReader.cs</td><td style="text-align:right">17</td></tr><tr><td>M03</td><td>投稿与预览</td><td>Views/SubmitWindow.xaml.cs</td><td style="text-align:right">23</td></tr><tr><td>M04</td><td>软件与下载</td><td>Pages/SoftwarePage.xaml.cs</td><td style="text-align:right">24</td></tr><tr><td>M05</td><td>公告与首页</td><td>Pages/WelcomePage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M06</td><td>导航与搜索</td><td>Pages/ShellPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M07</td><td>工具宿主</td><td>Data/ToolDef.cs</td><td style="text-align:right">16</td></tr><tr><td>M08</td><td>侧栏与固定项</td><td>Views/ToolSidebarWindow.Layout.cs</td><td style="text-align:right">37</td></tr><tr><td>M09</td><td>抽号与名单</td><td>Core/NumberDraw.cs</td><td style="text-align:right">18</td></tr><tr><td>M10</td><td>时钟与计时</td><td>Pages/Tools/TimerToolPage.xaml.cs</td><td style="text-align:right">19</td></tr><tr><td>M11</td><td>课堂喊话</td><td>Pages/Tools/AnnouncePage.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M12</td><td>函数图像</td><td>Pages/FunctionPlotPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M13</td><td>方程与数学</td><td>Pages/Tools/EquationPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M14</td><td>化学配平</td><td>Pages/Tools/ChemistryPage.xaml.cs</td><td style="text-align:right">7</td></tr><tr><td>M15</td><td>哈希校验</td><td>Pages/Tools/EncodingToolPage.xaml.cs</td><td style="text-align:right">5</td></tr><tr><td>M16</td><td>取色与图标</td><td>Pages/Tools/ImageColorToolPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M17</td><td>二维码与文件分享</td><td>Pages/Tools/QrCodeToolPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M18</td><td>查找与磁盘</td><td>Pages/Tools/DiskMapPage.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M19</td><td>文档库</td><td>Pages/DocLibraryPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M20</td><td>Markdown与演示</td><td>Views/Markdown/MicaEditorWindow.xaml.cs</td><td style="text-align:right">8</td></tr><tr><td>M21</td><td>AI顾问</td><td>Pages/HubAiPage.xaml.cs</td><td style="text-align:right">27</td></tr><tr><td>M22</td><td>反馈</td><td>Pages/FeedbackPage.xaml.cs</td><td style="text-align:right">11</td></tr><tr><td>M23</td><td>设置与迁移</td><td>Services/SettingsStore.cs</td><td style="text-align:right">19</td></tr><tr><td>M24</td><td>首次引导</td><td>Views/Oobe/OobeSession.cs</td><td style="text-align:right">31</td></tr><tr><td>M25</td><td>启动与托盘</td><td>App.xaml.cs</td><td style="text-align:right">18</td></tr><tr><td>M26</td><td>升级与运行库</td><td>Services/Updating/UpdateFlow.cs</td><td style="text-align:right">33</td></tr><tr><td>M27</td><td>代理与恢复</td><td>Services/LocalProxy/NetworkRecovery.cs</td><td style="text-align:right">26</td></tr><tr><td>M28</td><td>设备身份与协议</td><td>Shared/SharedHost.cs</td><td style="text-align:right">22</td></tr><tr><td>M29</td><td>U盘与弹窗</td><td>Services/Usb/UsbDeviceService.cs</td><td style="text-align:right">20</td></tr><tr><td>M30</td><td>PPT触控</td><td>Pages/PptTouchPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M31</td><td>截图与贴图</td><td>Views/SnipOverlayWindow.xaml.cs</td><td style="text-align:right">14</td></tr><tr><td>M32</td><td>声音与亮度</td><td>Views/VolumeWindow.xaml.cs</td><td style="text-align:right">9</td></tr><tr><td>M33</td><td>自动关机</td><td>Pages/AutoShutdownPage.xaml.cs</td><td style="text-align:right">3</td></tr><tr><td>M34</td><td>进程与白板守护</td><td>Pages/ProcessGuardPage.xaml.cs</td><td style="text-align:right">6</td></tr><tr><td>M35</td><td>系统功能与优化</td><td>Pages/SystemFeaturesPage.xaml.cs</td><td style="text-align:right">17</td></tr><tr><td>M36</td><td>诊断与修复</td><td>Pages/SystemRepairPage.xaml.cs</td><td style="text-align:right">15</td></tr><tr><td>M37</td><td>卸载与清理</td><td>Pages/UninstallPage.xaml.cs</td><td style="text-align:right">20</td></tr><tr><td>M38</td><td>主题与窗口</td><td>Services/ThemeHost.cs</td><td style="text-align:right">20</td></tr><tr><td>M39</td><td>关于与法律</td><td>Pages/AboutPage.xaml.cs</td><td style="text-align:right">10</td></tr><tr><td>M40</td><td>资源与内存</td><td>Services/MemoryTrimmer.cs</td><td style="text-align:right">4</td></tr></tbody></table>
 
 ## M01
 
@@ -20,7 +20,7 @@
 
 ## M02
 
-**日志与崩溃**　同一会话双窗过滤，追加和截断后核对行数，关闭后停止跟随
+**日志与崩溃**　同一会话双窗过滤，追加、整行字节边界、CRLF 截断与长堆栈后核对行数，关闭后停止跟随
 
 入口与实现
 
@@ -32,7 +32,7 @@
 
 ## M03
 
-**投稿与预览**　旧深链、命令行和软件页均打开向导，核对导出，测试预览图超限与伪造文件，测试端拒绝后保留草稿且不重复发送
+**投稿与预览**　旧深链、命令行和软件页均打开向导，核对导出，测试预览图超限与伪造文件，测试端布尔拒绝、HTTP 异常后保留草稿且不重复发送
 
 入口与实现
 
@@ -44,7 +44,7 @@
 
 ## M04
 
-**软件与下载**　首次联网加载，取消后重试下载，换图只刷新受影响的 URL，核对详情与安装入口
+**软件与下载**　首次联网加载，取消后重试下载，换图只刷新受影响的 URL，核对详情与安装入口、同名解压与失败保留源文件
 
 入口与实现
 
@@ -52,7 +52,7 @@
 
 引用本组的模块　[M03 投稿与预览](#m03)、[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M21 AI顾问](#m21)、[M22 反馈](#m22)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)
 
-本组引用的模块　[M02 日志与崩溃](#m02)、[M03 投稿与预览](#m03)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M10 时钟与计时](#m10)、[M12 函数图像](#m12)、[M14 化学配平](#m14)、[M15 哈希校验](#m15)、[M16 取色与图标](#m16)、[M17 二维码与文件分享](#m17)、[M19 文档库](#m19)、[M22 反馈](#m22)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M32 声音与亮度](#m32)、[M34 进程与白板守护](#m34)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
+本组引用的模块　[M02 日志与崩溃](#m02)、[M03 投稿与预览](#m03)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M10 时钟与计时](#m10)、[M12 函数图像](#m12)、[M14 化学配平](#m14)、[M15 哈希校验](#m15)、[M16 取色与图标](#m16)、[M17 二维码与文件分享](#m17)、[M19 文档库](#m19)、[M22 反馈](#m22)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M32 声音与亮度](#m32)、[M34 进程与白板守护](#m34)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
 
 ## M05
 
@@ -104,7 +104,7 @@
 
 ## M09
 
-**抽号与名单**　整页与迷你抽号同范围，抽尽再重置，核对历史和名单
+**抽号与名单**　整页与迷你抽号同范围，抽尽再重置，核对历史名单、排除号码及边界
 
 入口与实现
 
@@ -170,7 +170,7 @@
 
 [Pages/Tools/ChemistryPage.xaml](../Pages/Tools/ChemistryPage.xaml)、[Pages/Tools/ChemistryPage.xaml.cs](../Pages/Tools/ChemistryPage.xaml.cs)、[Pages/Tools/FormulaEditor.cs](../Pages/Tools/FormulaEditor.cs)、[Services/ChemicalFavorites.cs](../Services/ChemicalFavorites.cs)、[Services/ChemicalNotation.cs](../Services/ChemicalNotation.cs)、[Services/ChemistryBalancer.cs](../Services/ChemistryBalancer.cs)、[Services/PeriodicTable.cs](../Services/PeriodicTable.cs)
 
-引用本组的模块　[M01 查词与翻译](#m01)、[M03 投稿与预览](#m03)、[M04 软件与下载](#m04)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M09 抽号与名单](#m09)、[M12 函数图像](#m12)、[M13 方程与数学](#m13)、[M19 文档库](#m19)、[M21 AI顾问](#m21)、[M22 反馈](#m22)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M32 声音与亮度](#m32)、[M35 系统功能与优化](#m35)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M39 关于与法律](#m39)
+引用本组的模块　[M01 查词与翻译](#m01)、[M03 投稿与预览](#m03)、[M04 软件与下载](#m04)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M09 抽号与名单](#m09)、[M12 函数图像](#m12)、[M13 方程与数学](#m13)、[M19 文档库](#m19)、[M21 AI顾问](#m21)、[M22 反馈](#m22)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M29 U盘与弹窗](#m29)、[M32 声音与亮度](#m32)、[M35 系统功能与优化](#m35)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M39 关于与法律](#m39)
 
 本组引用的模块　[M02 日志与崩溃](#m02)、[M13 方程与数学](#m13)、[M22 反馈](#m22)、[M25 启动与托盘](#m25)、[M27 代理与恢复](#m27)、[M38 主题与窗口](#m38)
 
@@ -272,13 +272,13 @@
 
 ## M23
 
-**设置与迁移**　老配置缺字段与非法值分别加载，保存两次，其他偏好不变
+**设置与迁移**　老配置缺字段、主文件缺失/损坏、备份占用分别加载，首次恢复保存保护备份，保存两次其他偏好不变
 
 入口与实现
 
-[Controls/ExperimentalBadge.xaml](../Controls/ExperimentalBadge.xaml)、[Controls/ExperimentalBadge.xaml.cs](../Controls/ExperimentalBadge.xaml.cs)、[Core/SettingsMerge.cs](../Core/SettingsMerge.cs)、[Data/ExperimentalFeature.cs](../Data/ExperimentalFeature.cs)、[Data/ExperimentalFeatureCatalog.cs](../Data/ExperimentalFeatureCatalog.cs)、[Pages/ExperimentalPage.xaml](../Pages/ExperimentalPage.xaml)、[Pages/ExperimentalPage.xaml.cs](../Pages/ExperimentalPage.xaml.cs)、[Pages/SettingsPage.xaml](../Pages/SettingsPage.xaml)、[Pages/SettingsPage.xaml.cs](../Pages/SettingsPage.xaml.cs)、[Services/ConfigMigration.cs](../Services/ConfigMigration.cs)、[Services/FeatureGate.cs](../Services/FeatureGate.cs)、[Services/SettingsStore.cs](../Services/SettingsStore.cs)、[Views/FeatureGateDialog.xaml](../Views/FeatureGateDialog.xaml)、[Views/FeatureGateDialog.xaml.cs](../Views/FeatureGateDialog.xaml.cs)、[Views/Migration/MigrationWindow.xaml](../Views/Migration/MigrationWindow.xaml)、[Views/Migration/MigrationWindow.xaml.cs](../Views/Migration/MigrationWindow.xaml.cs)、[Views/SettingsInfoDialog.xaml](../Views/SettingsInfoDialog.xaml)、[Views/SettingsInfoDialog.xaml.cs](../Views/SettingsInfoDialog.xaml.cs)
+[Controls/ExperimentalBadge.xaml](../Controls/ExperimentalBadge.xaml)、[Controls/ExperimentalBadge.xaml.cs](../Controls/ExperimentalBadge.xaml.cs)、[Core/SettingsMerge.cs](../Core/SettingsMerge.cs)、[Data/ExperimentalFeature.cs](../Data/ExperimentalFeature.cs)、[Data/ExperimentalFeatureCatalog.cs](../Data/ExperimentalFeatureCatalog.cs)、[Pages/ExperimentalPage.xaml](../Pages/ExperimentalPage.xaml)、[Pages/ExperimentalPage.xaml.cs](../Pages/ExperimentalPage.xaml.cs)、[Pages/SettingsPage.xaml](../Pages/SettingsPage.xaml)、[Pages/SettingsPage.xaml.cs](../Pages/SettingsPage.xaml.cs)、[Services/ConfigMigration.cs](../Services/ConfigMigration.cs)、[Services/FeatureGate.cs](../Services/FeatureGate.cs)、[Services/SettingsFile.cs](../Services/SettingsFile.cs)、[Services/SettingsStore.cs](../Services/SettingsStore.cs)、[Views/FeatureGateDialog.xaml](../Views/FeatureGateDialog.xaml)、[Views/FeatureGateDialog.xaml.cs](../Views/FeatureGateDialog.xaml.cs)、[Views/Migration/MigrationWindow.xaml](../Views/Migration/MigrationWindow.xaml)、[Views/Migration/MigrationWindow.xaml.cs](../Views/Migration/MigrationWindow.xaml.cs)、[Views/SettingsInfoDialog.xaml](../Views/SettingsInfoDialog.xaml)、[Views/SettingsInfoDialog.xaml.cs](../Views/SettingsInfoDialog.xaml.cs)
 
-引用本组的模块　[M02 日志与崩溃](#m02)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M18 查找与磁盘](#m18)、[M20 Markdown与演示](#m20)、[M21 AI顾问](#m21)、[M24 首次引导](#m24)、[M25 启动与托盘](#m25)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)
+引用本组的模块　[M02 日志与崩溃](#m02)、[M04 软件与下载](#m04)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M18 查找与磁盘](#m18)、[M20 Markdown与演示](#m20)、[M21 AI顾问](#m21)、[M24 首次引导](#m24)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M31 截图与贴图](#m31)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M39 关于与法律](#m39)
 
 本组引用的模块　[M01 查词与翻译](#m01)、[M02 日志与崩溃](#m02)、[M04 软件与下载](#m04)、[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M10 时钟与计时](#m10)、[M11 课堂喊话](#m11)、[M12 函数图像](#m12)、[M13 方程与数学](#m13)、[M14 化学配平](#m14)、[M16 取色与图标](#m16)、[M18 查找与磁盘](#m18)、[M21 AI顾问](#m21)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M39 关于与法律](#m39)、[M40 资源与内存](#m40)
 
@@ -316,7 +316,7 @@
 
 引用本组的模块　[M01 查词与翻译](#m01)、[M02 日志与崩溃](#m02)、[M04 软件与下载](#m04)、[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M09 抽号与名单](#m09)、[M10 时钟与计时](#m10)、[M11 课堂喊话](#m11)、[M12 函数图像](#m12)、[M16 取色与图标](#m16)、[M18 查找与磁盘](#m18)、[M19 文档库](#m19)、[M20 Markdown与演示](#m20)、[M21 AI顾问](#m21)、[M22 反馈](#m22)、[M23 设置与迁移](#m23)、[M24 首次引导](#m24)、[M25 启动与托盘](#m25)、[M28 设备身份与协议](#m28)、[M29 U盘与弹窗](#m29)、[M30 PPT触控](#m30)、[M31 截图与贴图](#m31)、[M33 自动关机](#m33)、[M36 诊断与修复](#m36)、[M37 卸载与清理](#m37)、[M38 主题与窗口](#m38)、[M39 关于与法律](#m39)
 
-本组引用的模块　[M02 日志与崩溃](#m02)、[M04 软件与下载](#m04)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M14 化学配平](#m14)、[M25 启动与托盘](#m25)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M34 进程与白板守护](#m34)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
+本组引用的模块　[M02 日志与崩溃](#m02)、[M04 软件与下载](#m04)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M14 化学配平](#m14)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M34 进程与白板守护](#m34)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
 
 ## M27
 
@@ -344,7 +344,7 @@
 
 ## M29
 
-**U盘与弹窗**　插拔测试盘、占用退出和多屏切换，确认监视器与动画释放
+**U盘与弹窗**　插拔测试盘、占用退出、多屏切换及跨卷最近文件排序，确认监视器与动画释放
 
 入口与实现
 
@@ -352,7 +352,7 @@
 
 引用本组的模块　[M01 查词与翻译](#m01)、[M02 日志与崩溃](#m02)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M18 查找与磁盘](#m18)、[M24 首次引导](#m24)、[M25 启动与托盘](#m25)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M31 截图与贴图](#m31)、[M32 声音与亮度](#m32)、[M37 卸载与清理](#m37)、[M40 资源与内存](#m40)
 
-本组引用的模块　[M02 日志与崩溃](#m02)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M12 函数图像](#m12)、[M18 查找与磁盘](#m18)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M31 截图与贴图](#m31)、[M32 声音与亮度](#m32)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
+本组引用的模块　[M02 日志与崩溃](#m02)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M12 函数图像](#m12)、[M14 化学配平](#m14)、[M18 查找与磁盘](#m18)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M28 设备身份与协议](#m28)、[M30 PPT触控](#m30)、[M31 截图与贴图](#m31)、[M32 声音与亮度](#m32)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
 
 ## M30
 
@@ -376,7 +376,7 @@
 
 引用本组的模块　[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M08 侧栏与固定项](#m08)、[M09 抽号与名单](#m09)、[M10 时钟与计时](#m10)、[M12 函数图像](#m12)、[M18 查找与磁盘](#m18)、[M21 AI顾问](#m21)、[M22 反馈](#m22)、[M25 启动与托盘](#m25)、[M27 代理与恢复](#m27)、[M29 U盘与弹窗](#m29)、[M30 PPT触控](#m30)、[M32 声音与亮度](#m32)、[M35 系统功能与优化](#m35)、[M38 主题与窗口](#m38)
 
-本组引用的模块　[M02 日志与崩溃](#m02)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M10 时钟与计时](#m10)、[M12 函数图像](#m12)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M29 U盘与弹窗](#m29)、[M30 PPT触控](#m30)、[M32 声音与亮度](#m32)、[M38 主题与窗口](#m38)
+本组引用的模块　[M02 日志与崩溃](#m02)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M10 时钟与计时](#m10)、[M12 函数图像](#m12)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M29 U盘与弹窗](#m29)、[M30 PPT触控](#m30)、[M32 声音与亮度](#m32)、[M38 主题与窗口](#m38)
 
 ## M32
 
@@ -472,7 +472,7 @@
 
 引用本组的模块　[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M23 设置与迁移](#m23)、[M24 首次引导](#m24)、[M25 启动与托盘](#m25)
 
-本组引用的模块　[M02 日志与崩溃](#m02)、[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M12 函数图像](#m12)、[M14 化学配平](#m14)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
+本组引用的模块　[M02 日志与崩溃](#m02)、[M05 公告与首页](#m05)、[M06 导航与搜索](#m06)、[M07 工具宿主](#m07)、[M08 侧栏与固定项](#m08)、[M12 函数图像](#m12)、[M14 化学配平](#m14)、[M23 设置与迁移](#m23)、[M25 启动与托盘](#m25)、[M26 升级与运行库](#m26)、[M27 代理与恢复](#m27)、[M28 设备身份与协议](#m28)、[M38 主题与窗口](#m38)、[M40 资源与内存](#m40)
 
 ## M40
 

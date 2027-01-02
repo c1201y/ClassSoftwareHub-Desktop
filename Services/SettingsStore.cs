@@ -818,6 +818,7 @@ public sealed class SettingsStore
         Current = settings;
         // 导入/整份替换语义（2027-01-02 审计 BUG-1）：不能被 _loadFailed 的「以磁盘为底」合并分支
         // 冲掉，也不能把旧基准的差异重放进来 —— 显式退出保护态后直接写。
+        _preserveBackup |= _loadFailed;
         _loadFailed = false;
         _loadBaselineJson = "";
         EnsureNewSidebarModules();
@@ -834,6 +835,7 @@ public sealed class SettingsStore
     
     
     private bool _loadFailed;
+    private bool _preserveBackup;
 
     /// <summary>
     /// 进入 <see cref="_loadFailed"/> 保护态那一刻内存设置的 JSON 快照（2027-01-02 审计 BUG-1）。
@@ -845,36 +847,17 @@ public sealed class SettingsStore
     {
         try
         {
-            var json = ReadTolerant();
-            if (json is not null)
-                Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
-            _loadFailed = false;
-        }
-        catch (JsonException)
-        {
-            // ⚠️ 主文件坏了先试 .bak（2026-11-27）：每次保存都用 File.Replace 留了一份备份，
-            //    原来坏了就直接退回默认值 —— 教室机断一次电，用户的模块清单、快捷应用、
-            //    班级名单全没了，还得重配。有备份就该先用备份。
-            KeepCorruptCopy();
+            var result = SettingsFile.Read<AppSettings>(FilePath, JsonOpts);
+            if (result.Primary == SettingsFile.State.Corrupt) KeepCorruptCopy();
+            _loadFailed = result.Blocked;
+            _preserveBackup = result.Recovered;
+            if (result.Value is not null) Current = result.Value;
+            else if (!result.Blocked) Current = new AppSettings();
 
-            var restored = TryRestoreFromBak(out var bakStatus);
-            if (restored is not null)
-            {
-                Current = restored;
-                Log("设置文件损坏，已从 .bak 备份恢复");
-                _loadFailed = false;
-            }
-            else
-            {
-                Current = new AppSettings();
-                // 只有「.bak 就在那儿却读不出来」才保持闸门 —— 那可能是杀软正扫着它，
-                // 这会儿用默认值覆盖会把唯一的好备份冲掉。备份本来就不存在、或读到了但
-                // 内容也是坏的，就没有可保护的东西，允许重建（损坏主文件已存成 .bad）。
-                _loadFailed = bakStatus == "ioerror";
-                Log(_loadFailed
-                    ? "设置文件损坏、.bak 暂时读不到，本次保留原文件不动"
-                    : "设置文件与备份都不可用，已留 .bad 快照，用默认值重建");
-            }
+            if (result.Recovered) Log("设置文件缺失或损坏，已从 .bak 备份恢复");
+            else if (result.Blocked) Log($"设置文件暂时读不到，本次不覆盖原文件：{result.Error}");
+            else if (result.Primary == SettingsFile.State.Corrupt || result.Backup == SettingsFile.State.Corrupt)
+                Log("设置文件与备份都不可用，已尝试保留损坏快照，用默认值重建");
         }
         catch (Exception ex)
         {
@@ -1563,15 +1546,6 @@ public sealed class SettingsStore
     
     
     
-    private string? ReadTolerant()
-    {
-        if (!File.Exists(FilePath)) return null;
-
-        using var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(fs);
-        return reader.ReadToEnd();
-    }
-
     public void Save()
     {
         lock (SaveGate)
@@ -1583,24 +1557,8 @@ public sealed class SettingsStore
                 if (_loadFailed && !RecoverLoadFailedState())
                     return;
 
-                Directory.CreateDirectory(Dir);
-
-            
-            
-            
-                var json = JsonSerializer.Serialize(Current, JsonOpts);
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, json);
-
-                if (File.Exists(FilePath))
-                {
-                
-                    File.Replace(tmp, FilePath, FilePath + ".bak", ignoreMetadataErrors: true);
-                }
-                else
-                {
-                    File.Move(tmp, FilePath);
-                }
+                SettingsFile.Write(FilePath, Current, JsonOpts, _preserveBackup);
+                _preserveBackup = false;
             }
             catch (Exception ex)
             {
@@ -1624,47 +1582,17 @@ public sealed class SettingsStore
     /// </summary>
     private bool RecoverLoadFailedState()
     {
-        string? existing;
-        try
+        var result = SettingsFile.Read<AppSettings>(FilePath, JsonOpts);
+        if (result.Blocked)
         {
-            existing = ReadTolerant();
-        }
-        catch (Exception ex)
-        {
-            Log("设置文件仍然读不到，跳过本次保存: " + ex.Message);
+            Log($"设置文件仍然读不到，跳过本次保存：{result.Error}");
             return false;
         }
-
-        string? diskJson = null;
-        if (existing is not null)
-        {
-            try
-            {
-                // 只验能否解析成 AppSettings（与 Load 同口径），不拿它替换 Current
-                if (JsonSerializer.Deserialize<AppSettings>(existing, JsonOpts) is not null)
-                    diskJson = existing;
-            }
-            catch (JsonException)
-            {
-                diskJson = null;
-            }
-        }
-
-        if (diskJson is null)
-        {
-            var bak = TryRestoreFromBak(out var bakStatus);
-            if (bak is not null)
-            {
-                diskJson = JsonSerializer.Serialize(bak, JsonOpts);
-                Log("设置主文件不可用，以 .bak 备份为底合并本次改动");
-            }
-            else if (bakStatus == "ioerror")
-            {
-                Log("设置文件与备份暂时都读不到，跳过本次保存");
-                return false;
-            }
-            // 主文件损坏且没有可用备份：没有可保护的内容，以当前内存为准重建
-        }
+        if (result.Primary == SettingsFile.State.Corrupt) KeepCorruptCopy();
+        _preserveBackup = result.Recovered;
+        if (result.Recovered) Log("设置主文件不可用，以 .bak 备份为底合并本次改动");
+        // 保留上游保护态的三方合并，磁盘可读时用原始 JSON（而非默认值覆盖）。
+        var diskJson = result.Json;
 
         var baseline = string.IsNullOrEmpty(_loadBaselineJson) ? "{}" : _loadBaselineJson;
         var mergedJson = Core.SettingsMerge.Merge(baseline, JsonSerializer.Serialize(Current, JsonOpts), diskJson);
@@ -1688,49 +1616,6 @@ public sealed class SettingsStore
                 File.Copy(FilePath, FilePath + ".bad", overwrite: true);
         }
         catch (System.Exception __ex) { global::ClassSoftwareHub.Desktop.Core.AppLog.Swallow("SettingsStore", "Services/SettingsStore.cs:1523", __ex); }
-    }
-
-    /// <summary>
-    /// 从 .bak 备份恢复一份设置（主文件解析失败时用）。
-    /// 不是深度校验：只要能被反序列化就收下 —— 有备份总比一堆默认值强。
-    /// </summary>
-    private AppSettings? TryRestoreFromBak(out string status)
-    {
-        status = "none";
-        try
-        {
-            var bak = FilePath + ".bak";
-            if (!File.Exists(bak)) return null;
-
-            string json;
-            try { json = File.ReadAllText(bak); }
-            catch (Exception ex)
-            {
-                status = "ioerror";
-                Log("从 .bak 恢复设置失败: " + ex.Message);
-                return null;
-            }
-
-            if (string.IsNullOrWhiteSpace(json)) { status = "corrupt"; return null; }
-            try
-            {
-                var result = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts);
-                status = result is null ? "corrupt" : "ok";
-                return result;
-            }
-            catch (Exception ex)
-            {
-                status = "corrupt";
-                Log(".bak 备份内容也无法解析: " + ex.Message);
-                return null;
-            }
-        }
-        catch (Exception ex)
-        {
-            status = "ioerror";
-            Log("从 .bak 恢复设置失败: " + ex.Message);
-            return null;
-        }
     }
 
     private static void Log(string message)

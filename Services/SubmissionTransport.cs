@@ -27,12 +27,14 @@ internal static class SubmissionTransport
 
                 using var document = JsonDocument.Parse(text);
                 var root = document.RootElement;
-                var hasSuccess = root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True;
+                var hasDecision = root.TryGetProperty("success", out var success) &&
+                    success.ValueKind is JsonValueKind.True or JsonValueKind.False;
                 var hasError = root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String;
-                if (!hasSuccess && !hasError) continue;   // 不是提交接口的响应（回源还没生效时会返回 nginx 错误页）
+                if (!hasDecision && !hasError) continue;   // 不是提交接口的响应（回源还没生效时会返回 nginx 错误页）
 
                 var message = root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String ? msg.GetString() : null;
-                return (new Reply(hasSuccess, message, hasError ? err.GetString() : null), baseUrl);
+                var accepted = response.IsSuccessStatusCode && hasDecision && success.ValueKind == JsonValueKind.True;
+                return (new Reply(accepted, message, hasError ? err.GetString() : accepted ? null : message), baseUrl);
             }
             catch
             {

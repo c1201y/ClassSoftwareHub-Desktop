@@ -184,7 +184,15 @@ public static class LogReader
 
             var length = fs.Length;
             var take = (int)Math.Min(length, maxBytes);
-            fs.Seek(-take, SeekOrigin.End);
+            // 读取窗口起点的前一个字节，区分完整行首与被截断的半行。
+            var start = length - take;
+            var atLineStart = start == 0;
+            if (!atLineStart)
+            {
+                fs.Seek(start - 1, SeekOrigin.Begin);
+                atLineStart = fs.ReadByte() == '\n';
+            }
+            fs.Seek(start, SeekOrigin.Begin);
 
             var buffer = new byte[take];
             var read = 0;
@@ -198,13 +206,16 @@ public static class LogReader
             var text = Encoding.UTF8.GetString(buffer, 0, read);
 
             // 从中间切进来的第一行多半是半截 → 丢掉（只有确实截断过才需要）
-            if (take < length)
+            if (!atLineStart)
             {
                 var nl = text.IndexOf('\n');
                 if (nl >= 0) text = text[(nl + 1)..];
             }
 
-            var lines = text.Replace("\r\n", "\n").Split('\n');
+            text = text.Replace("\r\n", "\n");
+            // 最后一条日志的行终止符不占一个显示条目的名额。
+            if (text.EndsWith('\n')) text = text[..^1];
+            var lines = text.Split('\n');
             var truncated = take < length || lines.Length > maxLines;
             if (lines.Length > maxLines) lines = lines[^maxLines..];
 
@@ -229,6 +240,27 @@ public static class LogReader
         if (text.Length == 0) return list;
 
         var index = startIndex;
+        StringBuilder? message = null, raw = null;
+        var continuationLevel = LogLevel.Info;
+
+        // 一条异常可能有数百行堆栈，逐行连接不可变字符串会重复复制整个前缀。
+        // 下一条开始时一次性生成最终 LogEntry，保持两视图的原文与级别一致。
+        void FlushContinuation()
+        {
+            if (message is null || raw is null) return;
+            var last = list[^1];
+            list[^1] = new LogEntry
+            {
+                Index = last.Index,
+                Stamp = last.Stamp,
+                Time = last.Time,
+                Level = continuationLevel,
+                Module = last.Module,
+                Message = message.ToString(),
+                Raw = raw.ToString(),
+            };
+            message = raw = null;
+        }
 
         foreach (var rawLine in text.Replace("\r\n", "\n").Split('\n'))
         {
@@ -245,18 +277,16 @@ public static class LogReader
                     // ⚠️ 级别取"更强的那一个"：堆栈行里才会出现 Exception / 异常 字样，
                     //    标题行反而可能只是一句普通描述 —— 只按首行判的话，
                     //    crash.log 的崩溃条目会被标成"信息"（2026-10-02 实测踩到）。
-                    var lv = GuessLevel(line);
-                    var level = Rank(lv) > Rank(last.Level) ? lv : last.Level;
-                    list[^1] = new LogEntry
+                    if (message is null || raw is null)
                     {
-                        Index = last.Index,
-                        Stamp = last.Stamp,
-                        Time = last.Time,
-                        Level = level,
-                        Module = last.Module,
-                        Message = last.Message + "\n" + line,
-                        Raw = last.Raw + "\n" + line,
-                    };
+                        message = new StringBuilder(last.Message);
+                        raw = new StringBuilder(last.Raw);
+                        continuationLevel = last.Level;
+                    }
+                    var lv = GuessLevel(line);
+                    if (Rank(lv) > Rank(continuationLevel)) continuationLevel = lv;
+                    message.Append('\n').Append(line);
+                    raw.Append('\n').Append(line);
                 }
                 else
                 {
@@ -271,6 +301,8 @@ public static class LogReader
                 }
                 continue;
             }
+
+            FlushContinuation();
 
             // ① 方括号时间戳
             if (line[0] == '[')
@@ -354,6 +386,7 @@ public static class LogReader
             });
         }
 
+        FlushContinuation();
         return list;
     }
 
